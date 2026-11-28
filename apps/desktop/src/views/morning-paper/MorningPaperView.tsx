@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { ArrowUpRight, RefreshCw, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { useAgentSessions } from '../../components/sidebar/agentSessions.ts'
@@ -6,240 +6,254 @@ import { useCurrentUser } from '../../hooks/useCurrentUser.ts'
 import { t } from '../../i18n/index.ts'
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices.ts'
 import { useAgentRuntimeStates } from '../../lib/agentRuntimeStates.ts'
-import { useAgentUnreadSessions } from '../../lib/agentUnreadSessions.ts'
-import { queryKeys } from '../../lib/query/keys.ts'
-import { answerInboxWithUndo } from '../inbox/answerInboxWithUndo.ts'
-import { botAbove } from '../inbox/inboxItems.ts'
-import { sendHeldAnswer } from '../inbox/useInbox.ts'
+import { useInboxListing } from '../inbox/useInbox.ts'
 import { useInboxQuestions } from '../inbox/useInboxQuestions.ts'
 
-import { ActivityMonitor } from './activityMonitor.tsx'
-import { DashboardHero } from './dashboardHero.tsx'
-import { DashboardPulse } from './dashboardPulse.tsx'
-import {
-  botActivity,
-  finishedPerDay,
-  firstName,
-  morningPaperCounts,
-  morningPaperItems,
-  tasksInProgress,
-} from './morningPaperItems.ts'
-import { readMorningPaperLastSeen, recordMorningPaperLastSeen } from './morningPaperLastSeen.ts'
-import { useMorningPaperOutcomes } from './morningPaperOutcomes.ts'
-import { ProofStrip } from './proofStrip.tsx'
-import './morningPaperDashboard.css'
+import { HomeCharts } from './businessHomeCharts.tsx'
+import { HomeDetails } from './businessHomeDetails.tsx'
+import { HomeNext, HomeWork } from './businessHomeWork.tsx'
+import { firstName, greetingKey } from './morningPaperItems.ts'
+import { useBusinessHome } from './useBusinessHome.ts'
+import './businessHome.css'
 
-import type { MorningPaperOutcomes } from './morningPaperOutcomes.ts'
+import type { HomePeriod } from './businessHomeModel.ts'
 import type { AgentConversation } from '../../api/agent-types.ts'
-import type { RuntimeExecution } from '../../lib/runtimeExecution.ts'
-import type { InboxQuestion } from '../inbox/inboxItems.ts'
-import type { InboxReply } from '../inbox/useInbox.ts'
+import type { DashboardViewRange } from '../../dashboards/schema.ts'
 
 type Props = {
   teamId: string
   teamName?: string
   currentUserId: string
   onOpenConversation: (sessionId: string) => void
+  onOpenConnectors: () => void
+  onOpenDashboard: (id?: string, name?: string, range?: DashboardViewRange) => void
+  onOpenAgentChat: (prompt: string, options?: { send?: boolean }) => void
 }
 
-type ViewModelInput = {
-  conversations: readonly AgentConversation[]
-  decisions: readonly InboxQuestion[]
-  unreadSessionIds: ReadonlySet<string>
-  runtimeStates: ReadonlyMap<string, RuntimeExecution>
-  avatarPicks: ReadonlyMap<string, string | null>
-  outcomes: MorningPaperOutcomes | null
-  lastSeenAt: number
-  now: number
-}
-
-function viewModel({
-  conversations,
-  decisions,
-  unreadSessionIds,
-  runtimeStates,
-  avatarPicks,
-  outcomes,
-  lastSeenAt,
-  now,
-}: ViewModelInput) {
-  const isBot = (conversation: AgentConversation) =>
-    isBotRow(conversation, avatarPicks.get(conversation.sessionId))
-  const activityInput = {
-    conversations,
-    decisions,
-    unreadSessionIds,
-    runtimeStates,
-    isBot,
-    lastSeenAt,
-  }
-  const items = morningPaperItems({ ...activityInput, now })
-  const counts = morningPaperCounts(items)
-  const activities = botActivity(activityInput)
-  const bots = activities.map(({ bot }) => bot)
-  const workingBots = activities.filter(({ status }) => status === 'working').map(({ bot }) => bot)
-  const byId = new Map(conversations.map((conversation) => [conversation.sessionId, conversation]))
-  const changedBotIds = new Set<string>()
-  const changedBots: AgentConversation[] = []
-
-  for (const conversation of items.changed) {
-    const bot = isBot(conversation) ? conversation : botAbove(conversation, byId, isBot)
-
-    if (!bot || changedBotIds.has(bot.sessionId)) continue
-    changedBotIds.add(bot.sessionId)
-    changedBots.push(bot)
-  }
-
-  const activity = finishedPerDay({
-    conversations,
-    finished: items.finished,
-    isBot,
-    now,
-    days: 7,
-  })
-  const heroMetrics = outcomes
-    ? outcomes.metrics.filter((metric) => metric.featured).slice(0, 2)
-    : [
-        {
-          id: 'in-progress',
-          value: String(tasksInProgress({ conversations, runtimeStates, isBot }).length),
-          label: t('In progress'),
-        },
-      ]
-
-  return {
-    conversations,
-    isBot,
-    items,
-    counts,
-    bots,
-    workingBots,
-    changedBots,
-    activity,
-    heroMetrics,
-    proof: outcomes?.proof ?? [],
-  }
-}
-
-function viewerFirstName(user: ReturnType<typeof useCurrentUser>, teamName?: string): string {
-  for (const raw of [user?.name, user?.email, user?.username]) {
-    const name = firstName(raw)
-
-    if (name) return name
-  }
-
-  const workspace = teamName?.trim()
-
-  if (workspace) return workspace
-
-  return t('Workspace')
-}
-
-export function MorningPaperView({ teamId, teamName, currentUserId, onOpenConversation }: Props) {
-  const [visit] = useState(() => {
-    const enteredAt = Date.now()
-
-    return {
-      enteredAt,
-      lastSeenAt: readMorningPaperLastSeen(currentUserId, teamId) ?? enteredAt,
-    }
-  })
+export function MorningPaperView({
+  teamId,
+  teamName,
+  currentUserId,
+  onOpenConversation,
+  onOpenConnectors,
+  onOpenDashboard,
+  onOpenAgentChat,
+}: Props) {
+  const [period, setPeriod] = useState<HomePeriod>('30d')
+  const [now, setNow] = useState(Date.now)
+  const [detail, setDetail] = useState<'sources' | 'activity' | null>(null)
   const [refreshing, setRefreshing] = useState(false)
-  const queryClient = useQueryClient()
+  const [prompt, setPrompt] = useState('')
   const user = useCurrentUser()
   const sessions = useAgentSessions(teamId)
+  const inbox = useInboxListing(teamId)
   const questions = useInboxQuestions(teamId)
-  const unreadSessionIds = useAgentUnreadSessions()
   const runtimeStates = useAgentRuntimeStates()
-  const avatarPicks = useAgentAvatarPicks()
-  const outcomes = useMorningPaperOutcomes(teamId)
-  const greetingName = viewerFirstName(user, teamName)
-  const objective = outcomes?.objective.trim()
-  const workspaceName = teamName?.trim()
+  const picks = useAgentAvatarPicks()
+  const feed = useBusinessHome(teamId, currentUserId, period)
+  const rows = sessions.data ?? []
+  const isBot = (row: AgentConversation) => isBotRow(row, picks.get(row.sessionId))
+  const tasks = rows.filter((row) => row.kind !== 'channel' && !row.archivedAt && !isBot(row))
+  const activeDays = !feed.activity.isError && feed.activity.data ? feed.activity.data.days : []
+  const name = firstName(user?.name) || firstName(user?.email) || teamName || t('Workspace')
+  const greeting =
+    greetingKey(new Date(now)) === 'morning'
+      ? t('Good morning, {name}', { name })
+      : greetingKey(new Date(now)) === 'afternoon'
+        ? t('Good afternoon, {name}', { name })
+        : t('Good evening, {name}', { name })
+  const failedSources =
+    [
+      feed.connectors,
+      feed.personal,
+      feed.calendar,
+      feed.monitoring,
+      feed.triggers,
+      feed.dashboards,
+      ...feed.panels,
+      ...feed.servers,
+    ].filter((query) => query.isError).length +
+    (feed.monitoring.data?.providerErrors.length ?? 0) +
+    (feed.calendar.data?.sources.filter((source) => source.state === 'failed').length ?? 0)
 
   useEffect(() => {
-    const record = () => recordMorningPaperLastSeen(currentUserId, teamId, Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
 
-    window.addEventListener('pagehide', record)
-
-    return () => {
-      window.removeEventListener('pagehide', record)
-      record()
-    }
-  }, [currentUserId, teamId])
-
-  useEffect(() => sendHeldAnswer, [])
-
-  const model = viewModel({
-    conversations: sessions.data ?? [],
-    decisions: questions ?? [],
-    unreadSessionIds,
-    runtimeStates,
-    avatarPicks,
-    outcomes,
-    lastSeenAt: visit.lastSeenAt,
-    now: visit.enteredAt,
-  })
-  const loading = sessions.data === undefined || questions === null
-  const answer = (row: InboxQuestion, reply: InboxReply) => answerInboxWithUndo(teamId, row, reply)
+    return () => clearInterval(timer)
+  }, [])
   const refresh = () => {
     setRefreshing(true)
-    void Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.inbox(teamId) }),
-    ]).finally(() => setRefreshing(false))
+    void feed.refresh().finally(() => setRefreshing(false))
   }
+  const setup = () =>
+    onOpenAgentChat(
+      t(
+        'Help me set up recurring work for my bots. Review existing schedules first and ask what I want to monitor.',
+      ),
+      { send: false },
+    )
 
   return (
-    <div className="selectable min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-main text-main">
-      <div className="dashboard-canvas min-h-full">
-        <div className="mx-auto w-full max-w-[1240px] px-5 py-9 sm:px-8 sm:py-12 lg:px-12">
-          <div className="dashboard-column">
-            <DashboardHero
-              enteredAt={visit.enteredAt}
-              name={greetingName}
-              metrics={model.heroMetrics}
-              workingCount={model.workingBots.length}
-              workingBots={outcomes ? undefined : model.workingBots}
-            />
-
-            {loading ? (
-              <div role="status" className="py-8 text-sm text-tertiary">
-                {t('Loading…')}
-              </div>
-            ) : (
-              <main className="mt-9 space-y-6 sm:space-y-8">
-                <DashboardPulse
-                  title={objective?.length ? objective : workspaceName}
-                  eyebrow={objective ? workspaceName : undefined}
-                  finished={model.counts.finished}
-                  changed={model.counts.changed}
-                  changedBots={model.changedBots}
-                  working={model.workingBots.length}
-                  bots={model.bots}
-                  workingBots={model.workingBots}
-                  decisions={model.items.decisions}
-                  onAnswer={answer}
-                  onOpenConversation={onOpenConversation}
-                />
-                <ActivityMonitor
-                  activity={model.activity}
-                  updatedAt={sessions.dataUpdatedAt || visit.enteredAt}
-                  refreshing={refreshing}
-                  onRefresh={refresh}
-                />
-                <ProofStrip
-                  proof={model.proof}
-                  finished={model.items.finished}
-                  conversations={model.conversations}
-                  isBot={model.isBot}
-                  onOpenConversation={onOpenConversation}
-                />
-              </main>
-            )}
+    <div className="business-home selectable min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-main text-main">
+      <main className="business-home-content">
+        <header className="business-home-heading">
+          <div>
+            <h1>{greeting}</h1>
+            <p>
+              {new Date(now).toLocaleDateString(undefined, {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </p>
           </div>
+          <div className="business-home-controls">
+            <select
+              aria-label={t('Reporting period')}
+              value={period}
+              onChange={(event) => setPeriod(event.target.value as HomePeriod)}
+            >
+              <option value="30d">{t('30 days')}</option>
+              <option value="7d">{t('7 days')}</option>
+            </select>
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={refreshing}
+              aria-label={t('Refresh Home')}
+            >
+              <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenAgentChat(
+                  t(
+                    'Give me a concise briefing using my connected sources and tasks: business health, decisions I need to make, work in progress, and what comes next. Cite sources and say when data is unavailable.',
+                  ),
+                  { send: false },
+                )
+              }
+            >
+              <Sparkles size={14} />
+              {t('Briefing')}
+            </button>
+          </div>
+        </header>
+        <section className="business-home-attention" aria-label={t('What needs me?')}>
+          <span>
+            {t('Needs you')}{' '}
+            <b>
+              {inbox.isError ? '—' : questions === null ? '…' : questions.length + failedSources}
+            </b>
+          </span>
+          {inbox.isError && <small role="status">{t('Decisions could not refresh.')}</small>}
+          {(questions ?? []).slice(0, 3).map((row) => (
+            <button
+              type="button"
+              key={row.request.id}
+              title={row.request.question}
+              onClick={() => onOpenConversation(row.conversation.sessionId)}
+            >
+              <span>{row.bot?.title ?? row.conversation.title}</span>
+              <ArrowUpRight size={13} />
+            </button>
+          ))}
+          {questions && questions.length > 3 && (
+            <details>
+              <summary>+{questions.length - 3}</summary>
+              {questions.slice(3).map((row) => (
+                <button
+                  type="button"
+                  key={row.request.id}
+                  onClick={() => onOpenConversation(row.conversation.sessionId)}
+                >
+                  {row.request.question}
+                </button>
+              ))}
+            </details>
+          )}
+          {failedSources > 0 && (
+            <button type="button" onClick={() => setDetail('sources')}>
+              {t('Check source access')}
+              <ArrowUpRight size={13} />
+            </button>
+          )}
+          {!inbox.isError && questions?.length === 0 && failedSources === 0 && (
+            <small>{t('No decisions waiting on you.')}</small>
+          )}
+        </section>
+        <HomeCharts
+          feed={feed}
+          sessions={sessions}
+          tasks={tasks}
+          runtimeStates={runtimeStates}
+          activeDays={activeDays}
+          period={period}
+          now={now}
+          onDetail={setDetail}
+          onOpenDashboard={onOpenDashboard}
+        />
+        <div className="business-home-lower">
+          <HomeWork
+            rows={rows}
+            runtimeStates={runtimeStates}
+            isBot={isBot}
+            onOpen={onOpenConversation}
+            failed={sessions.isError}
+          />
+          <HomeNext
+            calendar={feed.calendar.isError ? undefined : feed.calendar.data}
+            calendarFailed={feed.calendar.isError}
+            triggers={feed.triggers.isError ? [] : (feed.triggers.data ?? [])}
+            now={now}
+            failed={feed.triggers.isError}
+            loading={feed.triggers.isPending || feed.calendar.isPending}
+            onOpen={onOpenConversation}
+            onSetup={setup}
+          />
         </div>
-      </div>
+        <div className="business-home-links">
+          <button type="button" onClick={() => setDetail('sources')}>
+            {t('Sources')}
+            <span>{failedSources ? t('Needs attention') : t('View freshness')}</span>
+            <ArrowUpRight size={13} />
+          </button>
+          <button type="button" onClick={() => onOpenDashboard()}>
+            {t('All dashboards')}
+            <ArrowUpRight size={13} />
+          </button>
+        </div>
+        <form
+          className="business-home-ask"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (prompt.trim()) {
+              onOpenAgentChat(prompt.trim(), { send: false })
+              setPrompt('')
+            }
+          }}
+        >
+          <Sparkles aria-hidden size={18} />
+          <input
+            aria-label={t('Ask Cerin')}
+            placeholder={t('Ask about your business, or give your team a goal…')}
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+          />
+          <button type="submit" aria-label={t('Open in chat')} disabled={!prompt.trim()}>
+            <ArrowUpRight size={18} />
+          </button>
+        </form>
+      </main>
+      <HomeDetails
+        feed={feed}
+        activeDays={activeDays}
+        teamId={teamId}
+        detail={detail}
+        onClose={() => setDetail(null)}
+        onOpenConnectors={onOpenConnectors}
+      />
     </div>
   )
 }

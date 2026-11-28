@@ -37,7 +37,6 @@ import { gitlabBindingsRoutes } from '@/routes/gitlab-bindings'
 import { googleOAuthClientRoutes } from '@/routes/google-oauth-client'
 import { grafanaInstancesRoutes } from '@/routes/grafana-instances'
 import { hetznerAccountsRoutes } from '@/routes/hetzner-accounts'
-import { homeLayoutRoutes } from '@/routes/home-layout'
 import { huaweiAccountsRoutes } from '@/routes/huawei-accounts'
 import { instaboxAccountsRoutes } from '@/routes/instabox-accounts'
 import { instructionsRoutes } from '@/routes/instructions'
@@ -57,7 +56,6 @@ import { resendIntegrationsRoutes } from '@/routes/resend-integrations'
 import { runtimeFallbackRoutes } from '@/routes/runtime-fallback'
 import { secureframeIntegrationsRoutes } from '@/routes/secureframe-integrations'
 import { sentryAccountsRoutes } from '@/routes/sentry-accounts'
-import { sidebarFavoritesRoutes } from '@/routes/sidebar-favorites'
 import { teamSlackMappings } from '@/routes/slack/mappings'
 import { slackInstallationsRoutes } from '@/routes/slack-installations'
 import { slackIntegrationsRoutes } from '@/routes/slack-integrations'
@@ -67,6 +65,7 @@ import { teamConnectorsRoutes } from '@/routes/team-connectors'
 import { teamSkillsRoutes } from '@/routes/team-skills'
 import { teamWebhooksRoutes } from '@/routes/team-webhooks'
 import { registerAgentRuntimeRoutes } from '@/routes/teams/agent-runtimes'
+import { registerBindingShareRoutes } from '@/routes/teams/binding-share'
 import {
   registerClaudeCodeRuntimeRoutes,
   registerExternalRuntimeRoute,
@@ -75,11 +74,11 @@ import {
   dispatchConversationTeamApi,
   requireUserOrConversationAuth,
 } from '@/routes/teams/conversation-auth'
+import { registerHomeRoutes } from '@/routes/teams/home'
 import { registerTeamInvitationRoutes } from '@/routes/teams/invitations'
-import { registerBindingShareRoutes } from '@/routes/teams/binding-share'
 import { registerTeamManagementRoutes } from '@/routes/teams/management'
-import { registerTeamImportRoutes } from '@/routes/teams/migration-import'
 import { registerTeamMigrationRoutes } from '@/routes/teams/migration'
+import { registerTeamImportRoutes } from '@/routes/teams/migration-import'
 import { registerTeamsRootRoutes } from '@/routes/teams/root'
 import { tencentAccountsRoutes } from '@/routes/tencent-accounts'
 import { trelloIntegrationsRoutes } from '@/routes/trello-integrations'
@@ -89,8 +88,10 @@ import { vantaIntegrationsRoutes } from '@/routes/vanta-integrations'
 import { voiceTranscriptionsRoutes } from '@/routes/voice-transcriptions'
 import { volcengineAccountsRoutes } from '@/routes/volcengine-accounts'
 import { zeaburProvidersRoutes } from '@/routes/zeabur-providers'
+
 import { registerRuntimeLoginRoutes } from './teams/runtime-login'
 import { registerSignInRequestRoutes } from './teams/sign-in-requests'
+
 import type { UsageDimension } from '@/lib/agent/usage-query'
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { ConversationTeamAuthVariables } from '@/routes/teams/conversation-auth'
@@ -233,8 +234,7 @@ teamScoped.get(
   ),
   async (c) => c.json(await listBoxUsageHistory(c.get('teamId'), c.req.valid('query').range)),
 )
-teamScoped.route('/favorites', sidebarFavoritesRoutes)
-teamScoped.route('/home-layout', homeLayoutRoutes)
+registerHomeRoutes(teamScoped)
 teamScoped.route('/runtime-fallbacks', runtimeFallbackRoutes)
 teamScoped.route('/instructions', instructionsRoutes)
 teamScoped.route('/voice-transcriptions', voiceTranscriptionsRoutes)

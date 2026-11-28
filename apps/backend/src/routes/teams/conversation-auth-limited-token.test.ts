@@ -108,3 +108,12 @@ describe('cloud instance reads on the /teams mount', () => {
     }
   })
 })
+
+test('Home calendar is unavailable to conversation tokens even without a credential limit', async () => {
+  for (const limited of [true, false]) {
+    expect(await get('/teams/team-1/business-home/calendar', limited)).toMatch(/^403 /u)
+    expect(
+      await get('/teams/team-1/business-home/activity?range=7d&timeZone=UTC', limited),
+    ).toMatch(/^403 /u)
+  }
+})

@@ -2,6 +2,8 @@
  *  of it. Build keys here, never inline. */
 export const queryKeys = {
   team: (teamId: string) => ['team', teamId] as const,
+  businessHome: (teamId: string, userId: string, ...parts: string[]) =>
+    [...queryKeys.team(teamId), 'business-home', userId, ...parts] as const,
   teamMembers: (teamId: string) => [...queryKeys.team(teamId), 'members'] as const,
   /** Under `teamMembers`, so refreshing the members refreshes this too. */
   teamMembersWithRemoved: (teamId: string) =>

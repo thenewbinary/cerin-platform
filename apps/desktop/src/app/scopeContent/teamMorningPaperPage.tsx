@@ -20,6 +20,14 @@ export function renderTeamMorningPaperPage(ctx: ScopeRenderContext): React.React
       teamName={teamName}
       currentUserId={currentUserId}
       onOpenConversation={onOpenConversation}
+      onOpenConnectors={ctx.onExitToConnectors}
+      onOpenAgentChat={ctx.onOpenAgentChat}
+      onOpenDashboard={(dashboardId, dashboardName, viewRange) => {
+        ctx.setCerinDashboard(
+          dashboardId ? { dashboardId, dashboardName: dashboardName ?? '', viewRange } : null,
+        )
+        ctx.onSelectActive('team.dashboards')
+      }}
     />,
   )
 }
