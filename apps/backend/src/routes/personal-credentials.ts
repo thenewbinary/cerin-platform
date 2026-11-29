@@ -133,18 +133,23 @@ personalCredentialRoutes.get('/:provider/callback', async (c) => {
   // Composio returns with status and connected_account_id instead of a code.
   const composio = c.req.query('status')
   const error = c.req.query('error') ?? (composio === 'failed' ? 'access_denied' : undefined)
+  const stateEcho = state ? { state } : {}
   const back = (params: Record<string, string>) =>
     desktopCallbackResponse(c, DESKTOP_RETURN, params)
 
   if (!state || error || (!code && composio !== 'success')) {
-    return back({ provider, error: error ?? 'missing_code' })
+    return back({ provider, ...stateEcho, error: error ?? 'missing_code' })
   }
   try {
     return back({ provider, ...(await stagePersonalCredentialOAuth(provider, state, code)) })
   } catch (error) {
     logError('personal_credential.callback_failed', error, { provider })
 
-    return back({ provider, error: error instanceof AppError ? error.code : 'exchange_failed' })
+    return back({
+      provider,
+      ...stateEcho,
+      error: error instanceof AppError ? error.code : 'exchange_failed',
+    })
   }
 })
 

@@ -699,6 +699,29 @@ describe('connecting through Composio', () => {
     expect(link.searchParams.get('code')).toBeNull()
   })
 
+  test.each([
+    ['cancelled', 'error=access_denied', 'access_denied'],
+    ['failed', 'status=failed', 'access_denied'],
+    ['invalid state', 'code=untrusted', 'invalid_state'],
+  ])('%s callback errors echo the exact opaque state', async (_name, query, expectedError) => {
+    const state = 'opaque-state_Abc-123'
+    const link = await callback('gmail', `state=${state}&${query}`)
+
+    expect(link.searchParams.get('state')).toBe(state)
+    expect(link.searchParams.get('error')).toBe(expectedError)
+    expect(saved).toHaveLength(0)
+    expect(requests).toHaveLength(0)
+  })
+
+  test('a callback error without state keeps its existing payload', async () => {
+    const link = await callback('gmail', 'status=failed')
+
+    expect(link.searchParams.get('state')).toBeNull()
+    expect(link.searchParams.get('error')).toBe('access_denied')
+    expect(saved).toHaveLength(0)
+    expect(requests).toHaveLength(0)
+  })
+
   test('reconnecting replaces the old Composio connection and deletes it', async () => {
     saved.push(connection('alice', 'gmail', 'ca_old'))
     const { state } = (await (await start('gmail')).json()) as { state: string }
