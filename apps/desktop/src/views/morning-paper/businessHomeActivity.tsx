@@ -121,33 +121,6 @@ export function HomeActivity({
         <HomeEmpty compact>{t('No execution history in this period.')}</HomeEmpty>
       ) : (
         <>
-          <dl className="business-home-stats">
-            <div>
-              <dt>{t('Latest day')}</dt>
-              <dd>
-                <strong>{homeExact(summary.latest.active)}</strong>
-                <small>{dayLabel(summary.latest.date)}</small>
-              </dd>
-            </div>
-            <div>
-              <dt>{t('Busiest day')}</dt>
-              <dd>
-                <strong>{summary.busiest ? homeExact(summary.busiest.active) : '—'}</strong>
-                {summary.busiest && <small>{dayLabel(summary.busiest.date)}</small>}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('Days with activity')}</dt>
-              <dd>
-                <strong>
-                  {t('{count} of {total}', {
-                    count: String(summary.activeDays),
-                    total: String(summary.days),
-                  })}
-                </strong>
-              </dd>
-            </div>
-          </dl>
           <div className="business-home-view" key={view}>
             {view === 'table' ? (
               <div className="business-home-table">
@@ -195,7 +168,7 @@ export function HomeActivity({
             ) : (
               <HomeChart
                 label={t('Conversations active each day')}
-                type="bar"
+                type="area"
                 xKey="date"
                 series={[{ key: 'active', label: t('Active conversations') }]}
                 data={days}
@@ -206,6 +179,34 @@ export function HomeActivity({
               />
             )}
           </div>
+          {/* Observed facts, kept quiet beneath the series they describe; days are never summed. */}
+          <dl className="business-home-stats">
+            <div>
+              <dt>{t('Latest day')}</dt>
+              <dd>
+                <strong>{homeExact(summary.latest.active)}</strong>
+                <small>{dayLabel(summary.latest.date)}</small>
+              </dd>
+            </div>
+            <div>
+              <dt>{t('Busiest day')}</dt>
+              <dd>
+                <strong>{summary.busiest ? homeExact(summary.busiest.active) : '—'}</strong>
+                {summary.busiest && <small>{dayLabel(summary.busiest.date)}</small>}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('Days with activity')}</dt>
+              <dd>
+                <strong>
+                  {t('{count} of {total}', {
+                    count: String(summary.activeDays),
+                    total: String(summary.days),
+                  })}
+                </strong>
+              </dd>
+            </div>
+          </dl>
         </>
       )}
     </HomeCard>

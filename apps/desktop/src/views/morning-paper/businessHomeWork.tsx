@@ -89,17 +89,6 @@ export function HomeWork({
         </p>
       ) : failed && !checkedAt ? null : (
         <>
-          <dl className="business-home-work-summary">
-            {counts.map((g) => (
-              <div key={g.key} data-empty={g.count === 0 || undefined}>
-                <dt>
-                  <i aria-hidden data-status={g.key} />
-                  {g.name}
-                </dt>
-                <dd>{g.count}</dd>
-              </div>
-            ))}
-          </dl>
           {shown.length > 0 && (
             <div
               className="business-home-stacked"
@@ -116,6 +105,17 @@ export function HomeWork({
               ))}
             </div>
           )}
+          <dl className="business-home-work-legend">
+            {counts.map((g) => (
+              <div key={g.key} data-empty={g.count === 0 || undefined}>
+                <dt>
+                  <i aria-hidden data-status={g.key} />
+                  {g.name}
+                </dt>
+                <dd>{g.count}</dd>
+              </div>
+            ))}
+          </dl>
           <div className="business-home-work-lanes">
             {lanes.map((lane) => {
               const selected = tasks
@@ -156,7 +156,7 @@ export function HomeWork({
                           size={24}
                           showBadge={false}
                         />
-                        <span>
+                        <span className="business-home-task-text">
                           <strong>{row.title || t('Untitled task')}</strong>
                           <small>
                             {[

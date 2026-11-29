@@ -46,6 +46,7 @@ afterAll(() => {
 const { createRoot } = await import('react-dom/client')
 const { MessageResponse } = await import('../MessageResponse')
 const { StatView } = await import('./VisualCard')
+const { ChartTooltipContent } = await import('../../ChartPlot')
 
 const SCRIPT_URL = ['javascript', 'alert(1)'].join(':')
 
@@ -303,6 +304,67 @@ test('a long table shows its first rows and expands locally', async () => {
   assert.match(view.container.textContent, /Row 12/)
   assert.match(view.container.textContent, /Show fewer/)
   view.unmount()
+})
+
+test('a measurement keeps its unit in the title, the readout and the table, and a wide table scrolls by key', async () => {
+  const body = [
+    'root = Visual("Servers", "Synthetic fixture", [ram, inv])',
+    'ram = BarChart("RAM capacity", ["a-01", "b-01"], [Series("RAM", [4, 32])], "GB")',
+    'inv = Table("Returned inventory", ["Name", "Status", "RAM (GB)"], [["a-01", "running", 4], ["b-01", "running", 32]])',
+  ].join('\n')
+  const view = await mount(response(reply(body)))
+  const caption = [...view.container.querySelectorAll('figcaption')].find((node) =>
+    node.textContent.startsWith('RAM capacity'),
+  )
+
+  // The whole title and unit are the caption's own text; the view switch sits beside it, not inside it.
+  assert.equal(caption?.textContent, 'RAM capacity · GB')
+  assert.equal(caption.querySelector('[role="group"], button'), null)
+  const table = [...view.container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Table',
+  )
+
+  assert.ok(table)
+  await act(async () => {
+    table.dispatchEvent(new dom.MouseEvent('click', { bubbles: true }))
+  })
+  assert.match(view.container.textContent, /4 GB/)
+  assert.match(view.container.textContent, /32 GB/)
+  // A table wider than the card is a named region a keyboard can focus and scroll.
+  const region = [...view.container.querySelectorAll('[role="region"]')].find(
+    (node) => node.getAttribute('aria-label') === 'Returned inventory',
+  )
+
+  assert.ok(region)
+  assert.equal(region.getAttribute('tabindex'), '0')
+  assert.deepEqual(
+    [...region.querySelectorAll('th')].map((th) => th.textContent),
+    ['Name', 'Status', 'RAM (GB)'],
+  )
+  view.unmount()
+
+  // The point readout carries the unit with the value.
+  const readout = await mount(
+    createElement(ChartTooltipContent, {
+      active: true,
+      label: 'a-01',
+      unit: 'GB',
+      payload: [{ name: 'RAM', value: 4, color: '#000' }],
+    }),
+  )
+
+  assert.match(readout.container.textContent, /a-01RAM4 GB/)
+  readout.unmount()
+  const unitless = await mount(
+    createElement(ChartTooltipContent, {
+      active: true,
+      label: 'a-01',
+      payload: [{ name: 'Runs', value: 4, color: '#000' }],
+    }),
+  )
+
+  assert.match(unitless.container.textContent, /Runs4$/)
+  unitless.unmount()
 })
 
 test('a history reply renders its visual still; it does not replay an entrance', async () => {

@@ -86,7 +86,9 @@ export function StatusListView({ props, renderNode }: ComponentRenderProps) {
 
   return (
     <figure className="m-0 min-w-0">
-      <figcaption className="mb-1 truncate text-[12.5px] text-secondary">{list.title}</figcaption>
+      <figcaption className="mb-1 break-words text-[12.5px] text-secondary">
+        {list.title}
+      </figcaption>
       <ul className="m-0 list-none divide-y divide-line-control p-0">
         {renderChildren(props.items, list.items, renderNode)}
       </ul>

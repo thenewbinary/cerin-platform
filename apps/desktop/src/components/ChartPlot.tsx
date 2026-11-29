@@ -25,10 +25,12 @@ const AXIS_STYLE = {
 
 const GRID_STROKE = 'rgba(var(--color-line-control), 0.6)'
 
-function TooltipContent({
+/** The hovered point's exact values; with a unit, every value carries it. */
+export function ChartTooltipContent({
   active,
   payload,
   label,
+  unit,
 }: {
   active?: boolean
   payload?: {
@@ -38,6 +40,7 @@ function TooltipContent({
     dataKey?: string
   }[]
   label?: string | number
+  unit?: string
 }) {
   if (!active || !payload || payload.length === 0) return null
 
@@ -53,7 +56,7 @@ function TooltipContent({
             />
             <span className="text-secondary">{String(p.name ?? p.dataKey ?? '')}</span>
             <span className="ml-auto font-mono text-main">
-              {p.value == null ? '—' : String(p.value)}
+              {p.value == null ? '—' : unit ? `${String(p.value)} ${unit}` : String(p.value)}
             </span>
           </div>
         ))}
@@ -67,11 +70,14 @@ export function ChartPlot({
   payload,
   className,
   fill = false,
+  unit,
 }: {
   payload: ChartPayload
   className?: string
   /** Take the parent's height instead of the default fixed one. */
   fill?: boolean
+  /** Shown after each value in the readout, such as "GB". */
+  unit?: string
 }) {
   const { type, xKey, series, data, stacked } = payload
   const gradientId = useId()
@@ -126,7 +132,10 @@ export function ChartPlot({
               <CartesianGrid stroke={GRID_STROKE} vertical={false} />
               <XAxis dataKey={xKey} tick={AXIS_STYLE} tickLine={false} axisLine={false} />
               <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={36} />
-              <Tooltip content={<TooltipContent />} cursor={{ stroke: GRID_STROKE }} />
+              <Tooltip
+                content={<ChartTooltipContent unit={unit} />}
+                cursor={{ stroke: GRID_STROKE }}
+              />
               {visible.map((s, i) => (
                 <Area
                   key={s.key}
@@ -146,7 +155,10 @@ export function ChartPlot({
               <CartesianGrid stroke={GRID_STROKE} vertical={false} />
               <XAxis dataKey={xKey} tick={AXIS_STYLE} tickLine={false} axisLine={false} />
               <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={36} />
-              <Tooltip content={<TooltipContent />} cursor={{ fill: 'var(--color-state-hover)' }} />
+              <Tooltip
+                content={<ChartTooltipContent unit={unit} />}
+                cursor={{ fill: 'var(--color-state-hover)' }}
+              />
               {visible.map((s) => (
                 <Bar
                   key={s.key}
@@ -164,7 +176,10 @@ export function ChartPlot({
               <CartesianGrid stroke={GRID_STROKE} vertical={false} />
               <XAxis dataKey={xKey} tick={AXIS_STYLE} tickLine={false} axisLine={false} />
               <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={36} />
-              <Tooltip content={<TooltipContent />} cursor={{ stroke: GRID_STROKE }} />
+              <Tooltip
+                content={<ChartTooltipContent unit={unit} />}
+                cursor={{ stroke: GRID_STROKE }}
+              />
               {visible.map((s) => (
                 <Line
                   key={s.key}

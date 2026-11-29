@@ -87,6 +87,45 @@ test('an actual task link opens its conversation and a failed task is never labe
   )
 })
 
+test('the work legend names every state in full beside its count', async () => {
+  const now = Date.now()
+
+  await render(
+    createElement(HomeWork, {
+      ...workProps,
+      now,
+      rows: [
+        {
+          sessionId: 'a',
+          title: 'Check production',
+          lastActiveAt: new Date(now).toISOString(),
+          runtimeState: { schema: 2, state: 'disconnected', phase: 'resume_disconnected' },
+        },
+      ] as AgentConversation[],
+      onOpen: () => {},
+    }),
+    async (container) => {
+      const legend = [...container.querySelectorAll('.business-home-work-legend > div')].map(
+        (item) => [item.querySelector('dt')?.textContent, item.querySelector('dd')?.textContent],
+      )
+
+      assert.deepEqual(legend, [
+        ['Working', '0'],
+        ['Needs input', '0'],
+        ['Needs attention', '1'],
+        ['Replied', '0'],
+      ])
+      // The title has its own column; the avatar is not the flexible part of the row.
+      const task = container.querySelector('.business-home-task')!
+
+      assert.equal(
+        task.querySelector('.business-home-task-text strong')?.textContent,
+        'Check production',
+      )
+    },
+  )
+})
+
 test('task status shows loading instead of empty lanes, and only recent replies', async () => {
   await render(
     createElement(HomeWork, {

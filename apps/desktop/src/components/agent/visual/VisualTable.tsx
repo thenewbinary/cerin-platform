@@ -10,6 +10,17 @@ import type { ComponentRenderProps } from '@openuidev/react-lang'
 
 const COLLAPSED_ROWS = 10
 
+// Shadows that appear only at an edge with more content beyond it (covers scroll with the content, shadows stay put).
+const SCROLL_SHADOWS = {
+  background: [
+    'linear-gradient(to right, rgb(var(--color-surface-raised)) 30%, rgba(var(--color-surface-raised), 0)) left center / 28px 100% no-repeat local',
+    'linear-gradient(to left, rgb(var(--color-surface-raised)) 30%, rgba(var(--color-surface-raised), 0)) right center / 28px 100% no-repeat local',
+    'radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.32), transparent) left center / 10px 100% no-repeat scroll',
+    'radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.32), transparent) right center / 10px 100% no-repeat scroll',
+    'rgb(var(--color-surface-raised))',
+  ].join(', '),
+} as const
+
 /** A read-only table; a long one shows its first rows until expanded. */
 export function DataTable({
   caption,
@@ -24,8 +35,15 @@ export function DataTable({
   const shown = expanded ? rows : rows.slice(0, COLLAPSED_ROWS)
 
   return (
-    <div className="min-w-0">
-      <div className="max-h-[22rem] overflow-auto scrollbar-thin rounded-md border border-line-control">
+    <div className="@container min-w-0">
+      {/* A table wider than the card scrolls here: focusable so keys scroll it, with edge shadows that show more is off to the side. */}
+      <div
+        role="region"
+        aria-label={caption}
+        tabIndex={0}
+        className="max-h-[22rem] overflow-auto scrollbar-thin rounded-md border border-line-control outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+        style={SCROLL_SHADOWS}
+      >
         <table className="w-full border-separate border-spacing-0 text-[12.5px]">
           <caption className="sr-only">{caption}</caption>
           <thead className="sticky top-0 bg-surface-sheet">
@@ -34,7 +52,7 @@ export function DataTable({
                 <th
                   key={index}
                   scope="col"
-                  className="border-b border-line-control px-2.5 py-1.5 text-left font-medium text-main"
+                  className="border-b border-line-control px-1.5 py-1.5 text-left align-bottom font-medium text-main [overflow-wrap:anywhere] @[22rem]:px-2.5"
                 >
                   {column}
                 </th>
@@ -48,7 +66,7 @@ export function DataTable({
                   <td
                     key={cellIndex}
                     className={clsx(
-                      'border-b border-line-control px-2.5 py-1.5 tabular-nums last:[tr:last-child_&]:border-b-0',
+                      'border-b border-line-control px-1.5 py-1.5 tabular-nums last:[tr:last-child_&]:border-b-0 @[22rem]:px-2.5',
                       cell.unknown ? 'text-tertiary' : 'text-main',
                     )}
                   >
@@ -89,7 +107,9 @@ export function TableView({ props }: ComponentRenderProps) {
 
   return (
     <figure className="m-0 min-w-0">
-      <figcaption className="mb-1 truncate text-[12.5px] text-secondary">{table.title}</figcaption>
+      <figcaption className="mb-1 break-words text-[12.5px] text-secondary">
+        {table.title}
+      </figcaption>
       <DataTable
         caption={table.title}
         columns={table.columns}

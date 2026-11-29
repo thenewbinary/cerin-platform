@@ -94,7 +94,8 @@ export function HomeChart({
   }, [data.length > 0])
 
   const W = measured > 40 ? measured : FALLBACK_WIDTH
-  const H = hero ? 216 : compact ? 140 : 184
+  // A leading chart keeps its shape as the card narrows, so a stacked Home leaves room below it.
+  const H = hero ? Math.round(Math.min(240, Math.max(156, W * 0.34))) : compact ? 140 : 184
   const PLOT_H = H - TOP - BOTTOM
   const n = data.length
   const ids = homePointIds(data, xKey)
@@ -202,7 +203,7 @@ export function HomeChart({
           count={n}
           cursor={shown === null ? null : { x: cx(shown), column: type === 'bar' }}
         />
-        <div className="business-home-series" key={entry}>
+        <div className="business-home-series" data-type={type} key={entry}>
           <HomeChartSeries
             uid={uid}
             type={type}

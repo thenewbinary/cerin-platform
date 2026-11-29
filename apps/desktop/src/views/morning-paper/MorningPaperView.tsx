@@ -15,9 +15,9 @@ import { HomeBusiness } from './businessHomeCharts.tsx'
 import { HomeDetails } from './businessHomeDetails.tsx'
 import { homeSourceName } from './businessHomeFormat.ts'
 import { HomeHealth } from './businessHomeHealth.tsx'
-import { homeBriefingDraft, homeHasBusiness } from './businessHomeModel.ts'
+import { homeBriefingDraft, homeHasBusiness, homeStoredPeriod } from './businessHomeModel.ts'
 import { HomeNext } from './businessHomeNext.tsx'
-import { HomeSegmented } from './businessHomeSegmented.tsx'
+import { HomePeriodControl } from './businessHomeSegmented.tsx'
 import { homeOpenTarget, homeSources, oldestCheck } from './businessHomeSources.ts'
 import { HomeWork } from './businessHomeWork.tsx'
 import { firstName, greetingKey } from './morningPaperItems.ts'
@@ -53,7 +53,7 @@ export function MorningPaperView({
   onOpenHetznerAccount,
   onOpenMonitoring,
 }: Props) {
-  const [period, setPeriod] = useState<HomePeriod>('30d')
+  const [period, setPeriod] = useState<HomePeriod>(homeStoredPeriod)
   const [now, setNow] = useState(Date.now)
   const [detail, setDetail] = useState<HomeDetail>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -173,15 +173,7 @@ export function MorningPaperView({
             </p>
           </div>
           <div className="business-home-controls">
-            <HomeSegmented<HomePeriod>
-              label={t('Reporting period')}
-              value={period}
-              onChange={setPeriod}
-              options={[
-                { value: '7d', label: t('7 days') },
-                { value: '30d', label: t('30 days') },
-              ]}
-            />
+            <HomePeriodControl value={period} onChange={setPeriod} />
             <button
               type="button"
               onClick={refresh}

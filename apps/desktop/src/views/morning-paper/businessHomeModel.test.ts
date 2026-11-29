@@ -7,6 +7,8 @@ import {
   homeBriefingDraft,
   homeBusinessPanels,
   homeLocalDate,
+  homeRememberPeriod,
+  homeStoredPeriod,
   homeZoneDate,
   homePanelState,
   homeWorkState,
@@ -407,4 +409,30 @@ test('an unknown or missing zone gives no today rather than a guess', () => {
   assert.equal(homeZoneDate(at, undefined), null)
   assert.equal(homeZoneDate(Number.NaN, 'UTC'), null)
   assert.equal(homeZoneDate(at, 'UTC'), '2026-11-29')
+})
+
+test('Home opens on 7 days and keeps a range the member picked', () => {
+  const saved = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+  }
+
+  assert.equal(homeStoredPeriod(storage), '7d')
+  homeRememberPeriod('30d', storage)
+  assert.equal(homeStoredPeriod(storage), '30d')
+  homeRememberPeriod('7d', storage)
+  assert.equal(homeStoredPeriod(storage), '7d')
+  // Unreadable storage never breaks Home.
+  const broken = {
+    getItem: () => {
+      throw new Error('denied')
+    },
+    setItem: () => {
+      throw new Error('denied')
+    },
+  }
+
+  assert.equal(homeStoredPeriod(broken), '7d')
+  assert.doesNotThrow(() => homeRememberPeriod('30d', broken))
 })

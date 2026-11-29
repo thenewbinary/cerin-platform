@@ -1,6 +1,7 @@
 import { homeAreaPath, homeLinePath } from './businessHomeChartGeometry.ts'
 
 import type { HomeBand } from './businessHomeChartGeometry.ts'
+import type { CSSProperties } from 'react'
 
 type Scale = (value: number) => number
 
@@ -88,10 +89,16 @@ export function HomeChartSeries({
             return (
               <g key={s.key}>
                 {type === 'area' && (
-                  <path d={homeAreaPath(col, cx, y)} fill={`url(#${gradient(j)})`} />
+                  <path
+                    className="business-home-area"
+                    d={homeAreaPath(col, cx, y)}
+                    fill={`url(#${gradient(j)})`}
+                  />
                 )}
+                {/* pathLength lets the entrance draw the line from its first day to its last. */}
                 <path
                   className="business-home-line"
+                  pathLength={1}
                   d={homeLinePath(col, cx, y)}
                   fill="none"
                   stroke={colors[j]}
@@ -103,13 +110,15 @@ export function HomeChartSeries({
                   if (part === null) return null
                   const emphasized = shown === null ? i === n - 1 : shown === i
 
-                  return emphasized || n <= 14 ? (
+                  // Every source point is marked (a zero sits on the zero line), up to a month of days.
+                  return emphasized || n <= 31 ? (
                     <circle
                       key={ids[i]}
                       className={emphasized ? 'business-home-dot is-on' : 'business-home-dot'}
+                      style={{ '--i': i } as CSSProperties}
                       cx={cx(i)}
                       cy={y(part.to)}
-                      r={emphasized ? 4.5 : 2.2}
+                      r={emphasized ? 5 : 2.4}
                       fill={colors[j]}
                     />
                   ) : null
@@ -240,16 +249,15 @@ export function HomeChartAxes({
           className="business-home-cursor"
           style={{ transform: `translateX(${String(cursor.x)}px)` }}
         >
-          {cursor.column ? (
-            <rect
-              className="business-home-column"
-              x={-band / 2}
-              y={top}
-              width={band}
-              height={plotHeight}
-              rx={4}
-            />
-          ) : (
+          <rect
+            className={cursor.column ? 'business-home-column' : 'business-home-column is-soft'}
+            x={-band / 2}
+            y={top}
+            width={band}
+            height={plotHeight}
+            rx={4}
+          />
+          {!cursor.column && (
             <line className="business-home-guide" x1={0} x2={0} y1={top} y2={top + plotHeight} />
           )}
         </g>

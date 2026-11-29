@@ -183,6 +183,36 @@ test("Today is the read time zone's date, not the device's", async () => {
   )
 })
 
+test('the daily series is a line over a gradient area with every source point, and zero days sit on zero', async () => {
+  const counts = [1, 2, 0, 0, 7, 5, 4]
+
+  await render(createElement(HomeActivity, props(read(counts))), async (container) => {
+    assert.ok(container.querySelector('.business-home-line'), 'a trend line')
+    assert.ok(container.querySelector('.business-home-area'), 'a gradient area under it')
+    // Straight segments between source points only: no curve commands that would invent values between days.
+    assert.doesNotMatch(
+      container.querySelector('.business-home-line')?.getAttribute('d') ?? '',
+      /[CQSTA]/i,
+    )
+    const dots = [...container.querySelectorAll('.business-home-dot')]
+
+    assert.equal(dots.length, counts.length, 'one mark per day')
+    const zero = Number(container.querySelector('.business-home-grid-zero')?.getAttribute('y1'))
+
+    counts.forEach((count, i) => {
+      const cy = Number(dots[i].getAttribute('cy'))
+
+      if (count === 0) assert.ok(Math.abs(cy - zero) < 0.01, `day ${String(i)} is on zero`)
+      else assert.ok(cy < zero, `day ${String(i)} is above zero`)
+    })
+    // The summary follows the plot it describes.
+    const chart = container.querySelector('.business-home-chart')!
+    const stats = container.querySelector('.business-home-stats')!
+
+    assert.ok(chart.compareDocumentPosition(stats as never) & 4, 'the facts come after the chart')
+  })
+})
+
 test('a successful all-zero read explains the dated range instead of drawing a blank plot', async () => {
   sources = 0
   await render(
@@ -437,5 +467,6 @@ test('reduced motion removes every Home animation and transition, and none of th
 
   assert.ok(durations.length > 0)
   for (const ms of durations)
-    assert.ok(ms <= 520, `${String(ms)}ms is longer than a bounded transition`)
+    // The chart's draw-in is the longest motion; nothing on Home runs for a second or more.
+    assert.ok(ms < 1000, `${String(ms)}ms is longer than a bounded transition`)
 })

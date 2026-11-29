@@ -214,6 +214,28 @@ export function homeHasBusiness(
   return feed.dashboards.isError || charts.length + values.length + unreadable.length > 0
 }
 
+const PERIOD_KEY = 'cerin.home.period'
+
+/** Home opens on the last 7 days, where recent activity has a shape; a range the member picked is kept. */
+export function homeStoredPeriod(storage: Pick<Storage, 'getItem'> = localStorage): HomePeriod {
+  try {
+    return storage.getItem(PERIOD_KEY) === '30d' ? '30d' : '7d'
+  } catch {
+    return '7d'
+  }
+}
+
+export function homeRememberPeriod(
+  period: HomePeriod,
+  storage: Pick<Storage, 'setItem'> = localStorage,
+) {
+  try {
+    storage.setItem(PERIOD_KEY, period)
+  } catch {
+    // Storage can be unavailable; the choice then lasts for this visit.
+  }
+}
+
 /** A briefing draft that names the period and what Home can and cannot see right now. */
 export function homeBriefingDraft({
   period,

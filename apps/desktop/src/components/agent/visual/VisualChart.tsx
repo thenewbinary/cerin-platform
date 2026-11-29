@@ -80,15 +80,18 @@ function VisualChart({ type, props }: { type: ChartPayload['type']; props: unkno
 
   return (
     <figure className="m-0 min-w-0">
-      <div className="mb-1 flex items-center gap-2">
-        <figcaption className="min-w-0 flex-1 truncate text-[12.5px] text-secondary">
+      {/* The whole title and unit always show: on a narrow card they wrap, and the switch moves under them. */}
+      <div className="mb-1 flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <figcaption className="min-w-[min(100%,9rem)] flex-1 break-words text-[12.5px] leading-[18px] text-secondary">
           {chart.title}
-          {chart.unit ? <span className="text-tertiary"> · {chart.unit}</span> : null}
+          {chart.unit ? (
+            <span className="whitespace-nowrap text-tertiary"> · {chart.unit}</span>
+          ) : null}
         </figcaption>
         <ViewSwitch view={view} onView={setView} />
       </div>
       {view === 'chart' ? (
-        <ChartPlot payload={payload} />
+        <ChartPlot payload={payload} unit={chart.unit} />
       ) : (
         <DataTable
           caption={chart.title}
