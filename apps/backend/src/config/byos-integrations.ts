@@ -182,6 +182,9 @@ export function byosIntegrationsConfig() {
       // without their own Google OAuth client. Auth configs are found or created
       // on first use; Cloudflare uses a custom API-key config instead of OAuth.
       apiKey: optional('CERIN_COMPOSIO_API_KEY'),
+      // Independent rollout switch for composio:<toolkit> business connectors.
+      // Legacy Composio integrations and Google stay governed by their existing settings.
+      businessConnectorsEnabled: bool('CERIN_COMPOSIO_BUSINESS_CONNECTORS_ENABLED', false),
       apiBaseUrl: optional('CERIN_COMPOSIO_API_URL') ?? 'https://backend.composio.dev/api/v3.1',
       // Keep Google on team OAuth clients independently of the other connectors.
       googleEnabled: bool('CERIN_COMPOSIO_GOOGLE_ENABLED', true),

@@ -20,7 +20,7 @@ import { seal } from './seal'
 import type { PersonalCredentialPendingOAuth, PersonalCredentialProvider } from '@/models'
 
 import { config } from '@/config'
-import { getComposioToolkit } from '@/lib/composio-catalog'
+import { businessConnectorsEnabled, getComposioToolkit } from '@/lib/composio-catalog'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import {
@@ -98,6 +98,8 @@ export async function startPersonalCredentialOAuth(
         'duplicate_generic_provider',
         'Use the existing Google connection instead',
       )
+    if (!businessConnectorsEnabled())
+      throw new AppError(404, 'connector_not_found', 'Connector not found')
     if (!requestedTeamId || !(await getTeamMembership(userId, requestedTeamId)))
       throw new AppError(403, 'forbidden', 'Connect this service from a team you belong to')
     if (!config.byos.composio.apiKey || !redirectUri) throw notConfigured(provider)

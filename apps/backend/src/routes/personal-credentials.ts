@@ -8,9 +8,9 @@ import type { PersonalCredentialProvider } from '@/models'
 import { config } from '@/config'
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
-import { resolveExactComposioAuthConfig } from '@/lib/composio'
 import { requestBrokerApproval } from '@/lib/composio-broker-approval'
 import {
+  businessConnectorsEnabled,
   getComposioToolkit,
   getComposioToolPage,
   getExactComposioTool,
@@ -36,6 +36,7 @@ import {
   composioToolProvider,
   composioUserId,
   executeComposioTool,
+  verifyCompatibleGoogleComposioAccount,
   verifyGenericComposioAccount,
 } from '@/lib/personal-credentials/composio'
 import { notConfigured, providerName } from '@/lib/personal-credentials/exchange'
@@ -345,25 +346,22 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
     const toolkit = toolkitForPersonalProvider(legacyProvider)
 
     if (!toolkit) throw new AppError(400, 'invalid_provider', 'Invalid Google provider')
-    const config = await resolveExactComposioAuthConfig({
-      toolkitSlug: toolkit,
-      mode: 'managed_oauth',
-    })
-
-    if (config.status !== 'ready')
-      throw new AppError(
-        409,
-        'composio_auth_config_not_ready',
-        'Google needs setup before you can connect it',
-      )
-    await verifyGenericComposioAccount({
+    await verifyCompatibleGoogleComposioAccount({
       accountId: credential.composioAccountId,
       userId: claims.own,
       teamId: claims.tid,
       toolkit,
-      authConfigId: config.id,
-      authScheme: config.scheme,
+      pinnedAuthConfigId: credential.composioAuthConfigId ?? null,
+      pinnedAuthScheme: credential.composioAuthScheme ?? null,
     })
+    const checked = await getExactComposioTool(tool)
+
+    if (checked.toolkit !== toolkit)
+      throw new AppError(
+        409,
+        'action_changed',
+        'The tool changed before it ran, so nothing was done. Try again',
+      )
 
     return c.json(
       await executeComposioTool({
@@ -371,12 +369,15 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
         connectedAccountId: credential.composioAccountId,
         composioUserId: composioUserId(claims.tid, claims.own),
         arguments: args,
+        version: checked.description.toolkitVersion,
       }),
     )
   }
 
   if (!/^[A-Z0-9_]{1,100}$/u.test(tool))
     throw new AppError(400, 'tool_not_allowed', 'Invalid tool identifier')
+  if (!businessConnectorsEnabled())
+    throw new AppError(404, 'connector_not_found', 'Connector not found')
   if (
     tool.startsWith('GMAIL_DELETE_') ||
     (tool.startsWith('GOOGLECALENDAR_') && !composioToolProvider(tool))
@@ -530,6 +531,7 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
       connectedAccountId: credential.composioAccountId,
       composioUserId: composioUserId(claims.tid, claims.own),
       arguments: args,
+      version: current.description.toolkitVersion,
     }),
   })
 })

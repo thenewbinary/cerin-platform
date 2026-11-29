@@ -19,7 +19,7 @@ describe('Composio business tool policy', () => {
     expect(classifyComposioTool(tool('QUICKBOOKS_GET_INVOICE', ['readOnlyHint']))).toMatchObject({
       riskClass: 'read',
       availability: 'allowed',
-      policyVersion: '2026-11-29.1',
+      policyVersion: '2026-11-29.2',
     })
   })
 
@@ -54,6 +54,59 @@ describe('Composio business tool policy', () => {
       riskClass: 'publish',
       availability: 'approval_required',
     })
+  })
+
+  test.each([
+    ['FACEBOOK_SEND_POST', 'publish'],
+    ['GMAIL_SEND_EMAIL', 'publish'],
+    ['QUICKBOOKS_EXECUTE_ACTION', 'unknown'],
+  ])('readOnlyHint cannot hide explicit action %s', (slug, riskClass) => {
+    expect(
+      classifyComposioTool(
+        tool(slug, ['readOnlyHint'], 'Retrieve the latest object and send the requested action'),
+      ),
+    ).toMatchObject({
+      riskClass,
+      availability: riskClass === 'publish' ? 'approval_required' : 'server_denied',
+    })
+  })
+
+  test.each(['QUICKBOOKS_PAY_INVOICE', 'QUICKBOOKS_CAPTURE_PAYMENT'])(
+    'readOnlyHint cannot hide money movement in %s',
+    (slug) => {
+      expect(
+        classifyComposioTool(tool(slug, ['readOnlyHint'], 'Get data and pay the invoice')),
+      ).toMatchObject({ riskClass: 'money', availability: 'server_denied' })
+    },
+  )
+
+  test('raw transport or proxy schemas are denied even with read wording', () => {
+    expect(
+      classifyComposioTool({
+        ...tool('QUICKBOOKS_FETCH_DATA', ['readOnlyHint'], 'Fetch arbitrary data'),
+        toolkit: 'quickbooks',
+        inputParameters: {
+          url: { type: 'string' },
+          method: { type: 'string' },
+          body: { type: 'object' },
+        },
+      }),
+    ).toMatchObject({
+      riskClass: 'unknown',
+      availability: 'server_denied',
+      denyReasonCode: 'unknown_policy',
+    })
+  })
+
+  test('a concrete ordinary data read with a normal schema remains allowed', () => {
+    expect(
+      classifyComposioTool({
+        ...tool('QUICKBOOKS_GET_INVOICE', ['readOnlyHint'], 'Get one invoice'),
+        toolkit: 'quickbooks',
+        inputParameters: { invoiceId: { type: 'string', required: true } },
+        snapshotValid: true,
+      }),
+    ).toMatchObject({ riskClass: 'read', availability: 'allowed' })
   })
 
   test('missing or contradictory metadata fails closed as unknown', () => {

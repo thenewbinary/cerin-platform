@@ -112,7 +112,7 @@ const saveConfig = {
   publicBackendUrl: config.agent.publicBackendUrl,
   linearKey: config.byos.linear.encryptionKey,
 }
-const COMPOSIO = { apiKey: 'composio-key', googleEnabled: true }
+const COMPOSIO = { apiKey: 'composio-key', googleEnabled: true, businessConnectorsEnabled: true }
 const noComposio = { apiKey: undefined }
 const brokerApprovalSpy = spyOn(brokerApproval, 'requestBrokerApproval')
 
@@ -134,7 +134,10 @@ afterAll(() => {
 const requests: { method: string; path: string; key: string | null; body: Doc | null }[] = []
 let accountStatus = 'ACTIVE'
 let accountConfigOverride: string | null = null
-let toolVersion = '20261120_00'
+let toolVersion: string | null = '20261120_00'
+let toolTagsOverride: string[] | null = null
+let toolDescriptionOverride: string | null = null
+let toolInputParametersOverride: Record<string, unknown> | null | undefined = undefined
 let linkedToolkit = 'gmail'
 let linkedAuthConfig = 'ac_gmail'
 let linkedUserId = `${TEAM}:alice`
@@ -258,9 +261,15 @@ fetchSpy.mockImplementation(((input: string | URL | Request, init?: RequestInit)
           ? 'facebook'
           : slug.startsWith('SLACK_')
             ? 'slack'
-            : slug.startsWith('MYSTERY_')
-              ? 'mystery'
-              : null
+            : slug.startsWith('GMAIL_')
+              ? 'gmail'
+              : slug.startsWith('GOOGLEDRIVE_')
+                ? 'googledrive'
+                : slug.startsWith('GOOGLECALENDAR_')
+                  ? 'googlecalendar'
+                  : slug.startsWith('MYSTERY_')
+                    ? 'mystery'
+                    : null
 
     if (!toolkit)
       return Promise.resolve(Response.json({ error: { message: 'missing' } }, { status: 404 }))
@@ -284,10 +293,13 @@ fetchSpy.mockImplementation(((input: string | URL | Request, init?: RequestInit)
       Response.json({
         slug,
         name: slug,
-        description: slug,
+        description: toolDescriptionOverride ?? slug,
         toolkit: { slug: toolkit, name: toolkit },
-        input_parameters: { amount: { type: 'number', required: false } },
-        tags,
+        input_parameters:
+          toolInputParametersOverride === null
+            ? null
+            : (toolInputParametersOverride ?? { amount: { type: 'number', required: false } }),
+        tags: toolTagsOverride ?? tags,
         version: toolVersion,
         is_deprecated: false,
       }),
@@ -426,6 +438,9 @@ beforeEach(() => {
   accountStatus = 'ACTIVE'
   accountConfigOverride = null
   toolVersion = '20261120_00'
+  toolTagsOverride = null
+  toolDescriptionOverride = null
+  toolInputParametersOverride = undefined
   linkedToolkit = 'gmail'
   linkedAuthConfig = 'ac_gmail'
   linkedUserId = `${TEAM}:alice`
@@ -577,6 +592,15 @@ describe('connecting through Composio', () => {
       expect(await res.json()).toEqual({ code: 'duplicate_generic_provider' })
     }
     expect(requests).toHaveLength(0)
+  })
+
+  test('the business rollout switch blocks generic start before any provider call', async () => {
+    config.byos.composio.businessConnectorsEnabled = false
+    const res = await start('composio:quickbooks')
+
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ code: 'connector_not_found' })
+    expect(requests).toEqual([])
   })
 
   test('a team without its own client connects with one Connect Link, and nothing but the account id is kept', async () => {
@@ -868,10 +892,81 @@ describe('agents running tools through Composio', () => {
           connected_account_id: 'ca_owner',
           user_id: `${TEAM}:owner`,
           arguments: { query: 'is:unread' },
-          version: 'latest',
+          version: '20261120_00',
         },
       },
     ])
+  })
+
+  test.each([
+    { label: 'custom', configId: 'ac_custom_gmail', managed: false },
+    { label: 'managed', configId: 'ac_gmail', managed: true },
+  ])(
+    'an existing $label Google account runs despite another candidate config',
+    async ({ configId, managed }) => {
+      saved[0]!.composioAuthConfigId = configId
+      saved[0]!.composioAuthScheme = 'OAUTH2'
+      genericConfigs = [
+        {
+          id: configId,
+          auth_scheme: 'OAUTH2',
+          is_composio_managed: managed,
+          status: 'ENABLED',
+          toolkit: { slug: 'gmail' },
+        },
+        {
+          id: 'ac_unrelated_gmail',
+          auth_scheme: 'OAUTH2',
+          is_composio_managed: true,
+          status: 'ENABLED',
+          toolkit: { slug: 'gmail' },
+        },
+      ]
+
+      const res = await execute(await turn('owner', true), { tool: 'GMAIL_FETCH_EMAILS' })
+
+      expect(res.status).toBe(200)
+      expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(
+        1,
+      )
+    },
+  )
+
+  test('a disabled actual Google config is not replaced by an enabled unrelated config', async () => {
+    saved[0]!.composioAuthConfigId = 'ac_disabled_gmail'
+    saved[0]!.composioAuthScheme = 'OAUTH2'
+    genericConfigs = [
+      {
+        id: 'ac_disabled_gmail',
+        auth_scheme: 'OAUTH2',
+        is_composio_managed: true,
+        status: 'DISABLED',
+        toolkit: { slug: 'gmail' },
+      },
+      {
+        id: 'ac_unrelated_gmail',
+        auth_scheme: 'OAUTH2',
+        is_composio_managed: true,
+        status: 'ENABLED',
+        toolkit: { slug: 'gmail' },
+      },
+    ]
+
+    const res = await execute(await turn('owner', true), { tool: 'GMAIL_FETCH_EMAILS' })
+
+    expect(res.status).toBe(409)
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(0)
+  })
+
+  test('a changed actual Google config never falls back to the stored pin', async () => {
+    saved[0]!.composioAuthConfigId = 'ac_gmail'
+    saved[0]!.composioAuthScheme = 'OAUTH2'
+    accountConfigOverride = 'ac_changed'
+
+    const res = await execute(await turn('owner', true), { tool: 'GMAIL_FETCH_EMAILS' })
+
+    expect(res.status).toBe(409)
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(0)
   })
 
   test('a direct OAuth account of the same member never takes part in execute', async () => {
@@ -1031,6 +1126,88 @@ describe('agents running tools through Composio', () => {
     expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(1)
   })
 
+  test.each([
+    {
+      tool: 'FACEBOOK_SEND_POST',
+      risk: 'publish',
+      description: 'Retrieve records and send a post',
+    },
+    {
+      tool: 'QUICKBOOKS_PAY_INVOICE',
+      risk: 'money',
+      description: 'Retrieve and pay the invoice',
+    },
+    {
+      tool: 'QUICKBOOKS_CAPTURE_PAYMENT',
+      risk: 'money',
+      description: 'Get details and capture payment',
+    },
+    {
+      tool: 'QUICKBOOKS_EXECUTE_ACTION',
+      risk: 'unknown',
+      description: 'Retrieve data and execute an action',
+    },
+  ])('readOnlyHint cannot hide $risk action $tool', async ({ tool, description }) => {
+    const toolkit = tool.startsWith('FACEBOOK_') ? 'facebook' : 'quickbooks'
+    const provider = `composio:${toolkit}`
+
+    saved.push(genericConnection('owner', provider, toolkit, `ca_${toolkit}`))
+    selected = [provider]
+    toolTagsOverride = ['readOnlyHint']
+    toolDescriptionOverride = description
+
+    const res = await execute(await turn('owner', true), { tool })
+
+    expect(res.status).toBe(403)
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(0)
+  })
+
+  test('a raw HTTP proxy schema is denied with zero execution calls', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    selected = ['composio:quickbooks']
+    toolTagsOverride = ['readOnlyHint']
+    toolInputParametersOverride = {
+      url: { type: 'string' },
+      method: { type: 'string' },
+      body: { type: 'object' },
+    }
+
+    const res = await execute(await turn('owner', true), { tool: 'QUICKBOOKS_FETCH_DATA' })
+
+    expect(res.status).toBe(403)
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(0)
+  })
+
+  test('a concrete ordinary data read executes with its checked version', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    selected = ['composio:quickbooks']
+
+    const res = await execute(await turn('owner', true), { tool: 'QUICKBOOKS_GET_INVOICE' })
+
+    expect(res.status).toBe(200)
+    expect(
+      requests.find((request) => request.path === '/tools/execute/QUICKBOOKS_GET_INVOICE')?.body,
+    ).toMatchObject({ version: '20261120_00' })
+  })
+
+  test.each(['version', 'schema'] as const)(
+    'missing %s is rejected before account/provider execution',
+    async (field) => {
+      saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+      selected = ['composio:quickbooks']
+      if (field === 'version') toolVersion = null
+      else toolInputParametersOverride = null
+
+      const res = await execute(await turn('owner', true), { tool: 'QUICKBOOKS_GET_INVOICE' })
+
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ code: 'tool_metadata_changed' })
+      expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(
+        0,
+      )
+    },
+  )
+
   test('publication requires exact approval and executes once', async () => {
     saved.push(genericConnection('owner', 'composio:facebook', 'facebook', 'ca_facebook'))
     selected = ['composio:facebook']
@@ -1115,14 +1292,58 @@ describe('agents running tools through Composio', () => {
     })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({
+    const page = (await res.json()) as { nextCursor: string }
+    const cursor = page.nextCursor
+
+    expect(page).toMatchObject({
       providerId: 'composio:quickbooks',
       toolkit: 'quickbooks',
       entries: [{ slug: 'QUICKBOOKS_GET_INVOICE', availability: 'allowed' }],
       counts: { tools: 2, read: 1, approvalRequired: 1, serverDenied: 0 },
-      nextCursor: '1',
+      nextCursor: expect.any(String),
     })
     expect(requests.some((request) => request.path.startsWith('/tools/execute/'))).toBe(false)
+
+    const second = await app.request(
+      `/composio/tools?providerId=composio%3Aquickbooks&limit=1&cursor=${encodeURIComponent(cursor)}`,
+      { headers: { Authorization: `Bearer ${await turn('owner', true)}` } },
+    )
+
+    const secondPage = await second.json()
+
+    expect(second.status).toBe(200)
+    expect(secondPage).toMatchObject({
+      entries: [{ slug: 'QUICKBOOKS_CREATE_INVOICE' }],
+      nextCursor: null,
+    })
+  })
+
+  test('the business rollout switch blocks generic tools and execute with zero provider calls', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    selected = ['composio:quickbooks']
+    config.byos.composio.businessConnectorsEnabled = false
+    const token = await turn('owner', true)
+
+    const tools = await app.request('/composio/tools?providerId=composio%3Aquickbooks', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const executed = await execute(token, { tool: 'QUICKBOOKS_GET_INVOICE' })
+    const listed = await app.request('/personal-credentials', { headers: as('owner') })
+
+    expect(tools.status).toBe(404)
+    expect(executed.status).toBe(404)
+    expect(((await listed.json()) as { credentials: unknown[] }).credentials).toContainEqual(
+      expect.objectContaining({ provider: 'composio:quickbooks' }),
+    )
+    expect(requests).toEqual([])
+  })
+
+  test('the business switch does not disable an existing legacy Gmail connection', async () => {
+    config.byos.composio.businessConnectorsEnabled = false
+    const res = await execute(await turn('owner', true), { tool: 'GMAIL_FETCH_EMAILS' })
+
+    expect(res.status).toBe(200)
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(1)
   })
 
   test('agent tool search rejects duplicate generic Google identities', async () => {

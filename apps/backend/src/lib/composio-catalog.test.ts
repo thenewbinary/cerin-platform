@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb'
 import {
   getBusinessConnectorCatalog,
   getComposioToolPage,
+  getExactComposioTool,
   resetComposioCatalogCacheForTests,
 } from './composio-catalog'
 
@@ -142,7 +143,7 @@ const tools = [
     name: 'Get Invoice',
     description: 'Read an invoice',
     toolkit: { slug: 'quickbooks', name: 'QuickBooks' },
-    version: 'v1',
+    version: '20261120_00',
     tags: ['readOnlyHint'],
     input_parameters: { invoiceId: { type: 'string', required: true } },
     is_deprecated: false,
@@ -153,7 +154,7 @@ const tools = [
     name: 'Create Invoice',
     description: 'Create an invoice',
     toolkit: { slug: 'quickbooks', name: 'QuickBooks' },
-    version: 'v1',
+    version: '20261120_00',
     tags: ['createHint'],
     input_parameters: { amount: { type: 'number', required: true } },
     is_deprecated: false,
@@ -164,7 +165,7 @@ const tools = [
     name: 'Create Transfer',
     description: 'Move money',
     toolkit: { slug: 'plaid', name: 'Plaid' },
-    version: 'v1',
+    version: '20261120_00',
     tags: ['createHint'],
     input_parameters: { amount: { type: 'number', required: true } },
     is_deprecated: false,
@@ -175,7 +176,7 @@ const tools = [
     name: 'Delete Invoice',
     description: 'Delete permanently',
     toolkit: { slug: 'quickbooks', name: 'QuickBooks' },
-    version: 'v1',
+    version: '20261120_00',
     tags: ['destructiveHint'],
     input_parameters: { invoiceId: { type: 'string', required: true } },
     is_deprecated: false,
@@ -184,6 +185,17 @@ const tools = [
 ]
 
 const saved = { ...config.byos.composio }
+let toolSnapshotRows: {
+  slug: string
+  name: string
+  description?: string
+  toolkit: { slug: string; name?: string }
+  version?: string
+  tags?: string[]
+  input_parameters?: Record<string, unknown> | null
+  is_deprecated?: boolean
+  deprecated?: unknown
+}[] = tools
 const fetchSpy = spyOn(globalThis, 'fetch')
 
 afterAll(() => {
@@ -196,7 +208,9 @@ beforeEach(() => {
     apiKey: 'fixture-key',
     apiBaseUrl: 'https://backend.composio.dev/api/v3.1',
     dcrVerifiedToolkits: [],
+    businessConnectorsEnabled: true,
   })
+  toolSnapshotRows = tools
   personalRows.length = 0
   resetComposioCatalogCacheForTests()
   fetchSpy.mockClear()
@@ -211,9 +225,17 @@ beforeEach(() => {
       const toolkit = url.searchParams.get('toolkit_slug')
 
       return Response.json({
-        items: tools.filter((tool) => tool.toolkit.slug === toolkit),
+        items: toolSnapshotRows.filter((tool) => tool.toolkit.slug === toolkit),
         next_cursor: null,
       })
+    }
+    if (url.pathname.includes('/tools/')) {
+      const slug = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+      const item = toolSnapshotRows.find((tool) => tool.slug === slug)
+
+      return item
+        ? Response.json(item)
+        : Response.json({ error: { message: 'missing' } }, { status: 404 })
     }
 
     return Response.json({ error: { message: 'unexpected request' } }, { status: 404 })
@@ -350,7 +372,127 @@ describe('business connector catalog', () => {
     })
   })
 
-  test('catalog is disabled without a server key', async () => {
+  test('tool cursors continue across three pages without duplicates', async () => {
+    toolSnapshotRows = Array.from({ length: 5 }, (_, index) => ({
+      slug: `QUICKBOOKS_GET_PAGE_${String(index + 1)}`,
+      name: `Get Page ${String(index + 1)}`,
+      description: 'Read a record',
+      toolkit: { slug: 'quickbooks', name: 'QuickBooks' },
+      version: '20261120_00',
+      tags: ['readOnlyHint'],
+      input_parameters: { id: { type: 'string', required: true } },
+      is_deprecated: false,
+    }))
+    resetComposioCatalogCacheForTests()
+
+    const first = await getComposioToolPage({ providerId: 'composio:quickbooks', limit: 2 })
+    const second = await getComposioToolPage({
+      providerId: 'composio:quickbooks',
+      limit: 2,
+      cursor: first.nextCursor!,
+    })
+    const third = await getComposioToolPage({
+      providerId: 'composio:quickbooks',
+      limit: 2,
+      cursor: second.nextCursor!,
+    })
+
+    expect(first.nextCursor).not.toBe('2')
+    expect(
+      [...first.entries, ...second.entries, ...third.entries].map((entry) => entry.slug),
+    ).toEqual(Array.from({ length: 5 }, (_, index) => `QUICKBOOKS_GET_PAGE_${String(index + 1)}`))
+    expect(third.nextCursor).toBeNull()
+  })
+
+  test('tool cursors reject a changed query, another provider, and a stale snapshot', async () => {
+    const invoice = await getComposioToolPage({
+      providerId: 'composio:quickbooks',
+      q: 'invoice',
+      limit: 1,
+    })
+
+    await expect(
+      getComposioToolPage({
+        providerId: 'composio:quickbooks',
+        q: 'amount',
+        limit: 1,
+        cursor: invoice.nextCursor!,
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_cursor' })
+    await expect(
+      getComposioToolPage({
+        providerId: 'composio:notion',
+        q: 'invoice',
+        limit: 1,
+        cursor: invoice.nextCursor!,
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_cursor' })
+
+    toolSnapshotRows = tools.map((tool) => ({ ...tool, version: '20261121_00' }))
+    resetComposioCatalogCacheForTests()
+    await expect(
+      getComposioToolPage({
+        providerId: 'composio:quickbooks',
+        q: 'invoice',
+        limit: 1,
+        cursor: invoice.nextCursor!,
+      }),
+    ).rejects.toMatchObject({ code: 'tool_metadata_changed' })
+  })
+
+  test('missing version or schema is visible as denied and cannot be fetched exactly', async () => {
+    toolSnapshotRows = [
+      {
+        slug: 'QUICKBOOKS_GET_NO_VERSION',
+        name: 'Get No Version',
+        description: 'Read a record',
+        toolkit: { slug: 'quickbooks', name: 'QuickBooks' },
+        tags: ['readOnlyHint'],
+        input_parameters: { id: { type: 'string' } },
+        is_deprecated: false,
+      },
+      {
+        slug: 'QUICKBOOKS_GET_NO_SCHEMA',
+        name: 'Get No Schema',
+        description: 'Read a record',
+        toolkit: { slug: 'quickbooks', name: 'QuickBooks' },
+        version: '20261120_00',
+        tags: ['readOnlyHint'],
+        is_deprecated: false,
+      },
+    ]
+    resetComposioCatalogCacheForTests()
+
+    const page = await getComposioToolPage({ providerId: 'composio:quickbooks' })
+
+    expect(page.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          availability: 'server_denied',
+          riskClass: 'unknown',
+          toolkitVersion: '',
+        }),
+        expect.objectContaining({
+          availability: 'server_denied',
+          riskClass: 'unknown',
+          schemaDigest: '',
+        }),
+      ]),
+    )
+
+    for (const slug of ['QUICKBOOKS_GET_NO_VERSION', 'QUICKBOOKS_GET_NO_SCHEMA'])
+      await expect(getExactComposioTool(slug)).rejects.toMatchObject({
+        code: 'tool_metadata_changed',
+      })
+  })
+
+  test('catalog is disabled without the independent business flag', async () => {
+    config.byos.composio.businessConnectorsEnabled = false
+    expect(await query()).toMatchObject({ enabled: false, entries: [] })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test('catalog remains disabled without the server key even when the flag is on', async () => {
     config.byos.composio.apiKey = undefined
     expect(await query()).toMatchObject({ enabled: false, entries: [] })
     expect(fetchSpy).not.toHaveBeenCalled()

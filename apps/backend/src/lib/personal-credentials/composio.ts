@@ -12,7 +12,11 @@ import type { GoogleProvider } from './google'
 import type { ComposioGenericAuthMode } from '@/lib/composio'
 import type { PersonalCredentialPendingOAuth, PersonalCredentialProvider } from '@/models'
 
-import { composioRequest as call, resolveExactComposioAuthConfig } from '@/lib/composio'
+import {
+  composioRequest as call,
+  listComposioAuthConfigs,
+  resolveExactComposioAuthConfig,
+} from '@/lib/composio'
 import { AppError } from '@/lib/errors'
 import { personalCredentialPendingOAuth } from '@/models'
 
@@ -119,6 +123,57 @@ export async function verifyGenericComposioAccount(args: {
       "This connection couldn't be confirmed. Try connecting again.",
     )
   }
+
+  return account
+}
+
+/**
+ * Legacy Google executions follow the account's actual config. A stored pin
+ * must match it; an older record without a pin gets one from the account. The
+ * lookup is by that exact config id, never the newest or only managed config.
+ */
+export async function verifyCompatibleGoogleComposioAccount(args: {
+  accountId: string
+  userId: string
+  teamId: string
+  toolkit: string
+  pinnedAuthConfigId: string | null
+  pinnedAuthScheme: string | null
+}): Promise<GenericComposioAccount> {
+  const account = await genericAccount(args.accountId)
+  const authConfigId = account.auth_config?.id
+  const authScheme = account.auth_config?.auth_scheme?.toUpperCase()
+
+  if (
+    account.id !== args.accountId ||
+    account.status !== 'ACTIVE' ||
+    account.user_id !== composioUserId(args.teamId, args.userId) ||
+    account.toolkit?.slug !== args.toolkit ||
+    !authConfigId ||
+    !authScheme ||
+    (args.pinnedAuthConfigId !== null && args.pinnedAuthConfigId !== authConfigId) ||
+    (args.pinnedAuthScheme !== null && args.pinnedAuthScheme.toUpperCase() !== authScheme)
+  )
+    throw new AppError(
+      409,
+      'composio_connection_binding_mismatch',
+      "This connection couldn't be confirmed. Try connecting again.",
+    )
+
+  const authConfig = (await listComposioAuthConfigs(args.toolkit)).find(
+    (config) =>
+      config.id === authConfigId &&
+      config.status === 'ENABLED' &&
+      config.toolkit?.slug === args.toolkit &&
+      config.auth_scheme?.toUpperCase() === authScheme,
+  )
+
+  if (!authConfig)
+    throw new AppError(
+      409,
+      'composio_connection_binding_mismatch',
+      "This connection couldn't be confirmed. Try connecting again.",
+    )
 
   return account
 }
@@ -291,12 +346,14 @@ export function executeComposioTool(args: {
   connectedAccountId: string
   composioUserId: string
   arguments: Record<string, unknown>
+  /** Exact catalog version. Generic business tools must always supply it. */
+  version?: string
 }): Promise<ComposioResult> {
   return call<ComposioResult>('POST', `/tools/execute/${args.tool}`, {
     connected_account_id: args.connectedAccountId,
     user_id: args.composioUserId,
     arguments: args.arguments,
-    version: 'latest',
+    ...(args.version ? { version: args.version } : {}),
   })
 }
 

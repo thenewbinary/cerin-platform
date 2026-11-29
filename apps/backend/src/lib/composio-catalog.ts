@@ -131,7 +131,7 @@ type RawTool = {
   description?: string
   version?: string
   toolkit?: { slug?: string; name?: string }
-  input_parameters?: Record<string, unknown>
+  input_parameters?: Record<string, unknown> | null
   tags?: string[]
   is_deprecated?: boolean
 }
@@ -146,6 +146,7 @@ type ToolkitSnapshot = {
 type ToolSnapshot = {
   items: RawTool[]
   fetchedAt: number
+  revision: string
 }
 
 const CATALOG_TTL_MS = 10 * 60_000
@@ -155,6 +156,10 @@ let toolkitCache: ToolkitSnapshot | null = null
 let toolkitLoading: Promise<ToolkitSnapshot> | null = null
 const toolsCache = new Map<string, ToolSnapshot>()
 const toolsLoading = new Map<string, Promise<ToolSnapshot>>()
+
+export function businessConnectorsEnabled(): boolean {
+  return Boolean(config.byos.composio.apiKey) && config.byos.composio.businessConnectorsEnabled
+}
 
 async function paginated<T>(
   path: string,
@@ -524,7 +529,7 @@ export async function getBusinessConnectorCatalog(args: {
   limit?: number
   cursor?: string
 }) {
-  if (!config.byos.composio.apiKey) {
+  if (!businessConnectorsEnabled()) {
     return {
       enabled: false,
       scope: args.scope === 'all' ? ('all' as const) : ('business' as const),
@@ -629,12 +634,13 @@ async function loadToolSnapshot(toolkit: string): Promise<ToolSnapshot> {
     toolkit_versions: 'latest',
     include_deprecated: 'false',
   })
-    .then(({ items }) => {
+    .then(({ items, revision }) => {
       const snapshot = {
         items: items.filter(
           (item) => item.is_deprecated !== true && item.toolkit?.slug === toolkit,
         ),
         fetchedAt: Date.now(),
+        revision,
       }
 
       toolsCache.set(toolkit, snapshot)
@@ -695,6 +701,8 @@ export async function getComposioToolPage(args: {
   limit?: number
   cursor?: string
 }) {
+  if (!businessConnectorsEnabled())
+    throw new AppError(404, 'connector_not_found', 'Connector not found')
   const toolkit = toolkitForPersonalProvider(args.providerId)
 
   if (!toolkit) throw new AppError(404, 'connector_not_found', 'Connector not found')
@@ -706,7 +714,9 @@ export async function getComposioToolPage(args: {
     )
   const snapshot = await loadToolSnapshot(toolkit)
   const q = sanitize(args.q, 80).toLowerCase()
-  const offset = args.cursor ? decodeToolCursor(args.cursor, q) : 0
+  const offset = args.cursor
+    ? decodeToolCursor(args.cursor, { q, toolkit, revision: snapshot.revision })
+    : 0
   const limit = Math.min(100, Math.max(1, args.limit ?? 30))
   const entries = snapshot.items
     .map((tool) => toolDescription(tool))
@@ -725,28 +735,68 @@ export async function getComposioToolPage(args: {
         .length,
       serverDenied: entries.filter((entry) => entry.availability === 'server_denied').length,
     },
-    nextCursor: offset + limit < entries.length ? String(offset + limit) : null,
+    nextCursor:
+      offset + limit < entries.length
+        ? encodeToolCursor({
+            offset: offset + limit,
+            q,
+            toolkit,
+            revision: snapshot.revision,
+          })
+        : null,
     stale: Date.now() - snapshot.fetchedAt >= TOOLS_TTL_MS,
   }
 }
 
-function decodeToolCursor(cursor: string, q: string): number {
+function encodeToolCursor(value: {
+  offset: number
+  q: string
+  toolkit: string
+  revision: string
+}): string {
+  return Buffer.from(JSON.stringify(value)).toString('base64url')
+}
+
+function decodeToolCursor(
+  cursor: string,
+  expected: { q: string; toolkit: string; revision: string },
+): number {
+  let raw: Record<string, unknown>
+
   try {
-    const raw = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >
-
-    if (raw.q !== q || typeof raw.offset !== 'number' || raw.offset < 0 || raw.offset > 5000)
-      throw new Error('bad cursor')
-
-    return raw.offset
+    raw = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as Record<string, unknown>
   } catch {
     throw new AppError(400, 'invalid_cursor', 'The tool cursor is invalid or expired')
   }
+
+  if (
+    raw.q !== expected.q ||
+    raw.toolkit !== expected.toolkit ||
+    typeof raw.offset !== 'number' ||
+    !Number.isInteger(raw.offset) ||
+    raw.offset < 0 ||
+    raw.offset > 5000
+  )
+    throw new AppError(400, 'invalid_cursor', 'The tool cursor is invalid or expired')
+  if (raw.revision !== expected.revision)
+    throw new AppError(
+      409,
+      'tool_metadata_changed',
+      "This tool's details have changed. Refresh and try again",
+    )
+
+  return raw.offset
 }
 
 function toolDescription(tool: RawTool) {
+  const version = typeof tool.version === 'string' ? tool.version.trim() : ''
+  const versionValid = /^\d{8}_\d{2}$/u.test(version)
+  const inputParameters =
+    tool.input_parameters !== null &&
+    typeof tool.input_parameters === 'object' &&
+    !Array.isArray(tool.input_parameters)
+      ? tool.input_parameters
+      : undefined
   const decision =
     legacyDecision(tool) ??
     classifyComposioTool({
@@ -754,6 +804,9 @@ function toolDescription(tool: RawTool) {
       name: tool.name,
       description: tool.description,
       tags: tool.tags ?? [],
+      toolkit: tool.toolkit?.slug,
+      inputParameters,
+      snapshotValid: versionValid && Boolean(inputParameters),
     })
 
   return {
@@ -763,8 +816,8 @@ function toolDescription(tool: RawTool) {
     riskClass: decision.riskClass,
     availability: decision.availability,
     denyReasonCode: decision.denyReasonCode,
-    toolkitVersion: tool.version ?? 'latest',
-    schemaDigest: digestValue(tool.input_parameters ?? {}),
+    toolkitVersion: versionValid ? version : '',
+    schemaDigest: inputParameters ? digestValue(inputParameters) : '',
     policyVersion: decision.policyVersion,
   }
 }
@@ -782,7 +835,11 @@ export async function getExactComposioTool(toolSlug: string): Promise<{
   if (
     response.slug !== toolSlug ||
     response.is_deprecated === true ||
-    typeof response.toolkit?.slug !== 'string'
+    typeof response.toolkit?.slug !== 'string' ||
+    !/^\d{8}_\d{2}$/u.test(response.version?.trim() ?? '') ||
+    response.input_parameters === null ||
+    typeof response.input_parameters !== 'object' ||
+    Array.isArray(response.input_parameters)
   )
     throw new AppError(
       409,
