@@ -7,6 +7,7 @@ import {
   homeBriefingDraft,
   homeBusinessPanels,
   homeLocalDate,
+  homeZoneDate,
   homePanelState,
   homeWorkState,
   nextHomeTriggers,
@@ -377,4 +378,33 @@ test('activity summary ignores values that are not counts', () => {
 test('the local day matches the activity read format', () => {
   assert.equal(homeLocalDate(new Date(2026, 0, 5, 23, 59).getTime()), '2026-01-05')
   assert.equal(homeLocalDate(new Date(2026, 10, 29, 0, 0).getTime()), '2026-11-29')
+})
+
+test('the read zone decides which day is today, across midnight and daylight saving', () => {
+  // 03:30 UTC on Nov 30 is still Nov 29 in New York but already Nov 30 in Tokyo.
+  const late = Date.UTC(2026, 10, 30, 3, 30)
+
+  assert.equal(homeZoneDate(late, 'America/New_York'), '2026-11-29')
+  assert.equal(homeZoneDate(late, 'Asia/Tokyo'), '2026-11-30')
+  // Either side of New York's midnight.
+  assert.equal(homeZoneDate(Date.UTC(2026, 10, 30, 4, 59, 59), 'America/New_York'), '2026-11-29')
+  assert.equal(homeZoneDate(Date.UTC(2026, 10, 30, 5, 0, 0), 'America/New_York'), '2026-11-30')
+  // Daylight saving ends Nov 1: midnight is 04:00 UTC (EDT), and the repeated 1 a.m. stays Nov 1.
+  assert.equal(homeZoneDate(Date.UTC(2026, 10, 1, 3, 59), 'America/New_York'), '2026-10-31')
+  assert.equal(homeZoneDate(Date.UTC(2026, 10, 1, 4, 0), 'America/New_York'), '2026-11-01')
+  assert.equal(homeZoneDate(Date.UTC(2026, 10, 1, 5, 30), 'America/New_York'), '2026-11-01')
+  assert.equal(homeZoneDate(Date.UTC(2026, 10, 1, 6, 30), 'America/New_York'), '2026-11-01')
+  // Daylight saving starts Mar 8: 02:00 is skipped, the date does not move.
+  assert.equal(homeZoneDate(Date.UTC(2026, 2, 8, 7, 30), 'America/New_York'), '2026-03-08')
+  assert.equal(homeZoneDate(Date.UTC(2026, 2, 8, 4, 59), 'America/New_York'), '2026-03-07')
+})
+
+test('an unknown or missing zone gives no today rather than a guess', () => {
+  const at = Date.UTC(2026, 10, 29, 12)
+
+  assert.equal(homeZoneDate(at, 'Not/A_Zone'), null)
+  assert.equal(homeZoneDate(at, ''), null)
+  assert.equal(homeZoneDate(at, undefined), null)
+  assert.equal(homeZoneDate(Number.NaN, 'UTC'), null)
+  assert.equal(homeZoneDate(at, 'UTC'), '2026-11-29')
 })

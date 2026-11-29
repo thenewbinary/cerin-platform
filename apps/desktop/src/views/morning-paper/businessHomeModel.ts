@@ -181,6 +181,29 @@ export function homeLocalDate(at: number) {
   return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+/**
+ * The calendar day of `at` in `timeZone`, written as the activity read writes
+ * its days. Null when the zone cannot be resolved: then no day is called today.
+ */
+export function homeZoneDate(at: number, timeZone: string | undefined): string | null {
+  if (!timeZone || !Number.isFinite(at)) return null
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(at))
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((item) => item.type === type)?.value
+    const [year, month, day] = [part('year'), part('month'), part('day')]
+
+    return year && month && day ? `${year}-${month}-${day}` : null
+  } catch {
+    return null
+  }
+}
+
 /** Whether saved business panels (or their failures) have anything to show, so they lead Home. */
 export function homeHasBusiness(
   feed: { dashboards: Pick<HomeRead<unknown>, 'isError'>; details: readonly HomeDashboardRead[] },

@@ -7,7 +7,7 @@ import { HomeCard, HomeEmpty } from './businessHomeCards.tsx'
 import { HomeChart } from './businessHomeChart.tsx'
 import { homeExact } from './businessHomeChartGeometry.ts'
 import { homeTime, homeXLabel } from './businessHomeFormat.ts'
-import { homeActivitySummary, homeLocalDate } from './businessHomeModel.ts'
+import { homeActivitySummary, homeZoneDate } from './businessHomeModel.ts'
 import { HomeSegmented } from './businessHomeSegmented.tsx'
 
 import type { HomePeriod } from './businessHomeModel.ts'
@@ -47,7 +47,8 @@ export function HomeActivity({
   const reading = failed || activity.data?.range !== period ? undefined : activity.data
   const days = reading?.days ?? []
   const summary = homeActivitySummary(days)
-  const today = homeLocalDate(now)
+  // Days are bucketed in the read's time zone, so today is that zone's date, not the device's.
+  const today = reading ? homeZoneDate(now, reading.timeZone) : null
   const range =
     summary && reading
       ? t('{start} – {end} · {timeZone}', {
@@ -200,7 +201,7 @@ export function HomeActivity({
                 data={days}
                 hero
                 integer
-                today={today}
+                today={today ?? undefined}
                 onActivate={(index) => onDetail(days[index]?.date)}
               />
             )}

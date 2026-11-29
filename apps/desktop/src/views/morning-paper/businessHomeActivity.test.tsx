@@ -42,7 +42,7 @@ const agent = createAgent()
 const { HomeActivity } = await import('./businessHomeActivity.tsx')
 const { HomeSegmented } = await import('./businessHomeSegmented.tsx')
 const { HomeChart } = await import('./businessHomeChart.tsx')
-const { homeLocalDate } = await import('./businessHomeModel.ts')
+const { homeZoneDate } = await import('./businessHomeModel.ts')
 const { createRoot } = await import('react-dom/client')
 
 type Root = ReturnType<typeof createRoot>
@@ -70,8 +70,10 @@ const key = (target: Element, name: string) =>
     target.dispatchEvent(new dom.KeyboardEvent('keydown', { key: name, bubbles: true }) as never)
   })
 
-const NOW = new Date(2026, 10, 29, 9, 10).getTime()
-const day = (offset: number) => homeLocalDate(NOW - offset * 24 * 60 * 60_000)
+// 9:10 in New York, whatever zone the machine running the test is in.
+const NOW = Date.UTC(2026, 10, 29, 14, 10)
+const day = (offset: number, zone = 'America/New_York') =>
+  homeZoneDate(NOW - offset * 24 * 60 * 60_000, zone)!
 const days = (counts: number[]) =>
   counts.map((active, i) => ({ date: day(counts.length - 1 - i), active }))
 const read = (counts: number[], extra: Partial<HomeActivityRead> = {}): HomeActivityRead => ({
@@ -130,6 +132,55 @@ test('activity leads with observed days, and the table shows the very values the
     assert.equal(container.querySelector('.business-home-chart'), null)
     assert.deepEqual(detail, [], 'switching views opens nothing')
   })
+})
+
+test("Today is the read time zone's date, not the device's", async () => {
+  // UTC+14 and UTC-11 are 25 hours apart, so at any instant their dates differ.
+  const east = 'Pacific/Kiritimati'
+  const west = 'Pacific/Pago_Pago'
+  const counts = [1, 2, 3]
+  const zoned = (zone: string, dates: string[]) => ({
+    ...read(counts),
+    data: {
+      ...read(counts).data!,
+      timeZone: zone,
+      days: counts.map((active, i) => ({ date: dates[i], active })),
+    },
+  })
+  const eastDays = [day(2, east), day(1, east), day(0, east)]
+
+  await render(createElement(HomeActivity, props(zoned(east, eastDays))), async (container) => {
+    assert.match(
+      container.querySelector('.business-home-stats')?.textContent ?? '',
+      /Latest day3Today/,
+    )
+    assert.match(container.querySelector('[data-latest]')?.textContent ?? '', /Today/)
+  })
+  // The same days read in a zone where the latest date is not today yet: the latest is a date,
+  // and Today marks only the bucket that is today there.
+  await render(createElement(HomeActivity, props(zoned(west, eastDays))), async (container) => {
+    const stats = container.querySelector('.business-home-stats')?.textContent ?? ''
+
+    assert.doesNotMatch(stats, /Today/)
+    assert.doesNotMatch(container.querySelector('[data-latest]')?.textContent ?? '', /Today/)
+    const todays = [...container.querySelectorAll('.business-home-axis')].filter(
+      (label) => label.textContent === 'Today',
+    )
+
+    assert.ok(todays.length <= 1)
+    assert.equal(eastDays.includes(day(0, west)), todays.length === 1)
+  })
+  // A zone that cannot be resolved never guesses: dates only.
+  await render(
+    createElement(HomeActivity, props(zoned('Not/A_Zone', eastDays))),
+    async (container) => {
+      assert.doesNotMatch(container.textContent, /Today/)
+      assert.match(
+        container.querySelector('.business-home-stats')?.textContent ?? '',
+        /Latest day3/,
+      )
+    },
+  )
 })
 
 test('a successful all-zero read explains the dated range instead of drawing a blank plot', async () => {
