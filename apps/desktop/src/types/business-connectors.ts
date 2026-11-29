@@ -35,7 +35,8 @@ export type ConnectedAccountSummary = {
   /** Cerin connection id. */
   id: string
   label: string
-  status: 'active' | 'needs_attention'
+  /** `unknown`: the server has not checked this account's health; not a warning. */
+  status: 'active' | 'needs_attention' | 'unknown'
 }
 
 export type ConnectorCatalogItem = {

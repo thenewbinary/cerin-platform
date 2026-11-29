@@ -104,7 +104,7 @@ export function CatalogConnectionRow({
 }: {
   provider: string
   name: string
-  accounts: { login: string | null; status?: 'active' | 'needs_attention' }[]
+  accounts: { login: string | null; status?: 'active' | 'needs_attention' | 'unknown' }[]
   onOpen: () => void
 }) {
   const id = useId()

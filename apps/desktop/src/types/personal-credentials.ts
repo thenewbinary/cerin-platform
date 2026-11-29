@@ -51,9 +51,9 @@ export type PersonalCredential = {
   /** Catalog connections: the service's display name. */
   name?: string
   /** Catalog connections: the exact catalog toolkit, used only to match a Cerin service. */
-  toolkit?: string
-  /** Older backends omit it; an account they list is treated as working. */
-  status?: 'active' | 'needs_attention'
+  toolkit?: string | null
+  /** Older backends omit it, and `unknown` is unchecked; neither is shown as a warning. */
+  status?: 'active' | 'needs_attention' | 'unknown'
 }
 
 /** Outcome of a cerin://personal-credential deep link, claimed by the main process. */

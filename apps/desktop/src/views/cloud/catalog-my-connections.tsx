@@ -17,14 +17,17 @@ export function CatalogMyConnections({
   credentials,
   failed,
   onRetry,
+  names,
   onOpen,
 }: {
   teamId: string
+  /** Names from loaded catalog pages, for accounts the list returns without one. */
+  names: ReadonlyMap<string, string>
   credentials: PersonalCredential[] | null
   /** The list could not be read: offer to read it again rather than show nothing connected. */
   failed: boolean
   onRetry: () => void
-  onOpen: (provider: PersonalCredentialProvider, name: string) => void
+  onOpen: (provider: PersonalCredentialProvider, name: string, toolkit?: string | null) => void
 }) {
   if (failed) {
     return (
@@ -48,7 +51,7 @@ export function CatalogMyConnections({
   return (
     <div className="-mx-2 grid grid-cols-1 gap-x-5 gap-y-0.5 sm:grid-cols-2">
       {providers.map(({ provider, accounts }) => {
-        const name = nameOf(provider, accounts[0]?.name)
+        const name = nameOf(provider, accounts[0]?.name ?? names.get(provider))
 
         return (
           <CatalogConnectionRow
@@ -56,7 +59,7 @@ export function CatalogMyConnections({
             provider={provider}
             name={name}
             accounts={accounts}
-            onOpen={() => onOpen(provider, name)}
+            onOpen={() => onOpen(provider, name, accounts[0]?.toolkit)}
           />
         )
       })}

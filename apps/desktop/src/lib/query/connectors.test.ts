@@ -81,3 +81,17 @@ test('pages from two catalog revisions are not stitched together', () => {
   assert.equal(revisionsDiffer([page('a', 'r1'), page(null, 'r2')]), true)
   assert.equal(revisionsDiffer([]), false)
 })
+
+test('a search longer than the server accepts is cut, not rejected', async () => {
+  const reads: BusinessConnectorCatalogQuery[] = []
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+  await client.fetchInfiniteQuery(
+    connectorCatalogQuery('t', { q: 'x'.repeat(120), scope: 'all', group: null }, (_t, q) => {
+      reads.push(q)
+
+      return Promise.resolve(page(null))
+    }),
+  )
+  assert.equal(reads[0].q?.length, 80)
+})

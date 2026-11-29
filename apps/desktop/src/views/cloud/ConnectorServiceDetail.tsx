@@ -28,6 +28,8 @@ export type ServiceDetailTarget = {
   /** The service's Cerin key (`notion`, `github`, `google-drive`), when Cerin lists it. */
   key: string | null
   title: string
+  /** What to search the catalog for, when the title is not the service's name. */
+  search?: string
   /** The member's native own-account path (GitHub, Linear, Google). */
   nativePersonal: PersonalCredentialProvider | null
   /** Catalog personal paths, each its own provider id, as known when the detail opened. */
@@ -41,7 +43,7 @@ export type ServiceDetailTarget = {
 function useCatalogPaths(teamId: string, target: ServiceDetailTarget, listed: ReadonlySet<string>) {
   // Always one bounded read, so a connection that just completed shows the server's new verdict.
   const search = useInfiniteQuery(
-    connectorCatalogQuery(teamId, { q: target.title, scope: 'all', group: null }),
+    connectorCatalogQuery(teamId, { q: target.search ?? target.title, scope: 'all', group: null }),
   )
   const found = entriesOf(search.data?.pages ?? [])
   const byProvider = new Map(found.map((entry) => [entry.providerId, entry]))
@@ -198,7 +200,7 @@ export function ConnectorServiceDetail({
         tabIndex={-1}
         className="mb-2 text-[24px] font-medium tracking-[-0.025em] text-main outline-none"
       >
-        {target.title}
+        {target.key === null ? (only?.entry?.displayName ?? target.title) : target.title}
       </h1>
       {only?.entry?.description && (
         <p className="mb-1 text-[13px] text-secondary">{only.entry.description}</p>

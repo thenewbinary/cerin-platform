@@ -13,6 +13,7 @@ import { serviceKeyOf, toggled } from './business-catalog-model'
 import { CatalogMyConnections } from './catalog-my-connections'
 import {
   LISTED,
+  catalogNames,
   connectionTarget,
   counterpartsOf,
   entryTarget,
@@ -232,7 +233,10 @@ export function IntegrationCatalog({
               credentials={credentials}
               failed={credentialsQuery.isError && !credentialsQuery.data}
               onRetry={() => void credentialsQuery.refetch()}
-              onOpen={(provider, name) => detail.open(connectionTarget(provider, name), provider)}
+              names={catalogNames([...browse.entries, ...results.entries])}
+              onOpen={(provider, name, toolkit) =>
+                detail.open(connectionTarget(provider, name, toolkit), provider)
+              }
             />
           </>
         )}

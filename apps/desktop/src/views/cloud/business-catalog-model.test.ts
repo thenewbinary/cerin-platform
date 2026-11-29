@@ -144,6 +144,13 @@ test('one healthy account does not hide another that needs attention', () => {
   })
 
   assert.equal(needsAttention(mixed), true)
+  // An account whose health the server has not checked is not a warning.
+  assert.equal(
+    needsAttention(
+      entry({ ...mixed, connectedAccounts: [{ id: 'u', label: 'x', status: 'unknown' }] }),
+    ),
+    false,
+  )
   assert.equal(
     needsAttention(entry({ ...mixed, connectedAccounts: [mixed.connectedAccounts[0]] })),
     false,

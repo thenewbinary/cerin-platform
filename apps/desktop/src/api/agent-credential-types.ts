@@ -218,6 +218,8 @@ export type AgentCredentialOptions = {
     /** Catalog providers: the service's display name. */
     name?: string
     accountCount?: number
+    /** The backend's row id for the provider; the provider itself identifies the row here. */
+    id?: string
     connectedAccountIds?: string[]
   }[]
   devices: {

@@ -15,6 +15,9 @@ import type {
 } from '../../types/business-connectors.ts'
 import type { PersonalCredential, PersonalCredentialProvider } from '../../types.ts'
 
+/** The longest search the server accepts. */
+export const CATALOG_QUERY_MAX = 80
+
 /** One server page: enough for a few previews, never the whole catalog. */
 export const CATALOG_PAGE_LIMIT = 24
 
@@ -88,7 +91,7 @@ export const connectorCatalogQuery = (
     ),
     queryFn: ({ pageParam }) =>
       read(teamId, {
-        ...(request.q ? { q: request.q } : {}),
+        ...(request.q ? { q: request.q.slice(0, CATALOG_QUERY_MAX) } : {}),
         scope: request.scope,
         ...(request.group ? { group: request.group } : {}),
         limit: CATALOG_PAGE_LIMIT,

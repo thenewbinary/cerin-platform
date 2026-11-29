@@ -135,8 +135,21 @@ export function counterpartsOf(
 export function connectionTarget(
   provider: CatalogPath['provider'],
   name: string,
+  toolkit?: string | null,
 ): ServiceDetailTarget {
-  return { key: null, title: name, nativePersonal: null, catalog: [{ provider, name }] }
+  return {
+    key: null,
+    title: name,
+    // The account list may not carry a name; the toolkit still finds its catalog entry.
+    ...(toolkit ? { search: toolkit } : {}),
+    nativePersonal: null,
+    catalog: [{ provider, name }],
+  }
+}
+
+/** Display names the loaded catalog pages give, for accounts listed without one. */
+export function catalogNames(entries: readonly ConnectorCatalogItem[]): Map<string, string> {
+  return new Map(entries.map((entry) => [entry.providerId, entry.displayName]))
 }
 
 /** A Cerin service's detail: its own paths, plus any catalog personal path for it. */
