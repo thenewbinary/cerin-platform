@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb'
 
 import {
   getBusinessConnectorCatalog,
+  getComposioToolkit,
   getComposioToolPage,
   getExactComposioTool,
   resetComposioCatalogCacheForTests,
@@ -137,6 +138,30 @@ const authConfigs = [
   },
 ]
 
+const polymarket = (slug: string, version: string, description = 'Polymarket US only') => ({
+  slug,
+  name: 'Polymarket US',
+  app: 'Polymarket US',
+  type: 'native',
+  toolkit_type: 'api',
+  auth_schemes: ['API_KEY'],
+  composio_managed_auth_schemes: [],
+  is_local_toolkit: false,
+  no_auth: false,
+  deprecated: { toolkitId: slug },
+  meta: {
+    app_url: 'https://polymarket.us',
+    description,
+    categories: [
+      { id: 'commerce', name: 'commerce' },
+      { id: 'payment-processing', name: 'payment processing' },
+    ],
+    tools_count: 44,
+    triggers_count: 0,
+    version,
+  },
+})
+
 const tools = [
   {
     slug: 'QUICKBOOKS_GET_INVOICE',
@@ -185,6 +210,7 @@ const tools = [
 ]
 
 const saved = { ...config.byos.composio }
+let toolkitSnapshotRows: Record<string, unknown>[] = toolkits
 let toolSnapshotRows: {
   slug: string
   name: string
@@ -210,6 +236,7 @@ beforeEach(() => {
     dcrVerifiedToolkits: [],
     businessConnectorsEnabled: true,
   })
+  toolkitSnapshotRows = toolkits
   toolSnapshotRows = tools
   personalRows.length = 0
   resetComposioCatalogCacheForTests()
@@ -218,7 +245,7 @@ beforeEach(() => {
     const url = new URL(String(input instanceof Request ? input.url : input))
 
     if (url.pathname.endsWith('/toolkits'))
-      return Response.json({ items: toolkits, next_cursor: null })
+      return Response.json({ items: toolkitSnapshotRows, next_cursor: null })
     if (url.pathname.endsWith('/auth_configs'))
       return Response.json({ items: authConfigs, next_cursor: null })
     if (url.pathname.endsWith('/tools')) {
@@ -296,6 +323,90 @@ describe('business connector catalog', () => {
     expect(bySlug.entries.map((entry) => entry.providerId)).toEqual(['composio:mercury_mcp'])
     expect(bySlug.groups).toEqual(byName.groups)
     expect(bySlug.groups.reduce((sum, group) => sum + group.count, 0)).toBe(bySlug.entries.length)
+  })
+
+  test('placeholder duplicate is hidden from pages/search/counts but remains directly addressable', async () => {
+    toolkitSnapshotRows = [
+      ...toolkits,
+      polymarket('polymarket', '20261101_00'),
+      polymarket('polymarket_us', '00000000_00'),
+    ]
+    resetComposioCatalogCacheForTests()
+
+    const full = await query({ scope: 'all', limit: 50 })
+    const searched = await query({ scope: 'all', q: 'polymarket', limit: 50 })
+
+    expect(searched.entries.map((entry) => entry.providerId)).toEqual(['composio:polymarket'])
+    expect(searched.groups.reduce((sum, group) => sum + group.count, 0)).toBe(1)
+    expect(full.entries.map((entry) => entry.providerId)).not.toContain('composio:polymarket_us')
+
+    const paged: string[] = []
+    let cursor: string | null = null
+
+    do {
+      const page = await query({ scope: 'all', limit: 1, ...(cursor ? { cursor } : {}) })
+
+      paged.push(...page.entries.map((entry) => entry.providerId))
+      cursor = page.nextCursor
+    } while (cursor && paged.length < 20)
+
+    expect(paged).toEqual(full.entries.map((entry) => entry.providerId))
+    expect(paged).not.toContain('composio:polymarket_us')
+    expect((await getComposioToolkit('composio:polymarket_us', 'owner', TEAM)).providerId).toBe(
+      'composio:polymarket_us',
+    )
+  })
+
+  test('a placeholder alias stays visible when owned and a distinct same-name app is retained', async () => {
+    toolkitSnapshotRows = [
+      ...toolkits,
+      polymarket('polymarket', '20261101_00'),
+      polymarket('polymarket_us', '00000000_00'),
+      polymarket('polymarket_eu', '00000000_00', 'Polymarket EU is a distinct app'),
+    ]
+    resetComposioCatalogCacheForTests()
+
+    const unowned = await query({ scope: 'all', q: 'polymarket', limit: 50 })
+
+    expect(unowned.entries.map((entry) => entry.providerId)).toEqual([
+      'composio:polymarket',
+      'composio:polymarket_eu',
+    ])
+    personalRows.push({
+      _id: new ObjectId(),
+      userId: 'owner',
+      provider: 'composio:polymarket_us',
+      teamId: TEAM,
+      login: null,
+    })
+    const owned = await query({ scope: 'all', q: 'polymarket', limit: 50 })
+    const alias = owned.entries.find((entry) => entry.providerId === 'composio:polymarket_us')
+
+    expect(alias).toMatchObject({ status: 'connected' })
+    expect(alias?.connectedAccounts).toHaveLength(1)
+    expect(alias?.connect.action === 'manage' || alias?.connect.action === 'add_another').toBe(true)
+  })
+
+  test('catalog descriptions truncate at a word boundary with an ellipsis', async () => {
+    toolkitSnapshotRows = toolkits.map((toolkit) =>
+      toolkit.slug === 'mercury_mcp'
+        ? {
+            ...toolkit,
+            meta: {
+              ...toolkit.meta,
+              description:
+                "Mercury's official MCP server (Beta) for read-only access to your Mercury business banking data — accounts, balances, transactions, cards, recipients, statements, and treasury. Cannot initiate transactions or modify account data; all mutations are blocked server-side.",
+            },
+          }
+        : toolkit,
+    )
+    resetComposioCatalogCacheForTests()
+    const page = await query()
+    const description = page.entries.find((entry) => entry.toolkit === 'mercury_mcp')?.description
+
+    expect(description?.length).toBeLessThanOrEqual(200)
+    expect(description?.endsWith('Cannot initiate…')).toBe(true)
+    expect(description).not.toContain('transac…')
   })
 
   test('cursor binds query, scope, group and revision', async () => {

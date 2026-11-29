@@ -119,8 +119,10 @@ type RawToolkit = {
   deprecated?: unknown
   meta?: {
     description?: string
+    app_url?: string
     categories?: { id?: string; name?: string }[]
     tools_count?: number
+    triggers_count?: number
     version?: string
   }
 }
@@ -250,6 +252,57 @@ function sanitize(value: unknown, max: number): string {
   if (typeof value !== 'string') return ''
 
   return value.replace(CONTROL_CHARACTERS, ' ').replace(/\s+/gu, ' ').trim().slice(0, max)
+}
+
+function displayDescription(value: unknown, max: number): string {
+  if (typeof value !== 'string') return ''
+  const clean = value.replace(CONTROL_CHARACTERS, ' ').replace(/\s+/gu, ' ').trim()
+
+  if (clean.length <= max) return clean
+  const candidate = clean.slice(0, max - 1)
+  const boundary = candidate.lastIndexOf(' ')
+  const kept = boundary >= Math.floor(max * 0.6) ? candidate.slice(0, boundary) : candidate
+
+  return `${kept.trimEnd()}…`
+}
+
+function toolkitMetadataKey(toolkit: RawToolkit): string {
+  return digestValue({
+    name: toolkit.name.trim(),
+    appUrl: (toolkit.meta?.app_url ?? '').trim(),
+    description: (toolkit.meta?.description ?? '').trim(),
+    categories: (toolkit.meta?.categories ?? [])
+      .map((category) => ({ id: category.id ?? '', name: category.name ?? '' }))
+      .toSorted((a, b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name)),
+    authSchemes: (toolkit.auth_schemes ?? []).toSorted(),
+    managedAuthSchemes: (toolkit.composio_managed_auth_schemes ?? []).toSorted(),
+    toolsCount: toolkit.meta?.tools_count ?? null,
+  })
+}
+
+/** Discovery hides only an unowned placeholder duplicate with an equivalent concrete snapshot. */
+function toolkitDiscoveryItems(
+  items: readonly RawToolkit[],
+  docs: readonly { provider: string; teamId?: string }[],
+  teamId: string,
+): RawToolkit[] {
+  const validMetadata = new Set(
+    items
+      .filter((toolkit) => {
+        const version = toolkit.meta?.version
+
+        return version !== undefined && /^\d{8}_\d{2}$/u.test(version) && version !== '00000000_00'
+      })
+      .map(toolkitMetadataKey),
+  )
+  const owned = new Set(docs.filter((doc) => doc.teamId === teamId).map((doc) => doc.provider))
+
+  return items.filter((toolkit) => {
+    if (toolkit.meta?.version !== '00000000_00') return true
+    if (!validMetadata.has(toolkitMetadataKey(toolkit))) return true
+
+    return owned.has(personalProviderForToolkit(toolkit.slug))
+  })
 }
 
 function categoriesOf(toolkit: RawToolkit): { id: string; name: string }[] {
@@ -445,7 +498,7 @@ function entryFor(
     source: 'composio' as const,
     ownership: 'personal' as const,
     displayName: sanitize(toolkit.name, 80) || toolkit.slug,
-    description: sanitize(toolkit.meta?.description, 200),
+    description: displayDescription(toolkit.meta?.description, 200),
     group,
     groupLabelKey: GROUP_LABELS[group],
     categories,
@@ -575,7 +628,8 @@ export async function getBusinessConnectorCatalog(args: {
   const docs = await personalCredentials()
     .find({ userId: args.userId }, { projection: { provider: 1, login: 1, teamId: 1 } })
     .toArray()
-  const allEntries = snapshot.items
+  const discoveryItems = toolkitDiscoveryItems(snapshot.items, docs, args.teamId)
+  const allEntries = discoveryItems
     .map((toolkit, index) => entryFor(toolkit, snapshot.authConfigs, docs, args.teamId, index))
     .filter((entry) => requestedScope === 'all' || entry.group !== 'other')
     .filter((entry) => !group || entry.group === group)
@@ -588,7 +642,7 @@ export async function getBusinessConnectorCatalog(args: {
     })
   const counts = new Map<BusinessGroupId, number>()
 
-  for (const toolkit of snapshot.items) {
+  for (const toolkit of discoveryItems) {
     const categories = categoriesOf(toolkit)
     const categoryGroup = businessGroupForCategories(categories)
 
