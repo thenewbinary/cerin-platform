@@ -50,13 +50,19 @@ export function useBusinessHome(teamId: string, userId: string, period: HomePeri
     refetchInterval: POLL_MS,
   })
   const viewRange = { preset: period === '7d' ? ('last7' as const) : ('last30' as const) }
+  // A failed inventory refresh keeps the last list so each dashboard's own read stays identifiable.
+  const inventory = dashboards.data ?? []
   const panels = useQueries({
-    queries: (dashboards.isError ? [] : (dashboards.data ?? [])).map((dashboard) => ({
+    queries: inventory.map((dashboard) => ({
       queryKey: key('panels', dashboard.id, period),
       queryFn: () => api.dashboardsGet(teamId, dashboard.id, viewRange),
       refetchInterval: POLL_MS,
     })),
   })
+  const details = inventory.map((dashboard, index) => ({
+    dashboard: { id: dashboard.id, name: dashboard.name },
+    read: panels[index],
+  }))
   const accounts = connectors.isError ? [] : (connectors.data?.hetzner ?? [])
   const servers = useQueries({
     queries: accounts.map((account) => ({
@@ -81,6 +87,7 @@ export function useBusinessHome(teamId: string, userId: string, period: HomePeri
     monitoring,
     dashboards,
     panels,
+    details,
     servers,
     accounts,
     refresh,

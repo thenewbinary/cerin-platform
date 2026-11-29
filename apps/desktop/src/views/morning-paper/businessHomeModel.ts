@@ -3,14 +3,25 @@ import { runtimeBackgroundRunning, runtimeTurnActive } from '../../lib/runtimeEx
 
 import type { AgentTrigger } from '../../api/agent-trigger-types.ts'
 import type { AgentConversation } from '../../api/agent-types.ts'
-import type { DashboardPanel, DashboardPanelSnapshot } from '../../dashboards/schema.ts'
+import type {
+  CerinDashboardDetail,
+  DashboardPanel,
+  DashboardPanelSnapshot,
+} from '../../dashboards/schema.ts'
 import type { RuntimeExecution } from '../../lib/runtimeExecution.ts'
 
 export type HomePeriod = '7d' | '30d'
 export type HomeWorkState = 'running' | 'waiting' | 'attention' | 'recent' | 'idle'
 
+/** Replies older than this are history, not work in motion. */
+export const RECENT_REPLY_MS = 24 * 60 * 60_000
+
 /** A quiet runtime is not proof that a task succeeded. */
-export function homeWorkState(row: AgentConversation, live?: RuntimeExecution): HomeWorkState {
+export function homeWorkState(
+  row: AgentConversation,
+  live: RuntimeExecution | undefined,
+  now: number,
+): HomeWorkState {
   const runtime = live ?? row.runtimeState
 
   if (attentionInputRequests(row).length) return 'waiting'
@@ -22,7 +33,15 @@ export function homeWorkState(row: AgentConversation, live?: RuntimeExecution): 
       ['failed', 'resume_failed', 'resume_disconnected', 'stopped'].includes(runtime.phase ?? ''))
   )
     return 'attention'
-  if ((row.activitySeq ?? 0) > 0 && runtime && ['idle', 'dormant'].includes(runtime.state))
+  const last = Date.parse(row.lastActiveAt)
+
+  if (
+    (row.activitySeq ?? 0) > 0 &&
+    runtime &&
+    ['idle', 'dormant'].includes(runtime.state) &&
+    Number.isFinite(last) &&
+    now - last <= RECENT_REPLY_MS
+  )
     return 'recent'
 
   return 'idle'
@@ -57,10 +76,112 @@ export function homePanelState(panel: DashboardPanel, now: number): HomePanelSta
   if (current.status === 'running') return { state: 'running', snapshot: null }
   if (!current.output || current.scriptVersion !== panel.scriptVersion)
     return { state: 'empty', snapshot: null }
-  const at = Date.parse(current.finishedAt ?? current.executedAt ?? current.requestedAt)
+  const at = snapshotTime(current)
 
   return {
-    state: !Number.isFinite(at) || now - at > 60 * 60_000 ? 'stale' : 'current',
+    state: at === null || now - at > 60 * 60_000 ? 'stale' : 'current',
     snapshot: current,
   }
+}
+
+export function snapshotTime(snapshot: DashboardPanelSnapshot): number | null {
+  const at = Date.parse(snapshot.finishedAt ?? snapshot.executedAt ?? snapshot.requestedAt)
+
+  return Number.isFinite(at) ? at : null
+}
+
+/** The fields Home reads from a TanStack query; a plain object in tests. */
+export type HomeRead<T> = {
+  data?: T
+  isError: boolean
+  isPending: boolean
+  dataUpdatedAt: number
+}
+
+export type HomeDashboardRead = {
+  dashboard: { id: string; name: string }
+  read: HomeRead<CerinDashboardDetail>
+}
+
+export type HomeBusinessPanel = {
+  panel: DashboardPanel
+  dashboard: { id: string; name: string }
+  /** The dashboard read failed: anything it holds is a previous answer. */
+  readFailed: boolean
+  reading: HomePanelState
+}
+
+const PANEL_ORDER: Record<HomePanelState['state'], number> = {
+  current: 0,
+  stale: 1,
+  running: 2,
+  empty: 3,
+  failed: 4,
+}
+
+/**
+ * Charts lead Home; single values sit in a compact row beneath them. Panels
+ * with verified data come first. Tables stay on their dashboard.
+ */
+export function homeBusinessPanels(details: readonly HomeDashboardRead[], now: number) {
+  const all = details.flatMap(({ dashboard, read }) =>
+    (read.data?.panels ?? []).map((panel) => ({
+      panel,
+      dashboard,
+      readFailed: read.isError,
+      reading: read.isError
+        ? { state: 'failed' as const, snapshot: null }
+        : homePanelState(panel, now),
+    })),
+  )
+  const order = (a: HomeBusinessPanel, b: HomeBusinessPanel) =>
+    PANEL_ORDER[a.reading.state] - PANEL_ORDER[b.reading.state]
+
+  return {
+    charts: all.filter((item) => item.panel.kind === 'chart').sort(order),
+    values: all.filter((item) => item.panel.kind === 'scalar').sort(order),
+    /** Dashboards whose read failed with nothing previously read to show. */
+    unreadable: details
+      .filter(({ read }) => read.isError && !read.data)
+      .map(({ dashboard }) => dashboard),
+  }
+}
+
+/** A briefing draft that names the period and what Home can and cannot see right now. */
+export function homeBriefingDraft({
+  period,
+  sources,
+  unavailable,
+  decisions,
+  intro,
+  sourcesLine,
+  unavailableLine,
+  decisionsLine,
+}: {
+  period: HomePeriod
+  sources: readonly string[]
+  unavailable: readonly string[]
+  decisions: readonly string[]
+  intro: (days: string) => string
+  sourcesLine: (list: string) => string
+  unavailableLine: (list: string) => string
+  decisionsLine: (list: string) => string
+}) {
+  const unique = (items: readonly string[]) => [...new Set(items.filter(Boolean))]
+
+  return [
+    intro(period === '7d' ? '7' : '30'),
+    unique(sources).length ? sourcesLine(unique(sources).join('; ')) : '',
+    unique(unavailable).length ? unavailableLine(unique(unavailable).join('; ')) : '',
+    decisions.length
+      ? decisionsLine(
+          decisions
+            .slice(0, 5)
+            .map((q) => `"${q}"`)
+            .join('; '),
+        )
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }

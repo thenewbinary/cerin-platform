@@ -20,8 +20,12 @@ export function renderTeamMorningPaperPage(ctx: ScopeRenderContext): React.React
       teamName={teamName}
       currentUserId={currentUserId}
       onOpenConversation={onOpenConversation}
-      onOpenConnectors={ctx.onExitToConnectors}
+      // Connectors is a dialog: the workspace diverts this navigation and keeps Home under it.
+      // (onExitToConnectors is the exit from a vanished connector scope; it lands on New Bot.)
+      onOpenConnectors={() => ctx.onSelectActive('team.integrations')}
       onOpenAgentChat={ctx.onOpenAgentChat}
+      onOpenHetznerAccount={ctx.onOpenHetznerAccount}
+      onOpenMonitoring={() => ctx.onSelectActive('team.monitoring')}
       onOpenDashboard={(dashboardId, dashboardName, viewRange) => {
         ctx.setCerinDashboard(
           dashboardId ? { dashboardId, dashboardName: dashboardName ?? '', viewRange } : null,

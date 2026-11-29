@@ -1,193 +1,174 @@
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChartNoAxesCombined } from 'lucide-react'
 
-import { ChartPlot } from '../../components/ChartPlot.tsx'
 import { t } from '../../i18n/index.ts'
 
-import { HomeCard, HomeEmpty, HomePanel } from './businessHomeCards.tsx'
-import { HomeHealth } from './businessHomeHealth.tsx'
-import { homeWorkState } from './businessHomeModel.ts'
+import { HomeCard, HomeEmpty, HomePanel, HomeValue } from './businessHomeCards.tsx'
+import { HomeChart } from './businessHomeChart.tsx'
+import { homeTime } from './businessHomeFormat.ts'
+import { homeBusinessPanels } from './businessHomeModel.ts'
 
 import type { HomePeriod } from './businessHomeModel.ts'
 import type { HomeActivityReading } from './homeCalendarTypes.ts'
 import type { useBusinessHome } from './useBusinessHome.ts'
-import type { AgentConversation } from '../../api/agent-types.ts'
-import type { useAgentSessions } from '../../components/sidebar/agentSessions.ts'
 import type { DashboardViewRange } from '../../dashboards/schema.ts'
-import type { RuntimeExecution } from '../../lib/runtimeExecution.ts'
 
-type Props = {
-  feed: ReturnType<typeof useBusinessHome>
-  sessions: ReturnType<typeof useAgentSessions>
-  activeDays: HomeActivityReading['days']
-  tasks: AgentConversation[]
-  runtimeStates: ReadonlyMap<string, RuntimeExecution>
-  period: HomePeriod
-  now: number
-  onDetail: (detail: 'sources' | 'activity') => void
-  onOpenDashboard: (id?: string, name?: string, range?: DashboardViewRange) => void
-}
-export function HomeCharts({
+type Feed = ReturnType<typeof useBusinessHome>
+type OpenDashboard = (id?: string, name?: string, range?: DashboardViewRange) => void
+
+const CHARTS = 4
+const VALUES = 6
+
+/** Business charts lead Home. With none configured, a short line says so and where to add one. */
+export function HomeBusiness({
   feed,
-  sessions,
-  activeDays,
-  tasks,
-  runtimeStates,
   period,
   now,
-  onDetail,
   onOpenDashboard,
-}: Props) {
-  const viewRange = { preset: period === '7d' ? ('last7' as const) : ('last30' as const) }
-  const chart = {
-    title: t('Agent activity'),
-    type: 'bar' as const,
-    xKey: 'date',
-    series: [{ key: 'active', label: t('Active conversations') }],
-    data: activeDays,
-  }
-  const dashboardPanels = feed.panels.flatMap((query) => {
-    const data = query.data
-
-    if (!data) return []
-
-    return data.panels
-      .filter((panel) => panel.kind !== 'table')
-      .map((panel) => ({ panel, dashboard: data.dashboard, failed: query.isError }))
-  })
-  const groups = [
-    { state: 'running', name: t('Working') },
-    { state: 'waiting', name: t('Needs input') },
-    { state: 'attention', name: t('Needs attention') },
-    { state: 'recent', name: t('Replied') },
-    { state: 'idle', name: t('Idle') },
-  ].map((group) => ({
-    ...group,
-    count: tasks.filter(
-      (row) => homeWorkState(row, runtimeStates.get(row.sessionId)) === group.state,
-    ).length,
-  }))
+  onOpenConnectors,
+}: {
+  feed: Feed
+  period: HomePeriod
+  now: number
+  onOpenDashboard: OpenDashboard
+  onOpenConnectors: () => void
+}) {
+  const range = { preset: period === '7d' ? ('last7' as const) : ('last30' as const) }
+  const { charts, values, unreadable } = homeBusinessPanels(feed.details, now)
+  const loading =
+    feed.dashboards.isPending || feed.details.some(({ read }) => read.isPending && !read.data)
+  const open = (dashboard: { id: string; name: string }) => () =>
+    onOpenDashboard(dashboard.id, dashboard.name, range)
+  const hidden = charts.length - CHARTS
 
   return (
-    <div className="business-home-charts">
-      {dashboardPanels.length ? (
-        dashboardPanels
-          .slice(0, 4)
-          .map(({ panel, dashboard, failed }) => (
-            <HomePanel
-              key={panel.id}
-              panel={panel}
-              dashboardName={dashboard.name}
-              failed={failed}
-              now={now}
-              onOpen={() => onOpenDashboard(dashboard.id, dashboard.name, viewRange)}
-            />
-          ))
-      ) : (
-        <HomeCard
-          title={t('Business trends')}
-          subtitle={t('Cash flow · Revenue · Audience')}
-          action={() => onOpenDashboard()}
-          actionLabel={t('Open dashboards')}
-          footer={
-            <button type="button" onClick={() => onOpenDashboard()}>
-              {t('Your business dashboards')} <ArrowUpRight size={12} />
-            </button>
-          }
-        >
-          <HomeEmpty action={() => onOpenDashboard()} label={t('Set up live charts')}>
-            {feed.dashboards.isPending || feed.panels.some((q) => q.isPending)
-              ? t('Loading your business charts…')
-              : feed.dashboards.isError || feed.panels.some((q) => q.isError)
-                ? t('Business charts could not load. Check source access.')
-                : t('Add a dashboard from your connected sources. Your charts will appear here.')}
-          </HomeEmpty>
-        </HomeCard>
+    <section className="business-home-business" aria-label={t('Business trends')}>
+      {feed.dashboards.isError && (
+        <p role="status" className="business-home-banner">
+          {t('Business dashboards could not refresh.')}
+          <button type="button" onClick={() => onOpenDashboard()}>
+            {t('Open dashboards')} <ArrowUpRight size={12} />
+          </button>
+        </p>
       )}
-      <HomeCard
-        title={t('Agent activity')}
-        subtitle={t('Conversations active each day')}
-        action={() => onDetail('activity')}
-        actionLabel={t('View activity values')}
-        footer={
-          <>
-            <span>
-              {feed.activity.data?.capped
-                ? t('Partial execution history')
-                : t('Cerin execution history')}
-            </span>
-            <span>
-              {feed.activity.isError
-                ? t('Refresh failed')
-                : period === '7d'
-                  ? `${t('Last 7 days')} · ${feed.activity.data?.checkedAt ? new Date(feed.activity.data.checkedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '—'}`
-                  : `${t('Last 30 days')} · ${feed.activity.data?.checkedAt ? new Date(feed.activity.data.checkedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '—'}`}
-            </span>
-          </>
-        }
-      >
-        {activeDays.length ? (
-          <div className="business-home-plot">
-            <ChartPlot payload={chart} fill />
+      {unreadable.map((dashboard) => (
+        <p role="status" className="business-home-banner" key={dashboard.id}>
+          {t('{name} could not load.', { name: dashboard.name })}
+          <button type="button" onClick={open(dashboard)}>
+            {t('Open dashboard')} <ArrowUpRight size={12} />
+          </button>
+        </p>
+      ))}
+      {charts.length > 0 && (
+        <div className="business-home-charts">
+          {charts.slice(0, CHARTS).map((item) => (
+            <HomePanel key={item.panel.id} item={item} onOpen={open(item.dashboard)} />
+          ))}
+        </div>
+      )}
+      {values.length > 0 && (
+        <div className="business-home-values">
+          {values.slice(0, VALUES).map((item) => (
+            <HomeValue key={item.panel.id} item={item} onOpen={open(item.dashboard)} />
+          ))}
+        </div>
+      )}
+      {(hidden > 0 || values.length > VALUES) && (
+        <button
+          type="button"
+          className="business-home-text-button"
+          onClick={() => onOpenDashboard()}
+        >
+          {t('All dashboards')} <ArrowUpRight size={12} />
+        </button>
+      )}
+      {charts.length === 0 && values.length === 0 && unreadable.length === 0 && (
+        <div className="business-home-setup">
+          <ChartNoAxesCombined aria-hidden size={20} strokeWidth={1.3} />
+          <div>
+            <h2>{t('Business trends')}</h2>
+            <p>
+              {loading
+                ? t('Loading your business charts…')
+                : feed.dashboards.isError
+                  ? t('Business charts could not load. Check source access.')
+                  : t('Add a dashboard from your connected sources. Your charts will appear here.')}
+            </p>
           </div>
-        ) : (
-          <HomeEmpty>
+          {!loading && (
+            <span className="business-home-setup-actions">
+              <button type="button" onClick={() => onOpenDashboard()}>
+                {t('Open dashboards')} <ArrowUpRight size={12} />
+              </button>
+              <button type="button" onClick={onOpenConnectors}>
+                {t('Connectors')} <ArrowUpRight size={12} />
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Conversations active each day: activity, never a count of finished work. */
+export function HomeActivity({
+  feed,
+  activeDays,
+  period,
+  onDetail,
+}: {
+  feed: Feed
+  activeDays: HomeActivityReading['days']
+  period: HomePeriod
+  onDetail: (date?: string) => void
+}) {
+  const checkedAt = feed.activity.data?.checkedAt
+
+  return (
+    <HomeCard
+      title={t('Activity')}
+      subtitle={t('Conversations active each day')}
+      action={() => onDetail()}
+      actionLabel={t('View activity values')}
+      className="business-home-card-compact"
+      footer={
+        <>
+          <span>
+            {feed.activity.data?.capped
+              ? t('Partial execution history')
+              : period === '7d'
+                ? t('Last 7 days')
+                : t('Last 30 days')}
+          </span>
+          <span>
             {feed.activity.isError
-              ? t('Execution history could not refresh.')
-              : feed.activity.isPending
-                ? t('Loading…')
-                : t('No execution history in this period.')}
-          </HomeEmpty>
-        )}
-      </HomeCard>
-      <HomeHealth feed={feed} onSources={() => onDetail('sources')} />
-      <HomeCard
-        title={t('Task activity')}
-        subtitle={t('Current state')}
-        footer={
-          <>
-            <span>{t('Live task status')}</span>
-            <span>{sessions.isError ? t('Refresh failed') : t('Now')}</span>
-          </>
-        }
-      >
-        {sessions.isPending ? (
-          <HomeEmpty>{t('Loading…')}</HomeEmpty>
-        ) : tasks.length ? (
-          <div className="business-home-workload">
-            <div
-              className="business-home-stacked"
-              role="img"
-              aria-label={groups.map((g) => `${g.name}: ${String(g.count)}`).join(', ')}
-            >
-              {groups
-                .filter((g) => g.count > 0)
-                .map((g) => (
-                  <i
-                    key={g.state}
-                    data-status={g.state}
-                    style={{ flex: g.count }}
-                    title={`${g.name}: ${String(g.count)}`}
-                  />
-                ))}
-            </div>
-            <div className="business-home-workload-legend">
-              {groups.map((g) => (
-                <div key={g.state}>
-                  <i data-status={g.state} />
-                  <span>{g.name}</span>
-                  <strong>{g.count}</strong>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <HomeEmpty>
-            {sessions.isError
-              ? t('Tasks could not load. Try refreshing.')
-              : t('Your tasks will appear as work begins.')}
-          </HomeEmpty>
-        )}
-      </HomeCard>
-    </div>
+              ? t('Refresh failed')
+              : checkedAt
+                ? `${t('Checked')} ${homeTime(checkedAt)}`
+                : '—'}
+          </span>
+        </>
+      }
+    >
+      {activeDays.length ? (
+        <HomeChart
+          label={t('Conversations active each day')}
+          type="bar"
+          xKey="date"
+          series={[{ key: 'active', label: t('Active conversations') }]}
+          data={activeDays}
+          compact
+          onActivate={(index) => onDetail(activeDays[index]?.date)}
+        />
+      ) : (
+        <HomeEmpty compact>
+          {feed.activity.isError
+            ? t('Execution history could not refresh.')
+            : feed.activity.isPending
+              ? t('Loading…')
+              : t('No execution history in this period.')}
+        </HomeEmpty>
+      )}
+    </HomeCard>
   )
 }

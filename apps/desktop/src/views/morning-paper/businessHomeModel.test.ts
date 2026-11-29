@@ -1,27 +1,58 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { homePanelState, homeWorkState, nextHomeTriggers } from './businessHomeModel.ts'
+import {
+  RECENT_REPLY_MS,
+  homeBriefingDraft,
+  homeBusinessPanels,
+  homePanelState,
+  homeWorkState,
+  nextHomeTriggers,
+} from './businessHomeModel.ts'
+import { homeSources, oldestCheck } from './businessHomeSources.ts'
+import { homeUpcoming } from './businessHomeUpcoming.ts'
 
+import type { HomeRead } from './businessHomeModel.ts'
 import type { AgentTrigger } from '../../api/agent-trigger-types.ts'
 import type { AgentConversation } from '../../api/agent-types.ts'
-import type { DashboardPanel } from '../../dashboards/schema.ts'
+import type { CerinDashboardDetail, DashboardPanel } from '../../dashboards/schema.ts'
 
 const now = Date.parse('2026-11-28T15:00:00Z')
-const task = { activitySeq: 2 } as AgentConversation
+const task = {
+  activitySeq: 2,
+  lastActiveAt: new Date(now - 60_000).toISOString(),
+} as AgentConversation
 
 test('idle, failed and disconnected tasks are never called completed', () => {
-  assert.equal(homeWorkState(task), 'idle')
-  assert.equal(homeWorkState(task, { state: 'idle' }), 'recent')
-  assert.equal(homeWorkState(task, { state: 'idle', phase: 'failed' }), 'attention')
-  assert.equal(homeWorkState(task, { state: 'disconnected' }), 'attention')
-  assert.equal(homeWorkState(task, { state: 'active', phase: 'resume_disconnected' }), 'attention')
-  assert.equal(homeWorkState(task, { state: 'active', phase: 'thinking' }), 'running')
+  assert.equal(homeWorkState(task, undefined, now), 'idle')
+  assert.equal(homeWorkState(task, { state: 'idle' }, now), 'recent')
+  assert.equal(homeWorkState(task, { state: 'idle', phase: 'failed' }, now), 'attention')
+  assert.equal(homeWorkState(task, { state: 'disconnected' }, now), 'attention')
+  assert.equal(
+    homeWorkState(task, { state: 'active', phase: 'resume_disconnected' }, now),
+    'attention',
+  )
+  assert.equal(homeWorkState(task, { state: 'active', phase: 'thinking' }, now), 'running')
+})
+
+test('a reply older than a day is history, not recent work', () => {
+  const old = { ...task, lastActiveAt: new Date(now - RECENT_REPLY_MS - 1).toISOString() }
+
+  assert.equal(homeWorkState(old, { state: 'dormant' }, now), 'idle')
+  assert.equal(homeWorkState({ ...task, lastActiveAt: 'never' }, { state: 'idle' }, now), 'idle')
+  assert.equal(
+    homeWorkState(
+      { ...task, lastActiveAt: new Date(now - RECENT_REPLY_MS + 1).toISOString() },
+      { state: 'dormant' },
+      now,
+    ),
+    'recent',
+  )
 })
 
 test('background work and open user decisions retain their actual state', () => {
   assert.equal(
-    homeWorkState(task, { state: 'idle', schemaVersion: 2, phase: 'background_tools' }),
+    homeWorkState(task, { state: 'idle', schemaVersion: 2, phase: 'background_tools' }, now),
     'running',
   )
   assert.equal(
@@ -39,25 +70,29 @@ test('background work and open user decisions retain their actual state', () => 
         ],
       },
       { state: 'active' },
+      now,
     ),
     'waiting',
   )
 })
 
-test('a failed or running refresh does not silently show an old successful graph', () => {
-  const snapshot = {
-    scriptVersion: 1,
-    status: 'complete',
-    requestedAt: new Date(now).toISOString(),
-    finishedAt: new Date(now).toISOString(),
-    output: { kind: 'scalar', value: 12 },
-  }
-  const panel = {
-    scriptVersion: 1,
-    currentSnapshot: snapshot,
-    lastSuccessfulSnapshot: snapshot,
-  } as DashboardPanel
+const snapshot = {
+  scriptVersion: 1,
+  status: 'complete',
+  requestedAt: new Date(now).toISOString(),
+  finishedAt: new Date(now).toISOString(),
+  output: { kind: 'scalar', value: 12 },
+}
+const panel = {
+  id: 'p',
+  title: 'Revenue',
+  kind: 'chart',
+  scriptVersion: 1,
+  currentSnapshot: snapshot,
+  lastSuccessfulSnapshot: snapshot,
+} as DashboardPanel
 
+test('a failed or running refresh does not silently show an old successful graph', () => {
   assert.equal(homePanelState(panel, now).state, 'current')
   assert.equal(homePanelState(panel, now + 61 * 60_000).state, 'stale')
   assert.deepEqual(
@@ -96,5 +131,199 @@ test('scheduled work excludes disabled, expired, invalid and overdue triggers', 
   assert.deepEqual(
     nextHomeTriggers(triggers, now).map((row) => row.id),
     ['ok'],
+  )
+})
+
+const ok = <T>(data: T, at = now): HomeRead<T> => ({
+  data,
+  isError: false,
+  isPending: false,
+  dataUpdatedAt: at,
+})
+const failed = <T>(data?: T, at = 0): HomeRead<T> => ({
+  data,
+  isError: true,
+  isPending: false,
+  dataUpdatedAt: at,
+})
+const detail = (id: string, panels: DashboardPanel[]) =>
+  ({ dashboard: { id, name: id }, panels }) as unknown as CerinDashboardDetail
+
+test('a mixed refresh keeps every failed source identifiable, with its own time', () => {
+  const broken = {
+    ...panel,
+    id: 'broken',
+    title: 'Cash flow',
+    currentSnapshot: {
+      ...snapshot,
+      status: 'failed',
+      output: null,
+      error: { kind: 'not_connected', message: 'Not connected: Mercury' },
+    },
+  } as DashboardPanel
+  const sources = homeSources({
+    now,
+    dashboards: ok([]),
+    details: [
+      {
+        dashboard: { id: 'finance', name: 'Finance' },
+        read: ok(detail('finance', [panel, broken])),
+      },
+      { dashboard: { id: 'audience', name: 'Audience' }, read: failed() },
+    ],
+    accounts: [
+      { id: 'a1', label: 'Prod' },
+      { id: 'a2', label: 'Lab' },
+    ],
+    servers: [ok([], now - 5_000), failed(undefined, now - 600_000)],
+    connectors: ok({}),
+    monitoring: ok({
+      rows: [],
+      providerErrors: [
+        { provider: 'grafana', integrationId: 'g', integrationLabel: 'Grafana', message: 'x' },
+      ],
+    }),
+    calendar: ok({
+      sources: [
+        { id: 'c1', account: 'me@example.com', state: 'failed', checkedAt: null, events: [] },
+      ],
+      hasMoreAccounts: false,
+    }),
+    triggers: ok([]),
+    sessions: ok([]),
+    inbox: ok([]),
+    activity: { isError: false, isPending: true, dataUpdatedAt: 0 },
+  })
+  const problems = sources.filter((source) => source.state === 'failed')
+
+  assert.deepEqual(
+    problems.map((source) => [source.id, source.reason]),
+    [
+      ['panel:broken', 'not_connected'],
+      ['dashboard:audience', 'read'],
+      ['hetzner:a2', 'read'],
+      ['monitoring:grafana:g', 'check'],
+      ['calendar:c1', 'check'],
+    ],
+  )
+  assert.deepEqual(problems[1].target, { kind: 'dashboard', id: 'audience', name: 'Audience' })
+  assert.deepEqual(problems[2].target, { kind: 'hetzner', accountId: 'a2' })
+  // The failed account keeps its previous success time; it is not the aggregate's.
+  assert.equal(problems[2].checkedAt, now - 600_000)
+  assert.equal(sources.find((s) => s.id === 'hetzner:a1')?.checkedAt, now - 5_000)
+  assert.equal(sources.find((s) => s.id === 'activity')?.state, 'loading')
+  // The calendar contract says only "failed": no sign-in diagnosis, but the way to Connectors stays.
+  assert.deepEqual(problems[4].target, { kind: 'connectors' })
+  assert.equal(problems[4].checkedAt, null)
+  // Freshness claims the oldest answer among sources that answered, never a failed one's.
+  assert.equal(oldestCheck(sources.filter((s) => s.group === 'services')), now - 5_000)
+})
+
+test('business panels lead with verified charts and name unreadable dashboards', () => {
+  const stale = {
+    ...panel,
+    id: 'stale',
+    currentSnapshot: { ...snapshot, finishedAt: new Date(now - 2 * 60 * 60_000).toISOString() },
+  } as DashboardPanel
+  const value = { ...panel, id: 'value', kind: 'scalar' } as DashboardPanel
+  const result = homeBusinessPanels(
+    [
+      { dashboard: { id: 'a', name: 'A' }, read: ok(detail('a', [stale, panel, value])) },
+      {
+        dashboard: { id: 'b', name: 'B' },
+        read: failed(detail('b', [{ ...panel, id: 'cached' } as DashboardPanel]), now - 1),
+      },
+      { dashboard: { id: 'c', name: 'C' }, read: failed() },
+    ],
+    now,
+  )
+
+  assert.deepEqual(
+    result.charts.map((item) => [item.panel.id, item.reading.state]),
+    [
+      ['p', 'current'],
+      ['stale', 'stale'],
+      ['cached', 'failed'],
+    ],
+  )
+  // A failed dashboard read never shows its earlier chart as current.
+  assert.equal(result.charts[2].reading.snapshot, null)
+  assert.deepEqual(
+    result.values.map((item) => item.panel.id),
+    ['value'],
+  )
+  assert.deepEqual(result.unreadable, [{ id: 'c', name: 'C' }])
+})
+
+test('upcoming work keeps each owner and source, and is never cut short', () => {
+  const at = new Date(now + 60 * 60_000).toISOString()
+  const base = { enabled: true, triggerType: 'cron', nextRunAt: at } as AgentTrigger
+  const bot = { sessionId: 'ops', title: 'Ops' } as AgentConversation
+  const items = homeUpcoming(
+    [
+      { ...base, id: 's1', name: 'Health sweep', targetSessionId: 'ops' },
+      { ...base, id: 's2', name: 'Cash review', targetSessionId: 'gone' },
+      { ...base, id: 's3', name: 'Unbound' },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        ...base,
+        id: `x${String(i)}`,
+        name: 'More',
+        targetSessionId: 'ops',
+      })),
+    ],
+    {
+      sources: [
+        {
+          id: 'c',
+          account: 'me@example.com',
+          state: 'current',
+          checkedAt: null,
+          events: [
+            {
+              id: 'e',
+              title: 'Planning',
+              start: new Date(now + 30 * 60_000).toISOString(),
+              end: null,
+              allDay: false,
+              url: null,
+              account: 'me@example.com',
+            },
+          ],
+        },
+      ],
+      hasMoreAccounts: false,
+    },
+    (id) =>
+      id === 'ops' ? { kind: 'bot', id: 'ops', name: 'Ops', row: bot } : { kind: 'unknown' },
+    now,
+  )
+
+  assert.equal(items.length, 9)
+  assert.deepEqual(
+    items.slice(0, 4).map((item) => [item.title, item.source, item.ownerKey, item.sessionId]),
+    [
+      ['Planning', 'calendar', 'you', undefined],
+      ['Health sweep', 'schedule', 'ops', 'ops'],
+      ['Cash review', 'schedule', 'unknown', 'gone'],
+      ['Unbound', 'schedule', 'unknown', undefined],
+    ],
+  )
+})
+
+test('the briefing draft carries the period, sources and open decisions', () => {
+  const draft = homeBriefingDraft({
+    period: '7d',
+    sources: ['Finance', 'Calendar', 'Finance'],
+    unavailable: ['Hetzner · Lab'],
+    decisions: ['Approve the storage plan?'],
+    intro: (days) => `Brief ${days}`,
+    sourcesLine: (list) => `Sources: ${list}`,
+    unavailableLine: (list) => `Failed: ${list}`,
+    decisionsLine: (list) => `Decisions: ${list}`,
+  })
+
+  assert.equal(
+    draft,
+    'Brief 7\nSources: Finance; Calendar\nFailed: Hetzner · Lab\nDecisions: "Approve the storage plan?"',
   )
 })
