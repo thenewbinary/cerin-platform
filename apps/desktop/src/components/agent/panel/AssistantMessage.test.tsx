@@ -84,3 +84,26 @@ test('an approval without an action label still explains the cancelled request',
     'Not run: a new message cancelled the pending approval. Ask again if you still want it.',
   )
 })
+
+test("a reply's openui-lang block renders as a visual between its prose", () => {
+  const body = 'root = Visual("Synthetic", "Fixture", [t])\nt = Table("Rows", ["A"], [["x"]])'
+  const message: Message = {
+    id: 'visual-reply',
+    role: 'assistant',
+    createdAt: 2,
+    parts: [{ type: 'text', text: `Here it is.\n\n\`\`\`openui-lang\n${body}\n\`\`\`\n\nDone.` }],
+  }
+  const html = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(AssistantMessage, { message, streaming: false, now: 2 }),
+    ),
+  )
+
+  // Server markup holds the lazy visual's pending state where the fence was.
+  assert.match(html, /data-openui-pending/)
+  assert.doesNotMatch(html, /root = Visual/)
+  assert.match(html, /Here it is\./)
+  assert.match(html, /Done\./)
+})
