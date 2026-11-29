@@ -178,6 +178,7 @@ export function hasCredentialOptions(options: AgentCredentialOptions): boolean {
       options.upstashAccounts.length +
       options.cloudflareAccounts.length +
       options.instaboxAccounts.length +
+      options.personalCredentials.length +
       options.devices.length >
     0
   )

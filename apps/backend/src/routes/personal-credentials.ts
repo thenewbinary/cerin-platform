@@ -1,8 +1,21 @@
+/* eslint-disable max-lines -- native token routes and the conversation-scoped Composio broker share one authorization context */
 import { Hono } from 'hono'
 import { z } from 'zod'
 
+import type { AuthVariables } from '@/middleware/auth'
+import type { PersonalCredentialProvider } from '@/models'
+
+import { config } from '@/config'
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
+import { resolveExactComposioAuthConfig } from '@/lib/composio'
+import { requestBrokerApproval } from '@/lib/composio-broker-approval'
+import {
+  getComposioToolkit,
+  getComposioToolPage,
+  getExactComposioTool,
+} from '@/lib/composio-catalog'
+import { digestValue, redactArguments } from '@/lib/composio-tool-policy'
 import { desktopCallbackResponse } from '@/lib/desktop-callback-page'
 import { AppError } from '@/lib/errors'
 import { getCerinUserById } from '@/lib/identity'
@@ -12,8 +25,8 @@ import {
   claimPersonalCredential,
   deletePersonalCredential,
   listPersonalCredentials,
-  PERSONAL_CREDENTIAL_PROVIDERS,
   googleCredentialFor,
+  genericCredentialFor,
   personalGoogleTokenOf,
   personalOwnToken,
   stagePersonalCredentialOAuth,
@@ -23,8 +36,9 @@ import {
   composioToolProvider,
   composioUserId,
   executeComposioTool,
+  verifyGenericComposioAccount,
 } from '@/lib/personal-credentials/composio'
-import { NAMES, notConfigured } from '@/lib/personal-credentials/exchange'
+import { notConfigured, providerName } from '@/lib/personal-credentials/exchange'
 import {
   googleComposioEnabled,
   isGoogleProvider,
@@ -32,9 +46,14 @@ import {
 } from '@/lib/personal-credentials/google'
 import { zv } from '@/lib/validate'
 import { requireAuth } from '@/middleware/auth'
-
-import type { AuthVariables } from '@/middleware/auth'
-import type { PersonalCredentialProvider } from '@/models'
+import {
+  isComposioPersonalProvider,
+  isGenericGoogleProvider,
+  isNativePersonalProvider,
+  isPersonalCredentialProvider,
+  personalProviderForToolkit,
+  toolkitForPersonalProvider,
+} from '@/models'
 
 // A member's own GitHub / Linear / Google grants. Only a signed-in user session reaches
 // these: conversation tokens are not accepted by requireAuth, so an agent can
@@ -45,11 +64,15 @@ export const personalCredentialRoutes = new Hono<{ Variables: AuthVariables }>()
 const DESKTOP_RETURN = 'cerin://personal-credential'
 
 function providerParam(value: string | undefined): PersonalCredentialProvider {
-  if (!PERSONAL_CREDENTIAL_PROVIDERS.includes(value as PersonalCredentialProvider)) {
-    throw new AppError(404, 'not_found', 'Unknown Personal Credential provider')
+  if (!value || !isPersonalCredentialProvider(value)) {
+    throw new AppError(
+      404,
+      'unsupported_personal_credential_provider',
+      "This service isn't supported",
+    )
   }
 
-  return value as PersonalCredentialProvider
+  return value
 }
 
 personalCredentialRoutes.get('/', requireAuth, async (c) =>
@@ -135,7 +158,7 @@ export const personalCredentialTokenRoutes = new Hono()
 
 /** The conversation token's claims, when its owner is asking and selected `provider`. */
 async function ownerClaims(authorization: string, provider: PersonalCredentialProvider) {
-  const what = `Your own ${NAMES[provider]} credential`
+  const what = `Your own ${providerName(provider)} credential`
   const claims = authorization.startsWith('Bearer ')
     ? verifyPreviewMcpToken(authorization.slice('Bearer '.length))
     : null
@@ -160,10 +183,12 @@ async function ownerClaims(authorization: string, provider: PersonalCredentialPr
 
   // All includes grants connected after this selection was saved. The provider
   // lookup below still requires a live grant belonging to this owner and team.
-  // As for connectors, a conversation with no list keeps its reach.
+  // Only the four pre-existing aliases retain absent-list reach. A new generic
+  // Composio provider must be explicitly selected or covered by All.
   if (
     conversation?.userId !== claims.own ||
-    (!access?.allCredentials && ids && !ids.includes(provider))
+    (!access?.allCredentials &&
+      (ids ? !ids.includes(provider) : !isNativePersonalProvider(provider)))
   ) {
     throw new AppError(
       403,
@@ -175,11 +200,15 @@ async function ownerClaims(authorization: string, provider: PersonalCredentialPr
   return claims
 }
 
+function legacyGoogleToolProvider(tool: string) {
+  return composioToolProvider(tool)
+}
+
 const notConnected = (name: string) =>
   new AppError(
     404,
     'personal_credential_not_connected',
-    `This member has not connected ${name}. They can connect it in Connectors.`,
+    `This member hasn't connected ${name}. They can connect it in Connectors.`,
   )
 
 const handedOut = (personal: { token: string; expiresAt: Date | null; login: string }) => ({
@@ -189,14 +218,22 @@ const handedOut = (personal: { token: string; expiresAt: Date | null; login: str
 })
 
 personalCredentialTokenRoutes.get('/:provider/token', async (c) => {
-  const provider = c.req.param('provider')
+  const provider = providerParam(c.req.param('provider'))
   const authorization = c.req.header('Authorization') ?? ''
+
+  if (isGenericGoogleProvider(provider)) {
+    throw new AppError(
+      400,
+      'duplicate_generic_provider',
+      'Use the existing Google connection instead',
+    )
+  }
 
   if (provider === 'github') {
     const claims = await ownerClaims(authorization, provider)
     const personal = await personalOwnToken(claims.own, provider, c.req.query('connectionId'))
 
-    if (!personal) throw notConnected(NAMES[provider])
+    if (!personal) throw notConnected(providerName(provider))
     const owner = await getCerinUserById(claims.own)
 
     return c.json({
@@ -207,7 +244,12 @@ personalCredentialTokenRoutes.get('/:provider/token', async (c) => {
     })
   }
   if (!isGoogleProvider(provider)) {
-    throw new AppError(404, 'not_found', 'Unknown Personal Credential provider')
+    await ownerClaims(authorization, provider)
+    throw new AppError(
+      409,
+      'personal_credential_via_composio',
+      'This connection has no raw token. Run its tools with POST /teams/:teamId/composio/execute',
+    )
   }
   const claims = await ownerClaims(authorization, provider)
   // The conversation token is only valid under its own /teams/:teamId.
@@ -235,17 +277,16 @@ personalCredentialTokenRoutes.get('/:provider/token', async (c) => {
       'This team has not added a Google OAuth client. An administrator can add one in Team settings.',
     )
   }
-  if (!credential) throw notConnected(NAMES[provider])
+  if (!credential) throw notConnected(providerName(provider))
   const personal = await personalGoogleTokenOf(credential)
 
-  if (!personal) throw notConnected(NAMES[provider])
+  if (!personal) throw notConnected(providerName(provider))
 
   return c.json(handedOut(personal))
 })
 
-// Mounted under /teams/:teamId for conversation tokens: runs one Gmail or
-// Google Drive tool through the session owner's own Composio connection in
-// this team. The Composio API key never leaves the backend.
+// Mounted under /teams/:teamId for conversation tokens: lists and runs tools
+// through the session owner's own Composio connection in this team.
 export const composioRoutes = new Hono()
 
 const executeSchema = z
@@ -257,31 +298,238 @@ const executeSchema = z
   })
   .strict()
 
+composioRoutes.get('/tools', async (c) => {
+  const providerId = providerParam(c.req.query('providerId'))
+
+  if (isGenericGoogleProvider(providerId))
+    throw new AppError(
+      400,
+      'duplicate_generic_provider',
+      'Use the existing Google connection instead',
+    )
+  await ownerClaims(c.req.header('Authorization') ?? '', providerId)
+  const limitRaw = c.req.query('limit')
+  const limit = limitRaw ? Number(limitRaw) : undefined
+
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100))
+    throw new AppError(400, 'invalid_limit', 'limit must be between 1 and 100')
+
+  return c.json(
+    await getComposioToolPage({
+      providerId,
+      q: c.req.query('query'),
+      limit,
+      cursor: c.req.query('cursor'),
+    }),
+  )
+})
+
 composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
   const { tool, arguments: args, connectionId } = c.req.valid('json')
-  const provider = composioToolProvider(tool)
+  const legacyProvider = legacyGoogleToolProvider(tool)
 
-  if (!provider) {
+  if (legacyProvider) {
+    const claims = await ownerClaims(c.req.header('Authorization') ?? '', legacyProvider)
+
+    if (!claims.tid) throw new AppError(403, 'team_required', 'This request needs a team')
+    const credential = await googleCredentialFor(
+      claims.own,
+      legacyProvider,
+      claims.tid,
+      connectionId,
+      true,
+    )
+
+    if (!credential?.composioAccountId) throw notConnected(providerName(legacyProvider))
+    if (!googleComposioEnabled()) throw notConfigured(legacyProvider)
+    const toolkit = toolkitForPersonalProvider(legacyProvider)
+
+    if (!toolkit) throw new AppError(400, 'invalid_provider', 'Invalid Google provider')
+    const config = await resolveExactComposioAuthConfig({
+      toolkitSlug: toolkit,
+      mode: 'managed_oauth',
+    })
+
+    if (config.status !== 'ready')
+      throw new AppError(
+        409,
+        'composio_auth_config_not_ready',
+        'Google needs setup before you can connect it',
+      )
+    await verifyGenericComposioAccount({
+      accountId: credential.composioAccountId,
+      userId: claims.own,
+      teamId: claims.tid,
+      toolkit,
+      authConfigId: config.id,
+      authScheme: config.scheme,
+    })
+
+    return c.json(
+      await executeComposioTool({
+        tool,
+        connectedAccountId: credential.composioAccountId,
+        composioUserId: composioUserId(claims.tid, claims.own),
+        arguments: args,
+      }),
+    )
+  }
+
+  if (!/^[A-Z0-9_]{1,100}$/u.test(tool))
+    throw new AppError(400, 'tool_not_allowed', 'Invalid tool identifier')
+  if (
+    tool.startsWith('GMAIL_DELETE_') ||
+    (tool.startsWith('GOOGLECALENDAR_') && !composioToolProvider(tool))
+  )
+    throw new AppError(400, 'tool_not_allowed', "Personal connections can't use this Google tool")
+
+  const exact = await getExactComposioTool(tool)
+  const provider = personalProviderForToolkit(exact.toolkit)
+
+  if (!provider.startsWith('composio:'))
     throw new AppError(
       400,
       'tool_not_allowed',
-      'Only Gmail, Google Drive and Google Calendar event tools, other than permanent mail deletion, can run here',
+      "This tool can't run here. Find supported tools with GET /teams/:teamId/composio/tools",
+    )
+  if (toolkitForPersonalProvider(provider) === null)
+    throw new AppError(400, 'invalid_provider', "This tool isn't part of a supported service")
+  const claims = await ownerClaims(c.req.header('Authorization') ?? '', provider)
+
+  if (!claims.tid) throw new AppError(403, 'team_required', 'This request needs a team')
+
+  if (!isComposioPersonalProvider(provider))
+    throw new AppError(400, 'invalid_provider', "This tool isn't part of a supported service")
+  const credential = await genericCredentialFor(claims.own, provider, claims.tid, connectionId)
+
+  if (!credential?.composioAccountId) throw notConnected(providerName(provider))
+  if (
+    credential.toolkit !== exact.toolkit ||
+    !credential.composioAuthConfigId ||
+    !credential.composioAuthScheme
+  )
+    throw new AppError(
+      409,
+      'composio_connection_binding_mismatch',
+      'Reconnect this account in Connectors',
+    )
+  if (!config.byos.composio.apiKey) throw notConfigured(provider)
+
+  const verifyBoundAccount = () =>
+    verifyGenericComposioAccount({
+      accountId: credential.composioAccountId!,
+      userId: claims.own,
+      teamId: claims.tid,
+      toolkit: exact.toolkit,
+      authConfigId: credential.composioAuthConfigId!,
+      authScheme: credential.composioAuthScheme!,
+    })
+
+  await verifyBoundAccount()
+
+  if (exact.description.availability === 'server_denied') {
+    throw new AppError(
+      403,
+      'tool_policy_denied',
+      exact.description.denyReasonCode === 'money_movement'
+        ? "Actions that move money can't run through business connections"
+        : "This action can't run through business connections",
     )
   }
-  const claims = await ownerClaims(c.req.header('Authorization') ?? '', provider)
-  const credential = await googleCredentialFor(claims.own, provider, claims.tid, connectionId, true)
 
-  if (!credential?.composioAccountId) {
-    throw notConnected(NAMES[provider])
+  if (exact.description.availability === 'approval_required') {
+    // The card label is presentation only. Exact tool metadata and the connection
+    // already govern this action, so a missing catalog row falls back to no app name.
+    const connector = await getComposioToolkit(provider, claims.own, claims.tid).catch(() => null)
+    const accountLabel =
+      connector?.connectedAccounts.find((account) => account.id === credential._id.toHexString())
+        ?.label ??
+      credential.login ??
+      null
+    const actionDigest = digestValue({
+      userId: claims.own,
+      conversationOwnerUserId: claims.own,
+      sessionId: claims.sid,
+      teamId: claims.tid,
+      connectionId: credential._id.toHexString(),
+      providerId: provider,
+      toolkit: exact.toolkit,
+      tool,
+      toolkitVersion: exact.description.toolkitVersion,
+      schemaDigest: exact.description.schemaDigest,
+      policyVersion: exact.description.policyVersion,
+      riskClass: exact.description.riskClass,
+      arguments: args,
+    })
+    const expiresAt = Date.now() + 2 * 60_000
+    const approval = await requestBrokerApproval(
+      {
+        userId: claims.own,
+        conversationOwnerUserId: claims.own,
+        teamId: claims.tid,
+        sessionId: claims.sid,
+        locale: 'en-US',
+      },
+      {
+        binding: {
+          userId: claims.own,
+          conversationOwnerUserId: claims.own,
+          sessionId: claims.sid,
+          teamId: claims.tid,
+          connectionId: credential._id.toHexString(),
+          providerId: provider,
+          toolkit: exact.toolkit,
+          tool,
+          toolkitVersion: exact.description.toolkitVersion,
+          schemaDigest: exact.description.schemaDigest,
+          policyVersion: exact.description.policyVersion,
+          riskClass: exact.description.riskClass,
+          actionDigest,
+          expiresAt,
+        },
+        displayName: exact.description.name,
+        appName: connector?.displayName ?? '',
+        accountLabel,
+        riskClass: exact.description.riskClass as 'write' | 'publish',
+        details: JSON.stringify(redactArguments(args)).slice(0, 2_000),
+      },
+    )
+
+    if (approval.status === 'unavailable')
+      throw new AppError(
+        403,
+        'approval_unavailable',
+        "This action needs approval in an open conversation, so it didn't run",
+      )
+    if (approval.status === 'denied')
+      throw new AppError(403, 'approval_denied', "The action wasn't approved, so it didn't run")
+    if (approval.status === 'expired')
+      throw new AppError(403, 'approval_expired', 'The approval expired before the action ran')
   }
-  if (!googleComposioEnabled()) throw notConfigured(provider)
 
-  return c.json(
-    await executeComposioTool({
+  const current = await getExactComposioTool(tool)
+  const approvalBindingUnchanged =
+    current.toolkit === exact.toolkit &&
+    current.description.toolkitVersion === exact.description.toolkitVersion &&
+    current.description.schemaDigest === exact.description.schemaDigest &&
+    current.description.policyVersion === exact.description.policyVersion &&
+    current.description.riskClass === exact.description.riskClass
+
+  if (!approvalBindingUnchanged)
+    throw new AppError(
+      409,
+      'action_changed',
+      'The tool changed before it ran, so nothing was done. Try again',
+    )
+  await verifyBoundAccount()
+
+  return c.json({
+    executed: true,
+    result: await executeComposioTool({
       tool,
       connectedAccountId: credential.composioAccountId,
       composioUserId: composioUserId(claims.tid, claims.own),
       arguments: args,
     }),
-  )
+  })
 })

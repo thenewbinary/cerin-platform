@@ -1,15 +1,15 @@
 import { ObjectId } from 'mongodb'
 
-import { AppError } from '@/lib/errors'
-import { logError } from '@/lib/observability'
-import { personalCredentials } from '@/models'
-
 import { deleteComposioAccount } from './composio'
 import { revokeGithubToken } from './github'
 import { GOOGLE_PROVIDERS, isGoogleProvider, revokeGoogleToken } from './google'
 import { open } from './seal'
 
 import type { PersonalCredential, PersonalCredentialProvider } from '@/models'
+
+import { AppError } from '@/lib/errors'
+import { logError } from '@/lib/observability'
+import { isComposioPersonalProvider, personalCredentials } from '@/models'
 
 async function revokeAtProvider(doc: PersonalCredential): Promise<void> {
   if (doc.composioAccountId) return deleteComposioAccount(doc.composioAccountId)
@@ -37,13 +37,16 @@ export async function deletePersonalCredential(
   teamId?: string,
   connectionId?: string,
 ): Promise<void> {
+  if (isComposioPersonalProvider(provider) && !teamId) {
+    throw new AppError(400, 'team_required', 'A team is required for this connection')
+  }
   if (connectionId && !ObjectId.isValid(connectionId)) {
     throw new AppError(404, 'personal_credential_account_not_found', 'No such connected account')
   }
   const filter = {
     userId,
     provider,
-    ...(isGoogleProvider(provider) ? { teamId } : {}),
+    ...(isGoogleProvider(provider) || isComposioPersonalProvider(provider) ? { teamId } : {}),
     ...(connectionId ? { _id: ObjectId.createFromHexString(connectionId) } : {}),
   }
 

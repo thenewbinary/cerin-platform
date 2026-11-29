@@ -185,6 +185,9 @@ export function byosIntegrationsConfig() {
       apiBaseUrl: optional('CERIN_COMPOSIO_API_URL') ?? 'https://backend.composio.dev/api/v3.1',
       // Keep Google on team OAuth clients independently of the other connectors.
       googleEnabled: bool('CERIN_COMPOSIO_GOOGLE_ENABLED', true),
+      // Canonical toolkit slugs whose existing DCR auth config passed the
+      // parent-owned hosted-link-start smoke. Slugs only: no config/account IDs.
+      dcrVerifiedToolkits: optionalList('CERIN_COMPOSIO_DCR_VERIFIED_TOOLKITS'),
     },
     linear: {
       // Signing secret of the Linear app's webhook. The /linear-app/webhook

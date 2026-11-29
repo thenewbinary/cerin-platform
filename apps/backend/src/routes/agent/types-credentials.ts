@@ -167,7 +167,9 @@ export type AgentCredentialOptions = {
   personalCredentials: {
     id: string
     provider: PersonalCredentialProvider
-    login: string
+    login: string | null
+    name?: string
+    accountCount?: number
   }[]
   githubInstallations: {
     // Route key for /teams/:teamId/github-installations/:installationId, and

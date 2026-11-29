@@ -1,6 +1,6 @@
-import { NAMES } from '@/lib/personal-credentials/exchange'
-
 import type { PersonalCredentialProvider } from '@/models/personal-credentials'
+
+import { providerName } from '@/lib/personal-credentials/exchange'
 
 type SetupScript = {
   /** Arguments after `$TEAM <id>`. */
@@ -55,10 +55,10 @@ function personalSetupHint(provider: PersonalCredentialProvider): string {
 export function personalCredentialDetails(c: {
   id: string
   provider: PersonalCredentialProvider
-  login: string
+  login: string | null
 }) {
   return {
-    label: `${c.login} (your own ${NAMES[c.provider]})`,
+    label: `${c.login ?? providerName(c.provider)} (your own ${providerName(c.provider)})`,
     credentialPath: `personal-credentials/${c.provider}/token`,
     hint: `${personalSetupHint(c.provider)} This account's connectionId is ${c.id}: pass it when several accounts are connected, and ask which one when the request does not say.`,
   }

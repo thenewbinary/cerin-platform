@@ -81,7 +81,10 @@ export async function readHomeCalendar(teamId: string, userId: string, now = new
     .toArray()
   const sources = await Promise.all(
     credentials.slice(0, 8).map(async (credential): Promise<HomeCalendarSource> => {
-      const source = { id: credential._id.toHexString(), account: credential.login }
+      const source = {
+        id: credential._id.toHexString(),
+        account: credential.login ?? 'Google Calendar',
+      }
 
       try {
         const parameters = {

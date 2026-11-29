@@ -244,6 +244,13 @@ beforeEach(() => {
   }
 })
 
+test('an unsupported legacy desktop provider is rejected clearly', async () => {
+  const res = await requestStart('linear', 'alice')
+
+  expect(res.status).toBe(404)
+  expect(await res.json()).toEqual({ code: 'unsupported_personal_credential_provider' })
+})
+
 describe.each(['github', 'gmail', 'google-drive', 'google-calendar'])(
   '%s Personal Credential OAuth',
   (provider) => {

@@ -3,8 +3,9 @@ import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
 import { config } from '@/config'
-import * as composioClient from '@/lib/composio'
 import { mintPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
+import * as brokerApproval from '@/lib/composio-broker-approval'
+import { resetComposioCatalogCacheForTests } from '@/lib/composio-catalog'
 import { AppError } from '@/lib/errors'
 import { composioToolProvider } from '@/lib/personal-credentials/composio'
 import { GOOGLE_PROVIDERS } from '@/lib/personal-credentials/google'
@@ -113,15 +114,15 @@ const saveConfig = {
 }
 const COMPOSIO = { apiKey: 'composio-key', googleEnabled: true }
 const noComposio = { apiKey: undefined }
-const authConfigSpy = spyOn(composioClient, 'composioAuthConfigId').mockImplementation(
-  async (toolkit) => `ac_${toolkit}`,
-)
+const brokerApprovalSpy = spyOn(brokerApproval, 'requestBrokerApproval')
+
+brokerApprovalSpy.mockImplementation(async () => ({ status: 'unavailable' }))
 
 Object.assign(config.agent, { publicBackendUrl: 'https://api.cerin.test/' })
 // Seals a team-client grant's PKCE verifier.
 Object.assign(config.byos.linear, { encryptionKey: 'k' })
 afterAll(() => {
-  authConfigSpy.mockRestore()
+  brokerApprovalSpy.mockRestore()
   const { publicBackendUrl, linearKey, ...composio } = saveConfig
 
   Object.assign(config.byos.composio, composio)
@@ -132,6 +133,12 @@ afterAll(() => {
 // Composio's API: every request is recorded; the account is ACTIVE unless a test says otherwise.
 const requests: { method: string; path: string; key: string | null; body: Doc | null }[] = []
 let accountStatus = 'ACTIVE'
+let accountConfigOverride: string | null = null
+let toolVersion = '20261120_00'
+let linkedToolkit = 'gmail'
+let linkedAuthConfig = 'ac_gmail'
+let linkedUserId = `${TEAM}:alice`
+let genericConfigs: Doc[] = []
 const fetchSpy = spyOn(globalThis, 'fetch')
 
 afterAll(() => fetchSpy.mockRestore())
@@ -149,11 +156,173 @@ fetchSpy.mockImplementation(((input: string | URL | Request, init?: RequestInit)
     body: init?.body ? (JSON.parse(init.body as string) as Doc) : null,
   })
   if (path === '/connected_accounts/link') {
+    const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+      auth_config_id?: string
+      user_id?: string
+    }
+
+    linkedAuthConfig = body.auth_config_id ?? 'ac_gmail'
+    linkedUserId = body.user_id ?? `${TEAM}:alice`
+    linkedToolkit =
+      linkedAuthConfig === 'ac_generic_quickbooks'
+        ? 'quickbooks'
+        : linkedAuthConfig === 'ac_mercury'
+          ? 'mercury_mcp'
+          : linkedAuthConfig === 'ac_googledrive'
+            ? 'googledrive'
+            : linkedAuthConfig === 'ac_googlecalendar'
+              ? 'googlecalendar'
+              : 'gmail'
+
     return Promise.resolve(
       Response.json(
         { redirect_url: 'https://connect.composio.dev/link/lk_1', connected_account_id: 'ca_new' },
         { status: 201 },
       ),
+    )
+  }
+  if (method === 'GET' && url.pathname.endsWith('/auth_configs'))
+    return Promise.resolve(Response.json({ items: genericConfigs, next_cursor: null }))
+  if (method === 'GET' && url.pathname.endsWith('/toolkits')) {
+    return Promise.resolve(
+      Response.json({
+        items: [
+          {
+            slug: 'quickbooks',
+            name: 'QuickBooks',
+            auth_schemes: ['OAUTH2'],
+            composio_managed_auth_schemes: ['OAUTH2'],
+            is_local_toolkit: false,
+            deprecated: { toolkitId: 't1' },
+            meta: {
+              description: 'Accounting',
+              categories: [{ id: 'accounting', name: 'Accounting' }],
+              tools_count: 1,
+            },
+          },
+          {
+            slug: 'mercury_mcp',
+            name: 'Mercury',
+            auth_schemes: ['DCR_OAUTH'],
+            composio_managed_auth_schemes: [],
+            is_local_toolkit: false,
+            deprecated: { toolkitId: 't2' },
+            meta: {
+              description: 'Read-only banking data',
+              categories: [{ id: 'productivity', name: 'Productivity' }],
+              tools_count: 1,
+            },
+          },
+        ],
+        next_cursor: null,
+      }),
+    )
+  }
+  if (method === 'GET' && url.pathname.endsWith('/tools')) {
+    const toolkit = url.searchParams.get('toolkit_slug')
+    const slugs =
+      toolkit === 'quickbooks'
+        ? ['QUICKBOOKS_GET_INVOICE', 'QUICKBOOKS_CREATE_INVOICE']
+        : toolkit === 'plaid'
+          ? ['PLAID_CREATE_TRANSFER']
+          : ['FACEBOOK_CREATE_POST']
+
+    return Promise.resolve(
+      Response.json({
+        items: slugs.map((slug) => ({
+          slug,
+          name: slug,
+          description: slug,
+          toolkit: { slug: toolkit, name: toolkit },
+          input_parameters: {},
+          tags:
+            slug.includes('CREATE_INVOICE') ||
+            slug.includes('CREATE_TRANSFER') ||
+            slug.includes('CREATE_POST')
+              ? ['createHint']
+              : ['readOnlyHint'],
+          version: toolVersion,
+          is_deprecated: false,
+        })),
+        next_cursor: null,
+      }),
+    )
+  }
+  if (method === 'GET' && /^\/tools\/(?!execute\/)/u.test(url.pathname.replace('/api/v3.1', ''))) {
+    const slug = url.pathname.split('/').at(-1) ?? ''
+    const toolkit = slug.startsWith('QUICKBOOKS_')
+      ? 'quickbooks'
+      : slug.startsWith('PLAID_')
+        ? 'plaid'
+        : slug.startsWith('FACEBOOK_')
+          ? 'facebook'
+          : slug.startsWith('SLACK_')
+            ? 'slack'
+            : slug.startsWith('MYSTERY_')
+              ? 'mystery'
+              : null
+
+    if (!toolkit)
+      return Promise.resolve(Response.json({ error: { message: 'missing' } }, { status: 404 }))
+    const tags = slug.startsWith('MYSTERY_')
+      ? []
+      : slug.includes('EXPORT_CREDENTIALS')
+        ? ['readOnlyHint']
+        : slug.includes('CHANGE_PERMISSIONS')
+          ? ['updateHint']
+          : slug.includes('DELETE')
+            ? ['destructiveHint']
+            : slug.includes('CREATE_TRANSFER') || slug.includes('CREATE_PAYMENT')
+              ? ['createHint', 'destructiveHint']
+              : slug.includes('CREATE_INVOICE')
+                ? ['createHint']
+                : slug.includes('CREATE_POST')
+                  ? ['createHint']
+                  : ['readOnlyHint']
+
+    return Promise.resolve(
+      Response.json({
+        slug,
+        name: slug,
+        description: slug,
+        toolkit: { slug: toolkit, name: toolkit },
+        input_parameters: { amount: { type: 'number', required: false } },
+        tags,
+        version: toolVersion,
+        is_deprecated: false,
+      }),
+    )
+  }
+  if (method === 'GET' && url.pathname.includes('/connected_accounts/')) {
+    const id = url.pathname.split('/').at(-1) ?? ''
+    const account = saved.find((row) => row.composioAccountId === id)
+
+    return Promise.resolve(
+      Response.json({
+        id,
+        status: accountStatus,
+        user_id: account ? `${TEAM}:${String(account.userId)}` : linkedUserId,
+        toolkit: {
+          slug:
+            account?.toolkit ??
+            (account?.provider === 'google-drive'
+              ? 'googledrive'
+              : account?.provider === 'google-calendar'
+                ? 'googlecalendar'
+                : linkedToolkit),
+        },
+        auth_config: {
+          id:
+            accountConfigOverride ??
+            account?.composioAuthConfigId ??
+            (account?.provider === 'google-drive'
+              ? 'ac_googledrive'
+              : account?.provider === 'google-calendar'
+                ? 'ac_googlecalendar'
+                : linkedAuthConfig),
+          auth_scheme: account?.composioAuthScheme ?? 'OAUTH2',
+        },
+      }),
     )
   }
   if (method === 'GET') return Promise.resolve(Response.json({ status: accountStatus }))
@@ -239,22 +408,183 @@ const connection = (userId: string, provider: string, id: string): Doc => ({
   updatedAt: new Date(),
 })
 
+const genericConnection = (userId: string, provider: string, toolkit: string, id: string): Doc => ({
+  ...connection(userId, provider, id),
+  login: null,
+  toolkit,
+  composioAuthConfigId: `ac_${toolkit}`,
+  composioAuthScheme: 'OAUTH2',
+  providerIdentityVersion: 2,
+})
+
+const connectionIdOf = (row: Doc) => (row._id as ObjectId).toHexString()
+
 beforeEach(() => {
   Object.assign(config.byos.composio, COMPOSIO)
+  config.byos.composio.dcrVerifiedToolkits = []
   teamClient = null
   accountStatus = 'ACTIVE'
+  accountConfigOverride = null
+  toolVersion = '20261120_00'
+  linkedToolkit = 'gmail'
+  linkedAuthConfig = 'ac_gmail'
+  linkedUserId = `${TEAM}:alice`
+  genericConfigs = ['gmail', 'googledrive', 'googlecalendar'].map((toolkit) => ({
+    id: `ac_${toolkit}`,
+    auth_scheme: 'OAUTH2',
+    is_composio_managed: true,
+    status: 'ENABLED',
+    toolkit: { slug: toolkit },
+  }))
+  resetComposioCatalogCacheForTests()
   pending.length = 0
   saved.length = 0
   requests.length = 0
+  brokerApprovalSpy.mockReset()
+  brokerApprovalSpy.mockImplementation(async () => ({ status: 'unavailable' }))
 })
 
 describe('connecting through Composio', () => {
+  test('a generic service pins toolkit, scheme, config, owner and account and completes without a login label', async () => {
+    genericConfigs = [
+      {
+        id: 'ac_generic_quickbooks',
+        auth_scheme: 'OAUTH2',
+        is_composio_managed: true,
+        status: 'ENABLED',
+        toolkit: { slug: 'quickbooks' },
+      },
+    ]
+    const provider = 'composio:quickbooks'
+    const encoded = encodeURIComponent(provider)
+    const res = await start(provider)
+    const { state, authorizeUrl } = (await res.json()) as { state: string; authorizeUrl: string }
+
+    expect(authorizeUrl).toBe('https://connect.composio.dev/link/lk_1')
+    expect(requests.find((r) => r.path === '/connected_accounts/link')).toMatchObject({
+      body: {
+        auth_config_id: 'ac_generic_quickbooks',
+        user_id: `${TEAM}:alice`,
+        allow_multiple: true,
+      },
+    })
+    const link = await callback(
+      encoded,
+      `state=${state}&status=success&connected_account_id=ca_someone_else`,
+    )
+    const code = link.searchParams.get('code') ?? ''
+
+    expect(requests.some((request) => request.path.includes('ca_someone_else'))).toBe(false)
+    const claim = await app.request(`/personal-credentials/${encoded}/complete`, {
+      method: 'POST',
+      headers: as('alice'),
+      body: JSON.stringify({ state, code }),
+    })
+
+    expect(claim.status).toBe(200)
+    expect(await claim.json()).toMatchObject({
+      provider,
+      login: null,
+      teamId: TEAM,
+      toolkit: 'quickbooks',
+      completed: true,
+    })
+    expect(saved).toEqual([
+      expect.objectContaining({
+        provider,
+        teamId: TEAM,
+        toolkit: 'quickbooks',
+        composioAccountId: 'ca_new',
+        composioAuthConfigId: 'ac_generic_quickbooks',
+        composioAuthScheme: 'OAUTH2',
+        providerIdentityVersion: 2,
+        login: null,
+      }),
+    ])
+  })
+
+  test('a generic callback rejects a changed owner, toolkit or auth config without consuming another attempt', async () => {
+    genericConfigs = [
+      {
+        id: 'ac_generic_quickbooks',
+        auth_scheme: 'OAUTH2',
+        is_composio_managed: true,
+        status: 'ENABLED',
+        toolkit: { slug: 'quickbooks' },
+      },
+    ]
+    const provider = 'composio:quickbooks'
+    const encoded = encodeURIComponent(provider)
+    const { state } = (await (await start(provider)).json()) as { state: string }
+
+    accountConfigOverride = 'ac_changed'
+    const mismatch = await callback(encoded, `state=${state}&status=success`)
+
+    expect(mismatch.searchParams.get('error')).toBe('composio_connection_binding_mismatch')
+    expect(saved).toHaveLength(0)
+  })
+
+  test('ambiguous generic auth configs fail setup with no link and no account', async () => {
+    genericConfigs = ['ac_one', 'ac_two'].map((id) => ({
+      id,
+      auth_scheme: 'OAUTH2',
+      is_composio_managed: true,
+      status: 'ENABLED',
+      toolkit: { slug: 'quickbooks' },
+    }))
+
+    const res = await start('composio:quickbooks')
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ code: 'composio_service_not_ready' })
+    expect(requests.some((request) => request.path === '/connected_accounts/link')).toBe(false)
+    expect(pending).toHaveLength(0)
+  })
+
+  test('DCR is blocked until its canonical toolkit is configured, then opens only the hosted start', async () => {
+    genericConfigs = [
+      {
+        id: 'ac_mercury',
+        auth_scheme: 'DCR_OAUTH',
+        is_composio_managed: false,
+        status: 'ENABLED',
+        toolkit: { slug: 'mercury_mcp' },
+      },
+    ]
+    config.byos.composio.dcrVerifiedToolkits = []
+    const blocked = await start('composio:mercury_mcp')
+
+    expect(blocked.status).toBe(409)
+    expect(requests.some((request) => request.path === '/connected_accounts/link')).toBe(false)
+
+    resetComposioCatalogCacheForTests()
+    config.byos.composio.dcrVerifiedToolkits = ['mercury_mcp']
+    const allowed = await start('composio:mercury_mcp')
+
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({
+      authorizeUrl: 'https://connect.composio.dev/link/lk_1',
+    })
+    expect(saved).toHaveLength(0)
+    expect(accountStatus).toBe('ACTIVE')
+  })
+
+  test('generic Google aliases are rejected and cannot bypass the legacy routes', async () => {
+    for (const provider of ['composio:gmail', 'composio:googledrive', 'composio:googlecalendar']) {
+      const res = await start(provider)
+
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ code: 'duplicate_generic_provider' })
+    }
+    expect(requests).toHaveLength(0)
+  })
+
   test('a team without its own client connects with one Connect Link, and nothing but the account id is kept', async () => {
     const res = await start('gmail')
     const { state, authorizeUrl } = (await res.json()) as { state: string; authorizeUrl: string }
 
     expect(authorizeUrl).toBe('https://connect.composio.dev/link/lk_1')
-    expect(requests[0]).toEqual({
+    expect(requests.find((request) => request.path === '/connected_accounts/link')).toEqual({
       method: 'POST',
       path: '/connected_accounts/link',
       key: 'composio-key',
@@ -303,8 +633,9 @@ describe('connecting through Composio', () => {
   test('Google Calendar connects through its own toolkit and records the account email', async () => {
     const { state } = (await (await start('google-calendar')).json()) as { state: string }
 
-    expect(requests[0]?.body).toMatchObject({ auth_config_id: 'ac_googlecalendar' })
-    expect(authConfigSpy).toHaveBeenLastCalledWith('googlecalendar')
+    expect(
+      requests.find((request) => request.path === '/connected_accounts/link')?.body,
+    ).toMatchObject({ auth_config_id: 'ac_googlecalendar' })
     const code =
       (await callback('google-calendar', `state=${state}&status=success`)).searchParams.get(
         'code',
@@ -446,18 +777,27 @@ describe('connecting through Composio', () => {
 
 // The conversation's selection, as its document stores it.
 let selected: string[] = []
+let allCredentials = false
+let omitPersonalSelection = false
 
 useAgentDb({
-  getConversationBySessionId: (async () => ({
+  getConversationBySessionId: async () => ({
     userId: 'owner',
-    credentialAccess: { personalCredentialIds: selected },
-  })) as never,
+    credentialAccess: omitPersonalSelection
+      ? undefined
+      : {
+          personalCredentialIds: selected,
+          ...(allCredentials ? { allCredentials: true } : {}),
+        },
+  }),
 })
 
 describe('agents running tools through Composio', () => {
   beforeEach(() => {
     saved.push(connection('owner', 'gmail', 'ca_owner'))
     selected = ['gmail', 'google-drive', 'google-calendar']
+    allCredentials = false
+    omitPersonalSelection = false
   })
 
   test('nothing runs without the conversation’s selection', async () => {
@@ -517,7 +857,9 @@ describe('agents running tools through Composio', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ successful: true, data: { ok: 1 }, error: null })
-    expect(requests).toEqual([
+    expect(
+      requests.filter((request) => request.path === '/tools/execute/GMAIL_FETCH_EMAILS'),
+    ).toEqual([
       {
         method: 'POST',
         path: '/tools/execute/GMAIL_FETCH_EMAILS',
@@ -540,7 +882,9 @@ describe('agents running tools through Composio', () => {
     const res = await execute(await turn('owner', true), { tool: 'GMAIL_FETCH_EMAILS' })
 
     expect(res.status).toBe(200)
-    expect(requests[0]?.body).toMatchObject({ connected_account_id: 'ca_owner' })
+    expect(
+      requests.find((request) => request.path === '/tools/execute/GMAIL_FETCH_EMAILS')?.body,
+    ).toMatchObject({ connected_account_id: 'ca_owner' })
   })
 
   test('runs a Google Calendar tool through the Calendar connection', async () => {
@@ -548,16 +892,18 @@ describe('agents running tools through Composio', () => {
     const res = await execute(await turn('owner', true), { tool: 'GOOGLECALENDAR_EVENTS_LIST' })
 
     expect(res.status).toBe(200)
-    expect(requests[0]).toMatchObject({
+    expect(
+      requests.find((request) => request.path === '/tools/execute/GOOGLECALENDAR_EVENTS_LIST'),
+    ).toMatchObject({
       path: '/tools/execute/GOOGLECALENDAR_EVENTS_LIST',
       body: { connected_account_id: 'ca_cal' },
     })
   })
 
-  test('refuses other toolkits, permanent mail deletion and calendar management', async () => {
+  test('refuses permanent mail deletion and invalid legacy Google tool names', async () => {
     const token = await turn('owner', true)
 
-    for (const tool of ['SLACK_SEND_MESSAGE', 'GMAIL_DELETE_MESSAGE', 'gmail_send_email']) {
+    for (const tool of ['GMAIL_DELETE_MESSAGE', 'gmail_send_email']) {
       const res = await execute(token, { tool })
 
       expect(res.status).toBe(400)
@@ -613,5 +959,211 @@ describe('agents running tools through Composio', () => {
     // A signed-in session is not a conversation token.
     expect((await execute('not-a-token', { tool: 'GMAIL_FETCH_EMAILS' })).status).toBe(403)
     expect(requests).toHaveLength(0)
+  })
+
+  test.each([
+    { tool: 'PLAID_CREATE_TRANSFER', provider: 'composio:plaid', toolkit: 'plaid' },
+    { tool: 'PLAID_CREATE_PAYMENT', provider: 'composio:plaid', toolkit: 'plaid' },
+    { tool: 'QUICKBOOKS_DELETE_INVOICE', provider: 'composio:quickbooks', toolkit: 'quickbooks' },
+    {
+      tool: 'QUICKBOOKS_EXPORT_CREDENTIALS',
+      provider: 'composio:quickbooks',
+      toolkit: 'quickbooks',
+    },
+    {
+      tool: 'SLACK_CHANGE_PERMISSIONS',
+      provider: 'composio:slack',
+      toolkit: 'slack',
+    },
+    {
+      tool: 'MYSTERY_OPERATION',
+      provider: 'composio:mystery',
+      toolkit: 'mystery',
+    },
+  ])(
+    'hard-denied $tool makes zero provider execution calls',
+    async ({ tool, provider, toolkit }) => {
+      saved.push(genericConnection('owner', provider, toolkit, `ca_${toolkit}`))
+      selected = [provider]
+
+      const res = await execute(await turn('owner', true), { tool })
+
+      expect(res.status).toBe(403)
+      expect(await res.json()).toMatchObject({ code: 'tool_policy_denied' })
+      expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(
+        0,
+      )
+      expect(brokerApprovalSpy).not.toHaveBeenCalled()
+    },
+  )
+
+  test('ordinary write requires exact approval and executes once', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    selected = ['composio:quickbooks']
+    brokerApprovalSpy.mockImplementation(async () => ({ status: 'approved', waitId: 'wait-1' }))
+
+    const res = await execute(await turn('owner', true), {
+      tool: 'QUICKBOOKS_CREATE_INVOICE',
+      connectionId: connectionIdOf(saved[1]!),
+      arguments: { customer: 'Acme', amount: 125 },
+    })
+
+    expect(res.status).toBe(200)
+    expect(brokerApprovalSpy).toHaveBeenCalledTimes(1)
+    expect(brokerApprovalSpy.mock.calls[0]?.[1]).toMatchObject({
+      binding: {
+        userId: 'owner',
+        teamId: TEAM,
+        sessionId: 'conv-1',
+        connectionId: connectionIdOf(saved[1]!),
+        providerId: 'composio:quickbooks',
+        toolkit: 'quickbooks',
+        tool: 'QUICKBOOKS_CREATE_INVOICE',
+        toolkitVersion: '20261120_00',
+        schemaDigest: expect.any(String),
+        policyVersion: expect.any(String),
+        actionDigest: expect.any(String),
+      },
+      appName: 'QuickBooks',
+      accountLabel: 'Connected account',
+      riskClass: 'write',
+    })
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(1)
+  })
+
+  test('publication requires exact approval and executes once', async () => {
+    saved.push(genericConnection('owner', 'composio:facebook', 'facebook', 'ca_facebook'))
+    selected = ['composio:facebook']
+    brokerApprovalSpy.mockImplementation(async () => ({ status: 'approved', waitId: 'wait-post' }))
+
+    const res = await execute(await turn('owner', true), {
+      tool: 'FACEBOOK_CREATE_POST',
+      arguments: { message: 'hello', pageId: '1' },
+    })
+
+    expect(res.status).toBe(200)
+    expect(brokerApprovalSpy).toHaveBeenCalledTimes(1)
+    expect(brokerApprovalSpy.mock.calls[0]?.[1]).toMatchObject({ riskClass: 'publish' })
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(1)
+  })
+
+  test('tool metadata drift after approval makes zero provider execution calls', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    selected = ['composio:quickbooks']
+    brokerApprovalSpy.mockImplementation(async () => {
+      toolVersion = '20261121_00'
+
+      return { status: 'approved', waitId: 'wait-1' }
+    })
+
+    const res = await execute(await turn('owner', true), {
+      tool: 'QUICKBOOKS_CREATE_INVOICE',
+      arguments: { amount: 10 },
+    })
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ code: 'action_changed' })
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(0)
+  })
+
+  test.each(['denied', 'expired', 'unavailable'] as const)(
+    'a %s approval makes zero provider execution calls',
+    async (status) => {
+      saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+      selected = ['composio:quickbooks']
+      brokerApprovalSpy.mockImplementation(async () =>
+        status === 'unavailable' ? { status: 'unavailable' } : { status, waitId: 'wait-1' },
+      )
+
+      const res = await execute(await turn('owner', true), {
+        tool: 'QUICKBOOKS_CREATE_INVOICE',
+        arguments: { amount: 1 },
+      })
+
+      expect(res.status).toBe(403)
+      expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(
+        0,
+      )
+    },
+  )
+
+  test('allCredentials grants a generic provider while a legacy missing selection does not', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    selected = []
+    allCredentials = true
+    const all = await execute(await turn('owner', true), { tool: 'QUICKBOOKS_GET_INVOICE' })
+
+    expect(all.status).toBe(200)
+    const before = requests.filter((request) => request.path.startsWith('/tools/execute/')).length
+
+    allCredentials = false
+    omitPersonalSelection = true
+    const legacy = await execute(await turn('owner', true), { tool: 'QUICKBOOKS_GET_INVOICE' })
+
+    expect(legacy.status).toBe(403)
+    expect(await legacy.json()).toEqual({ code: 'personal_credential_not_selected' })
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(
+      before,
+    )
+  })
+
+  test('agent tool search is selected-provider scoped, bounded, and has no execution side effect', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    selected = ['composio:quickbooks']
+    const res = await app.request('/composio/tools?providerId=composio%3Aquickbooks&limit=1', {
+      headers: { Authorization: `Bearer ${await turn('owner', true)}` },
+    })
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({
+      providerId: 'composio:quickbooks',
+      toolkit: 'quickbooks',
+      entries: [{ slug: 'QUICKBOOKS_GET_INVOICE', availability: 'allowed' }],
+      counts: { tools: 2, read: 1, approvalRequired: 1, serverDenied: 0 },
+      nextCursor: '1',
+    })
+    expect(requests.some((request) => request.path.startsWith('/tools/execute/'))).toBe(false)
+  })
+
+  test('agent tool search rejects duplicate generic Google identities', async () => {
+    const res = await app.request('/composio/tools?providerId=composio%3Agmail', {
+      headers: { Authorization: `Bearer ${await turn('owner', true)}` },
+    })
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ code: 'duplicate_generic_provider' })
+    expect(requests).toHaveLength(0)
+  })
+
+  test('ambiguous accounts, another owner, and a changed auth binding never execute', async () => {
+    saved.push(
+      genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_one'),
+      genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_two'),
+      genericConnection('other', 'composio:quickbooks', 'quickbooks', 'ca_other'),
+    )
+    selected = ['composio:quickbooks']
+
+    expect(
+      (await execute(await turn('owner', true), { tool: 'QUICKBOOKS_GET_INVOICE' })).status,
+    ).toBe(409)
+    expect(
+      (
+        await execute(await turn('owner', true), {
+          tool: 'QUICKBOOKS_GET_INVOICE',
+          connectionId: connectionIdOf(saved[3]!),
+        })
+      ).status,
+    ).toBe(404)
+    saved[1]!.composioAuthConfigId = 'ac_changed'
+    accountConfigOverride = 'ac_from_account'
+    expect(
+      (
+        await execute(await turn('owner', true), {
+          tool: 'QUICKBOOKS_GET_INVOICE',
+          connectionId: connectionIdOf(saved[1]!),
+        })
+      ).status,
+    ).toBe(409)
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(0)
   })
 })

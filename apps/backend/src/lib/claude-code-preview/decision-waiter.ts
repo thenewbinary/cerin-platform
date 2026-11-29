@@ -22,7 +22,26 @@ export type PreviewWait = {
   ref?: string
   /** A client tool's full call, so the desktop can run it from the runtime snapshot alone. */
   clientTool?: PreviewClientToolCall
+  /** Optional backend-only binding for an authorization-rule shown by a tool broker. */
+  brokerBinding?: BrokerAuthorizationBinding
   createdAt: number
+}
+
+export type BrokerAuthorizationBinding = {
+  userId: string
+  conversationOwnerUserId: string
+  sessionId: string
+  teamId: string
+  connectionId: string
+  providerId: string
+  toolkit: string
+  tool: string
+  toolkitVersion: string
+  schemaDigest: string
+  policyVersion: string
+  riskClass: string
+  actionDigest: string
+  expiresAt: number
 }
 
 export type PreviewClientToolCall = {
@@ -52,6 +71,7 @@ export async function registerPreviewWait(args: {
   ref?: string
   waitId?: string
   clientTool?: PreviewClientToolCall
+  brokerBinding?: BrokerAuthorizationBinding
 }): Promise<PreviewWait> {
   let wait: PreviewWait = { ...args, waitId: args.waitId ?? randomUUID(), createdAt: Date.now() }
   const registered = await runtimeRequestStore(args.sessionId, {
@@ -219,7 +239,7 @@ export async function awaitPreviewDecision(args: {
 
     // Checked after the read: a stop wins over any decision that raced it.
     if (args.signal?.aborted) {
-      await expirePreviewWait(args).catch(() => undefined)
+      await expirePreviewWait(args).catch(() => {})
 
       return { timedOut: true, reason: 'aborted' }
     }

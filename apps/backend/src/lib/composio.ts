@@ -34,6 +34,113 @@ export async function composioRequest<T>(method: string, path: string, body?: un
 
 type AuthConfig = { id: string; created_at?: string; auth_scheme?: string }
 
+export type ComposioAuthConfigRecord = AuthConfig & {
+  auth_scheme?: string
+  is_composio_managed?: boolean
+  status?: string
+  toolkit?: { slug?: string }
+}
+
+export type ComposioGenericAuthMode = 'managed_oauth' | 'hosted_api_key' | 'dcr_oauth'
+type ComposioGenericAuthScheme = 'OAUTH1' | 'OAUTH2' | 'API_KEY' | 'DCR_OAUTH'
+
+export type ExactComposioAuthConfig =
+  | {
+      status: 'ready'
+      id: string
+      scheme: ComposioGenericAuthScheme
+      mode: ComposioGenericAuthMode
+    }
+  | {
+      status: 'needs_setup'
+      reason: 'auth_config_ambiguous' | 'auth_config_missing' | 'auth_mode_unsupported'
+    }
+
+export async function listComposioAuthConfigs(
+  toolkitSlug: string,
+): Promise<ComposioAuthConfigRecord[]> {
+  const res = await composioRequest<{ items: ComposioAuthConfigRecord[] }>(
+    'GET',
+    `/auth_configs?toolkit_slug=${encodeURIComponent(toolkitSlug)}&limit=200`,
+  )
+
+  return res.items.filter(
+    (config) =>
+      config.status === 'ENABLED' && (!config.toolkit?.slug || config.toolkit.slug === toolkitSlug),
+  )
+}
+
+function matchingSchemes(
+  configs: ComposioAuthConfigRecord[],
+  mode: ComposioGenericAuthMode,
+): (ComposioAuthConfigRecord & { auth_scheme: ComposioGenericAuthScheme })[] {
+  return configs.filter((config) => {
+    if (mode === 'managed_oauth')
+      return (
+        config.is_composio_managed === true &&
+        (config.auth_scheme === 'OAUTH1' || config.auth_scheme === 'OAUTH2')
+      )
+    if (mode === 'hosted_api_key')
+      return config.is_composio_managed === false && config.auth_scheme === 'API_KEY'
+
+    return config.is_composio_managed === false && config.auth_scheme === 'DCR_OAUTH'
+  }) as (ComposioAuthConfigRecord & {
+    auth_scheme: ComposioGenericAuthScheme
+  })[]
+}
+
+function exact(
+  config: ComposioAuthConfigRecord,
+  mode: ComposioGenericAuthMode,
+): ExactComposioAuthConfig {
+  return {
+    status: 'ready',
+    id: config.id,
+    scheme: config.auth_scheme as ComposioGenericAuthScheme,
+    mode,
+  }
+}
+
+/**
+ * Generic Composio connections pin one enabled config. Catalog reads call this
+ * without creation. An explicit start may create a managed OAuth or hosted
+ * API-key config, then must settle on exactly one candidate.
+ */
+export async function resolveExactComposioAuthConfig(args: {
+  toolkitSlug: string
+  mode: ComposioGenericAuthMode
+  createIfMissing?: boolean
+}): Promise<ExactComposioAuthConfig> {
+  const initial = matchingSchemes(await listComposioAuthConfigs(args.toolkitSlug), args.mode)
+
+  if (initial.length === 1) return exact(initial[0]!, args.mode)
+  if (initial.length > 1) return { status: 'needs_setup', reason: 'auth_config_ambiguous' }
+
+  if (!args.createIfMissing || args.mode === 'dcr_oauth') {
+    return { status: 'needs_setup', reason: 'auth_config_missing' }
+  }
+
+  await composioRequest('POST', '/auth_configs', {
+    toolkit: { slug: args.toolkitSlug },
+    auth_config:
+      args.mode === 'hosted_api_key'
+        ? {
+            type: 'use_custom_auth',
+            authScheme: 'API_KEY',
+            credentials: {},
+          }
+        : { type: 'use_composio_managed_auth' },
+  })
+  const created = matchingSchemes(await listComposioAuthConfigs(args.toolkitSlug), args.mode)
+
+  if (created.length === 1) return exact(created[0]!, args.mode)
+
+  return {
+    status: 'needs_setup',
+    reason: created.length > 1 ? 'auth_config_ambiguous' : 'auth_config_missing',
+  }
+}
+
 /** Managed = Composio's own OAuth app; apiKey = our custom API_KEY config (Cloudflare). */
 export type ComposioAuthConfigKind = 'managed' | 'apiKey'
 

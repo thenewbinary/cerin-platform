@@ -1,3 +1,9 @@
+import type { AgentCredentialSelection } from './types'
+import type { AgentConversation } from '@/lib/agent/db'
+import type { AuthVariables } from '@/middleware/auth'
+import type { Context } from 'hono'
+
+/* eslint-disable max-lines -- request scope, team verification, and selection normalization stay together */
 import { getConversationBySessionId, getReadableConversation } from '@/lib/agent/db'
 import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
 import { parseUrlContext } from '@/lib/agent/url-context'
@@ -5,12 +11,7 @@ import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { tokenTeamScope } from '@/lib/identity/token-team-scope'
 import { isTeamIdShape } from '@/lib/team-id'
-import { PERSONAL_CREDENTIAL_PROVIDERS as PERSONAL_PROVIDERS } from '@/models/personal-credentials'
-
-import type { AgentCredentialSelection } from './types'
-import type { AgentConversation } from '@/lib/agent/db'
-import type { AuthVariables } from '@/middleware/auth'
-import type { Context } from 'hono'
+import { isPersonalCredentialProvider } from '@/models/personal-credential-providers'
 
 export function normalizeOptionalTeamId(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -245,7 +246,7 @@ export function normalizeCredentialSelection(input: unknown): AgentCredentialSel
     ),
     instaboxAccountIds: normalizeOptionalObjectIdList(raw.instaboxAccountIds, 'instaboxAccountIds'),
     teamIdentity: normalizeProviders(raw, 'teamIdentity', ['github'] as const),
-    personalCredentialIds: normalizeProviders(raw, 'personalCredentialIds', PERSONAL_PROVIDERS),
+    personalCredentialIds: normalizePersonalProviders(raw, 'personalCredentialIds'),
     ...(raw.allCredentials === true ? { allCredentials: true } : {}),
     ...(raw.allDevices === true ? { allDevices: true } : {}),
   }
@@ -256,9 +257,24 @@ function normalizeProviders<P extends string>(
   field: string,
   known: readonly P[],
 ) {
-  if (raw[field] == null) return undefined
+  if (raw[field] == null) return
 
   return normalizeStringList(raw[field], field).filter((id): id is P => known.includes(id as P))
+}
+
+function normalizePersonalProviders(raw: Record<string, unknown>, field: string) {
+  if (raw[field] == null) return
+  const providers = normalizeStringList(raw[field], field)
+
+  if (!providers.every(isPersonalCredentialProvider)) {
+    throw new AppError(
+      400,
+      'unsupported_personal_credential_provider',
+      `${field} contains a Personal Credential provider this server does not support`,
+    )
+  }
+
+  return providers
 }
 
 function normalizeOptionalObjectIdList(value: unknown, field: string): string[] | undefined {
