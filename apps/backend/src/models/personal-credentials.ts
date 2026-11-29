@@ -28,6 +28,8 @@ export type PersonalCredential = {
   composioAccountId?: string
   /** Exact generic Composio identity, pinned when the connection was approved. */
   toolkit?: string
+  /** Safe provider display name captured when a generic connection completed. */
+  name?: string
   composioAuthConfigId?: string
   composioAuthScheme?: string
   providerIdentityVersion?: 2
@@ -52,6 +54,7 @@ export type PersonalCredentialPendingOAuth = {
   composioAccountId?: string
   /** Generic Composio: the exact toolkit, auth config and scheme accepted at start. */
   toolkit?: string
+  name?: string
   composioAuthConfigId?: string
   composioAuthScheme?: string
   providerIdentityVersion?: 2

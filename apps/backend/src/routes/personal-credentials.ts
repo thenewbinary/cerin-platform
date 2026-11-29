@@ -133,7 +133,7 @@ personalCredentialRoutes.get('/:provider/callback', async (c) => {
   // Composio returns with status and connected_account_id instead of a code.
   const composio = c.req.query('status')
   const error = c.req.query('error') ?? (composio === 'failed' ? 'access_denied' : undefined)
-  const stateEcho = state ? { state } : {}
+  const stateEcho: Record<string, string> = state ? { state } : {}
   const back = (params: Record<string, string>) =>
     desktopCallbackResponse(c, DESKTOP_RETURN, params)
 

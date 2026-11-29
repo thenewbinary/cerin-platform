@@ -20,7 +20,12 @@ import { seal } from './seal'
 import type { PersonalCredentialPendingOAuth, PersonalCredentialProvider } from '@/models'
 
 import { config } from '@/config'
-import { businessConnectorsEnabled, getComposioToolkit } from '@/lib/composio-catalog'
+import {
+  businessConnectorsEnabled,
+  cachedComposioToolkitName,
+  getComposioToolkit,
+  safeComposioToolkitName,
+} from '@/lib/composio-catalog'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import {
@@ -38,6 +43,8 @@ export type PersonalCredentialSummary = {
   /** The connection's own id: what a tool call names when a member has several accounts. */
   id: string
   provider: PersonalCredentialProvider
+  /** Safe generic provider display name; omitted for native credentials and when unknown. */
+  name?: string
   login: string | null
   workspaceName: string | null
   /** Gmail / Google Drive: the team whose OAuth client issued the grant. */
@@ -61,23 +68,33 @@ export async function listPersonalCredentials(
           workspaceName: 1,
           teamId: 1,
           toolkit: 1,
+          name: 1,
           createdAt: 1,
         },
       },
     )
     .toArray()
 
-  return docs.map((doc) => ({
-    id: doc._id.toHexString(),
-    provider: doc.provider,
-    login: doc.login,
-    workspaceName: doc.workspaceName ?? null,
-    teamId: doc.teamId ?? null,
-    connectedAt: doc.createdAt.toISOString(),
-    toolkit: doc.toolkit ?? toolkitForPersonalProvider(doc.provider),
-    status: 'unknown',
-    completed: true,
-  }))
+  return docs.map((doc) => {
+    const toolkit = doc.toolkit ?? toolkitForPersonalProvider(doc.provider)
+    const name =
+      doc.provider.startsWith('composio:') && toolkit
+        ? (safeComposioToolkitName(doc.name) ?? cachedComposioToolkitName(toolkit))
+        : null
+
+    return {
+      id: doc._id.toHexString(),
+      provider: doc.provider,
+      ...(name ? { name } : {}),
+      login: doc.login,
+      workspaceName: doc.workspaceName ?? null,
+      teamId: doc.teamId ?? null,
+      connectedAt: doc.createdAt.toISOString(),
+      toolkit,
+      status: 'unknown' as const,
+      completed: true as const,
+    }
+  })
 }
 
 export async function startPersonalCredentialOAuth(
@@ -119,6 +136,7 @@ export async function startPersonalCredentialOAuth(
       mode: item.connect.mode,
       userId,
       teamId: requestedTeamId,
+      displayName: item.displayName,
       redirectUri,
       expiresAt,
     })

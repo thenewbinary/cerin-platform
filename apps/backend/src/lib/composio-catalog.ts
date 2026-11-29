@@ -161,6 +161,17 @@ export function businessConnectorsEnabled(): boolean {
   return Boolean(config.byos.composio.apiKey) && config.byos.composio.businessConnectorsEnabled
 }
 
+export function safeComposioToolkitName(value: unknown): string | null {
+  return sanitize(value, 80) || null
+}
+
+/** A safe catalog name already in process memory; this never performs a provider request. */
+export function cachedComposioToolkitName(toolkit: string): string | null {
+  const record = toolkitCache?.items.find((item) => item.slug === toolkit)
+
+  return record ? safeComposioToolkitName(record.name) : null
+}
+
 async function paginated<T>(
   path: string,
   params: Record<string, string>,
@@ -571,7 +582,7 @@ export async function getBusinessConnectorCatalog(args: {
     .filter((entry) => {
       if (!q) return true
 
-      return `${entry.displayName} ${entry.description} ${entry.group} ${entry.keywords}`
+      return `${entry.displayName} ${entry.toolkit} ${entry.description} ${entry.group} ${entry.keywords}`
         .toLowerCase()
         .includes(q)
     })
@@ -585,6 +596,7 @@ export async function getBusinessConnectorCatalog(args: {
     if (group && categoryGroup !== group) continue
     if (q) {
       const haystack = [
+        toolkit.slug,
         toolkit.name,
         toolkit.meta?.description ?? '',
         ...categories.map((category) => category.name),

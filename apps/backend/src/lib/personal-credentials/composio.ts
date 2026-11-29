@@ -184,6 +184,7 @@ export async function startGenericComposioConnection(args: {
   mode: ComposioGenericAuthMode
   userId: string
   teamId: string
+  displayName?: string
   redirectUri: string
   expiresAt: Date
 }): Promise<{ state: string; authorizeUrl: string }> {
@@ -242,6 +243,7 @@ export async function startGenericComposioConnection(args: {
       provider: args.provider,
       teamId: args.teamId,
       toolkit: args.toolkit,
+      ...(args.displayName ? { name: args.displayName } : {}),
       composioAccountId: link.connected_account_id,
       composioAuthConfigId: config.id,
       composioAuthScheme: config.scheme,
@@ -290,6 +292,7 @@ export async function stagedGenericComposioConnection(args: {
     workspaceName: args.teamName,
     composioAccountId: account.id,
     toolkit: pending.toolkit,
+    ...(pending.name ? { name: pending.name } : {}),
     composioAuthConfigId: pending.composioAuthConfigId,
     composioAuthScheme: pending.composioAuthScheme,
     providerIdentityVersion: 2,

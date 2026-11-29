@@ -5,7 +5,10 @@ import { ObjectId } from 'mongodb'
 import { config } from '@/config'
 import { mintPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import * as brokerApproval from '@/lib/composio-broker-approval'
-import { resetComposioCatalogCacheForTests } from '@/lib/composio-catalog'
+import {
+  getBusinessConnectorCatalog,
+  resetComposioCatalogCacheForTests,
+} from '@/lib/composio-catalog'
 import { AppError } from '@/lib/errors'
 import { composioToolProvider } from '@/lib/personal-credentials/composio'
 import { GOOGLE_PROVIDERS } from '@/lib/personal-credentials/google'
@@ -514,6 +517,7 @@ describe('connecting through Composio', () => {
         provider,
         teamId: TEAM,
         toolkit: 'quickbooks',
+        name: 'QuickBooks',
         composioAccountId: 'ca_new',
         composioAuthConfigId: 'ac_generic_quickbooks',
         composioAuthScheme: 'OAUTH2',
@@ -720,6 +724,43 @@ describe('connecting through Composio', () => {
     expect(link.searchParams.get('error')).toBe('access_denied')
     expect(saved).toHaveLength(0)
     expect(requests).toHaveLength(0)
+  })
+
+  test('an off-page null-login generic account carries a cached provider name without a new request', async () => {
+    saved.push(genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks'))
+    await getBusinessConnectorCatalog({
+      userId: 'owner',
+      teamId: TEAM,
+      q: 'mercury',
+      scope: 'all',
+      limit: 1,
+    })
+    const before = requests.length
+    const res = await app.request('/personal-credentials', { headers: as('owner') })
+    const { credentials } = (await res.json()) as { credentials: Doc[] }
+
+    expect(credentials.find((row) => row.provider === 'composio:quickbooks')).toMatchObject({
+      name: 'QuickBooks',
+      login: null,
+    })
+    expect(requests).toHaveLength(before)
+  })
+
+  test('a persisted generic name works with a cold catalog cache and native summaries stay unchanged', async () => {
+    const generic = genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks')
+    generic.name = 'QuickBooks'
+    saved.push(generic, connection('owner', 'gmail', 'ca_gmail'))
+    resetComposioCatalogCacheForTests()
+    const before = requests.length
+    const res = await app.request('/personal-credentials', { headers: as('owner') })
+    const { credentials } = (await res.json()) as { credentials: Doc[] }
+
+    expect(credentials.find((row) => row.provider === 'composio:quickbooks')).toMatchObject({
+      name: 'QuickBooks',
+      login: null,
+    })
+    expect(credentials.find((row) => row.provider === 'gmail')).not.toHaveProperty('name')
+    expect(requests).toHaveLength(before)
   })
 
   test('reconnecting replaces the old Composio connection and deletes it', async () => {

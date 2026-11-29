@@ -289,6 +289,15 @@ describe('business connector catalog', () => {
     ])
   })
 
+  test('exact toolkit slug participates in search and facet counts consistently', async () => {
+    const bySlug = await query({ q: 'mercury_mcp' })
+    const byName = await query({ q: 'mercury' })
+
+    expect(bySlug.entries.map((entry) => entry.providerId)).toEqual(['composio:mercury_mcp'])
+    expect(bySlug.groups).toEqual(byName.groups)
+    expect(bySlug.groups.reduce((sum, group) => sum + group.count, 0)).toBe(bySlug.entries.length)
+  })
+
   test('cursor binds query, scope, group and revision', async () => {
     const first = await query({ scope: 'all', limit: 1 })
     const changed = () => query({ scope: 'all', limit: 1, q: 'notion', cursor: first.nextCursor! })
