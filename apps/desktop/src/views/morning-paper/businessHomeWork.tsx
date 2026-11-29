@@ -13,7 +13,7 @@ import type { HomeWorkState } from './businessHomeModel.ts'
 import type { AgentConversation } from '../../api/agent-types.ts'
 import type { RuntimeExecution } from '../../lib/runtimeExecution.ts'
 
-const LANE_ROWS = 4
+const LANE_ROWS = 3
 
 export function HomeWork({
   rows,
@@ -60,7 +60,9 @@ export function HomeWork({
   return (
     <HomeCard
       title={t('Work in motion')}
+      badge={t('Live')}
       labelledBy="business-home-work"
+      className="business-home-card-work"
       footer={
         <>
           <span>{t('Live task status')}</span>
@@ -87,6 +89,17 @@ export function HomeWork({
         </p>
       ) : failed && !checkedAt ? null : (
         <>
+          <dl className="business-home-work-summary">
+            {counts.map((g) => (
+              <div key={g.key} data-empty={g.count === 0 || undefined}>
+                <dt>
+                  <i aria-hidden data-status={g.key} />
+                  {g.name}
+                </dt>
+                <dd>{g.count}</dd>
+              </div>
+            ))}
+          </dl>
           {shown.length > 0 && (
             <div
               className="business-home-stacked"
@@ -140,7 +153,7 @@ export function HomeWork({
                           avatar={(bot ?? row).avatar}
                           avatarBackground={(bot ?? row).avatarBackground}
                           provider={(bot ?? row).agentRuntime}
-                          size={28}
+                          size={24}
                           showBadge={false}
                         />
                         <span>
@@ -160,6 +173,7 @@ export function HomeWork({
                               .join(' · ')}
                           </small>
                         </span>
+                        <i aria-hidden className="business-home-task-state" data-status={status} />
                         <ArrowUpRight aria-hidden size={13} />
                       </button>
                     )

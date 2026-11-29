@@ -10,3 +10,8 @@ of this work.
 apps/runtime/openab is vendored from openabdev/openab (via the zeabur/openab
 fork) and remains under the MIT License, Copyright (c) 2026 openabdev. See
 apps/runtime/openab/LICENSE.
+
+The Home chart composition in apps/desktop/src/views/morning-paper/businessHomeChart.tsx is
+adapted from Panelo (https://www.paneloui.com) Revenue Lines and Balance Chart, under the MIT
+License, Copyright (c) 2026 Raycanvas. See
+apps/desktop/src/views/morning-paper/PANELO-LICENSE.txt.

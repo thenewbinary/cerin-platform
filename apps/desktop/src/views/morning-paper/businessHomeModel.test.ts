@@ -3,8 +3,10 @@ import test from 'node:test'
 
 import {
   RECENT_REPLY_MS,
+  homeActivitySummary,
   homeBriefingDraft,
   homeBusinessPanels,
+  homeLocalDate,
   homePanelState,
   homeWorkState,
   nextHomeTriggers,
@@ -326,4 +328,53 @@ test('the briefing draft carries the period, sources and open decisions', () => 
     draft,
     'Brief 7\nSources: Finance; Calendar\nFailed: Hetzner · Lab\nDecisions: "Approve the storage plan?"',
   )
+})
+
+test('activity summary reports observed days and never a period total', () => {
+  const summary = homeActivitySummary([
+    { date: '2026-11-27', active: 3 },
+    { date: '2026-11-28', active: 0 },
+    { date: '2026-11-29', active: 3 },
+  ])
+
+  assert.ok(summary)
+  assert.deepEqual(summary.latest, { date: '2026-11-29', active: 3 })
+  // Equally busy days: the most recent one.
+  assert.deepEqual(summary.busiest, { date: '2026-11-29', active: 3 })
+  assert.equal(summary.activeDays, 2)
+  assert.equal(summary.days, 3)
+  assert.equal(summary.first, '2026-11-27')
+  assert.equal(summary.allZero, false)
+  assert.ok(!('total' in summary), 'daily counts are not summed')
+})
+
+test('a successful all-zero read is zero activity, not missing data', () => {
+  const days = Array.from({ length: 7 }, (_, i) => ({
+    date: `2026-11-2${String(i + 3)}`,
+    active: 0,
+  }))
+  const summary = homeActivitySummary(days)
+
+  assert.ok(summary)
+  assert.equal(summary.allZero, true)
+  assert.equal(summary.busiest, null)
+  assert.equal(summary.days, 7)
+  assert.equal(homeActivitySummary([]), null)
+})
+
+test('activity summary ignores values that are not counts', () => {
+  const summary = homeActivitySummary([
+    { date: '2026-11-28', active: Number.NaN },
+    { date: '2026-11-29', active: Number.POSITIVE_INFINITY },
+    { date: '2026-11-30', active: 2 },
+  ])
+
+  assert.ok(summary)
+  assert.equal(summary.days, 1)
+  assert.deepEqual(summary.latest, { date: '2026-11-30', active: 2 })
+})
+
+test('the local day matches the activity read format', () => {
+  assert.equal(homeLocalDate(new Date(2026, 0, 5, 23, 59).getTime()), '2026-01-05')
+  assert.equal(homeLocalDate(new Date(2026, 10, 29, 0, 0).getTime()), '2026-11-29')
 })

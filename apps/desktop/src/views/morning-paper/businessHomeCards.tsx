@@ -17,6 +17,8 @@ export function HomeCard({
   actionLabel,
   className,
   labelledBy,
+  badge,
+  controls,
 }: {
   title: string
   subtitle?: ReactNode
@@ -26,6 +28,10 @@ export function HomeCard({
   actionLabel?: string
   className?: string
   labelledBy?: string
+  /** A short tag beside the title, such as Live. */
+  badge?: ReactNode
+  /** Local view controls in the header; they never send or run anything. */
+  controls?: ReactNode
 }) {
   return (
     <section
@@ -34,18 +40,26 @@ export function HomeCard({
     >
       <header>
         <div>
-          <h2 id={labelledBy}>{title}</h2>
+          <h2 id={labelledBy}>
+            {title}
+            {badge && <span className="business-home-badge">{badge}</span>}
+          </h2>
           {subtitle && <p>{subtitle}</p>}
         </div>
-        {action && (
-          <button
-            type="button"
-            className="business-home-icon"
-            aria-label={actionLabel ?? title}
-            onClick={action}
-          >
-            <ArrowUpRight size={16} />
-          </button>
+        {(controls || action) && (
+          <div className="business-home-card-tools">
+            {controls}
+            {action && (
+              <button
+                type="button"
+                className="business-home-icon"
+                aria-label={actionLabel ?? title}
+                onClick={action}
+              >
+                <ArrowUpRight size={16} />
+              </button>
+            )}
+          </div>
         )}
       </header>
       {children}

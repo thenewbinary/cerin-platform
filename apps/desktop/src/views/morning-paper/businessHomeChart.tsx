@@ -1,15 +1,19 @@
-import { useId, useRef, useState } from 'react'
+// Chart composition adapted from Panelo's Revenue Lines and Balance Chart (MIT, © 2026 Raycanvas,
+// see PANELO-LICENSE.txt): fine dashed grid, gradient area, an emphasized point with a crosshair,
+// and a readout that sits beside the point and flips past the middle so it never leaves the plot.
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { SERIES_COLORS } from '../../components/chartColors.ts'
 import { t } from '../../i18n/index.ts'
 
 import {
-  homeAreaPath,
+  homeChartAxis,
   homeChartBands,
-  homeChartDomain,
   homeExact,
-  homeLinePath,
+  homePointIds,
+  homeXTicks,
 } from './businessHomeChartGeometry.ts'
+import { HomeChartAxes, HomeChartReadout, HomeChartSeries } from './businessHomeChartSeries.tsx'
 import { homeNumber, homeXLabel } from './businessHomeFormat.ts'
 
 import type { KeyboardEvent } from 'react'
@@ -28,14 +32,18 @@ export type HomeChartProps = {
   onActivate?: (index: number) => void
   /** A shorter plot for supporting cards. */
   compact?: boolean
+  /** The taller plot that leads a page. */
+  hero?: boolean
+  /** Whole-number data: ticks land on whole numbers. */
+  integer?: boolean
+  /** The x value that reads as Today on the axis. */
+  today?: string
 }
 
-const W = 480
-const LEFT = 38
-const RIGHT = 8
-const TOP = 10
-const BOTTOM = 24
-const PLOT_W = W - LEFT - RIGHT
+const TOP = 12
+const BOTTOM = 26
+const RIGHT = 6
+const FALLBACK_WIDTH = 520
 
 // Three significant digits keep small axis steps apart instead of all reading 0.
 const axisNumber = new Intl.NumberFormat(undefined, {
@@ -45,7 +53,9 @@ const axisNumber = new Intl.NumberFormat(undefined, {
 
 /**
  * Home's chart. Each period is a focusable point: arrows move between them and
- * show exact values, Enter or Space opens details, Escape hides the values.
+ * show exact values, Enter or Space opens details, Escape hides the values. The
+ * chosen point is remembered by its x value, so a refresh or a range change
+ * keeps the same day rather than the same position.
  */
 export function HomeChart({
   label,
@@ -56,28 +66,60 @@ export function HomeChart({
   stacked,
   onActivate,
   compact = false,
+  hero = false,
+  integer = false,
+  today,
 }: HomeChartProps) {
-  const tipId = useId()
-  const points = useRef<(SVGRectElement | null)[]>([])
-  const H = compact ? 132 : 176
+  const uid = useId().replace(/[^\w-]/g, '')
+  const tipId = `${uid}-tip`
+  const box = useRef<HTMLDivElement>(null)
+  const points = useRef(new Map<string, SVGRectElement>())
+  const [measured, setMeasured] = useState(0)
+  const [active, setActive] = useState<string | null>(null)
+  const [tip, setTip] = useState<string | null>(null)
+
+  useLayoutEffect(() => {
+    const el = box.current
+
+    if (!el) return
+    const read = () => setMeasured(Math.round(el.getBoundingClientRect().width))
+
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+
+    observer.observe(el)
+
+    return () => observer.disconnect()
+  }, [data.length > 0])
+
+  const W = measured > 40 ? measured : FALLBACK_WIDTH
+  const H = hero ? 216 : compact ? 140 : 184
   const PLOT_H = H - TOP - BOTTOM
-  // Until a point is chosen, the most recent one takes focus.
-  const [active, setActive] = useState<number | null>(null)
-  const [tip, setTip] = useState<number | null>(null)
   const n = data.length
-  const focusable = Math.min(active ?? n - 1, n - 1)
-  const shown = tip !== null && tip < n ? tip : null
+  const ids = homePointIds(data, xKey)
   const values = data.map((row) => series.map((s) => homeNumber(row[s.key])))
   // Lines are never stacked: each one plots its own value.
   const stack = Boolean(stacked) && type !== 'line'
   const bands = homeChartBands(values, stack)
-  const { min, max } = homeChartDomain(bands)
-  const column = (j: number) => bands.map((row) => row[j] ?? null)
+  const { min, max, ticks } = homeChartAxis(bands, { integer })
+  const LEFT = Math.max(22, Math.max(...ticks.map((v) => axisNumber.format(v).length)) * 6.4 + 10)
+  const PLOT_W = Math.max(1, W - LEFT - RIGHT)
   const y = (v: number) => TOP + PLOT_H - ((v - min) / (max - min)) * PLOT_H
   const band = n ? PLOT_W / n : PLOT_W
   const cx = (i: number) => LEFT + band * (i + 0.5)
   const colors = series.map((_, i) => SERIES_COLORS[i % SERIES_COLORS.length])
-  const ticks = [...new Set([0, Math.floor((n - 1) / 2), n - 1])].filter((i) => i >= 0 && i < n)
+  const activeIndex = active === null ? -1 : ids.indexOf(active)
+  const focusable = activeIndex >= 0 ? activeIndex : n - 1
+  const tipIndex = tip === null ? -1 : ids.indexOf(tip)
+  const shown = tipIndex >= 0 ? tipIndex : null
+  const known = values.flat().filter((v): v is number => v !== null)
+  const blank =
+    known.length === 0
+      ? t('No data')
+      : known.every((v) => v === 0)
+        ? t('Every value here is 0.')
+        : null
   const describe = (i: number) =>
     [
       homeXLabel(data[i]?.[xKey], true),
@@ -87,12 +129,20 @@ export function HomeChart({
         return `${s.label ?? s.key}: ${typeof v !== 'number' ? t('No data') : homeExact(v)}`
       }),
     ].join(' · ')
+  const xLabel = (i: number) => {
+    const x = data[i]?.[xKey]
+
+    return today !== undefined && x === today ? t('Today') : homeXLabel(x)
+  }
+  const show = (i: number) => {
+    setActive(ids[i])
+    setTip(ids[i])
+  }
   const move = (next: number) => {
     const index = Math.max(0, Math.min(n - 1, next))
 
-    setActive(index)
-    setTip(index)
-    points.current[index]?.focus()
+    show(index)
+    points.current.get(ids[index])?.focus()
   }
   const onKeyDown = (event: KeyboardEvent<SVGRectElement>, i: number) => {
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') move(i + 1)
@@ -109,20 +159,23 @@ export function HomeChart({
     } else return
     event.preventDefault()
   }
-  const barWidth = Math.max(
-    2,
-    Math.min(22, (band * 0.68) / (stack ? 1 : Math.max(1, series.length))),
-  )
+  const groups = stack ? 1 : Math.max(1, series.length)
+  const barWidth = Math.max(2, Math.min(hero ? 26 : 20, (band * 0.62) / groups))
+  // Redraws when the periods change (a new range or a new day), never on a poll with the same days.
+  const entry = `${String(n)}:${ids[0] ?? ''}`
 
   if (n === 0) return null
 
   return (
     <div
       className="business-home-chart"
+      data-size={hero ? 'hero' : compact ? 'compact' : 'default'}
       role="group"
       aria-label={`${label}. ${t('Use arrow keys to inspect values.')}`}
       onPointerLeave={() => {
-        if (!points.current.includes(document.activeElement as SVGRectElement)) setTip(null)
+        const focused = document.activeElement as SVGRectElement | null
+
+        if (!focused || ![...points.current.values()].includes(focused)) setTip(null)
       }}
     >
       {series.length > 1 && (
@@ -135,88 +188,49 @@ export function HomeChart({
           ))}
         </div>
       )}
-      <svg viewBox={`0 0 ${String(W)} ${String(H)}`}>
-        <g aria-hidden>
-          {(min < 0 ? [min, 0, max] : [0, max / 2, max]).map((v) => (
-            <g key={v}>
-              <line className="business-home-grid" x1={LEFT} x2={W - RIGHT} y1={y(v)} y2={y(v)} />
-              <text className="business-home-axis" x={LEFT - 6} y={y(v) + 3} textAnchor="end">
-                {axisNumber.format(v)}
-              </text>
-            </g>
-          ))}
-          {ticks.map((i) => (
-            <text
-              key={i}
-              className="business-home-axis"
-              x={cx(i)}
-              y={H - 6}
-              textAnchor={n > 2 && i === 0 ? 'start' : n > 2 && i === n - 1 ? 'end' : 'middle'}
-            >
-              {homeXLabel(data[i]?.[xKey])}
-            </text>
-          ))}
-          {shown !== null && (
-            <line
-              className="business-home-guide"
-              x1={cx(shown)}
-              x2={cx(shown)}
-              y1={TOP}
-              y2={TOP + PLOT_H}
-            />
-          )}
-          {type === 'bar'
-            ? bands.map((row, i) =>
-                row.map((band, j) => {
-                  if (!band) return null
-                  const x = stack
-                    ? cx(i) - barWidth / 2
-                    : cx(i) - (barWidth * series.length) / 2 + barWidth * j + 0.5
-
-                  return (
-                    <rect
-                      key={`${String(i)}:${String(j)}`}
-                      x={x}
-                      y={Math.min(y(band.from), y(band.to))}
-                      width={Math.max(1, barWidth - (stack ? 0 : 1))}
-                      height={Math.abs(y(band.from) - y(band.to))}
-                      rx={2}
-                      fill={colors[j]}
-                    />
-                  )
-                }),
-              )
-            : series.map((s, j) => (
-                <g key={s.key}>
-                  {type === 'area' && (
-                    <path d={homeAreaPath(column(j), cx, y)} fill={colors[j]} opacity={0.14} />
-                  )}
-                  <path
-                    d={homeLinePath(column(j), cx, y)}
-                    fill="none"
-                    stroke={colors[j]}
-                    strokeWidth={2}
-                  />
-                  {column(j).map((band, i) =>
-                    band === null ? null : (
-                      <circle
-                        key={i}
-                        cx={cx(i)}
-                        cy={y(band.to)}
-                        r={shown === i ? 3.6 : n > 40 ? 0 : 2.2}
-                        fill={colors[j]}
-                      />
-                    ),
-                  )}
-                </g>
-              ))}
-        </g>
-        <g>
+      <div className="business-home-plot" ref={box} style={{ height: H }}>
+        <HomeChartAxes
+          width={W}
+          height={H}
+          left={LEFT}
+          right={RIGHT}
+          top={TOP}
+          plotHeight={PLOT_H}
+          band={band}
+          ticks={ticks.map((v) => ({ value: v, y: y(v), label: axisNumber.format(v) }))}
+          labels={homeXTicks(n, PLOT_W).map((i) => ({ index: i, x: cx(i), label: xLabel(i) }))}
+          count={n}
+          cursor={shown === null ? null : { x: cx(shown), column: type === 'bar' }}
+        />
+        <div className="business-home-series" key={entry}>
+          <HomeChartSeries
+            uid={uid}
+            type={type}
+            series={series}
+            colors={colors}
+            bands={bands}
+            ids={ids}
+            shown={shown}
+            stack={stack}
+            barWidth={barWidth}
+            width={W}
+            height={H}
+            cx={cx}
+            y={y}
+          />
+        </div>
+        <svg
+          className="business-home-hits"
+          width={W}
+          height={H}
+          viewBox={`0 0 ${String(W)} ${String(H)}`}
+        >
           {data.map((_, i) => (
             <rect
-              key={i}
+              key={ids[i]}
               ref={(el) => {
-                points.current[i] = el
+                if (el) points.current.set(ids[i], el)
+                else points.current.delete(ids[i])
               }}
               className="business-home-chart-point"
               x={LEFT + band * i}
@@ -227,39 +241,43 @@ export function HomeChart({
               role={onActivate ? 'button' : 'img'}
               aria-label={onActivate ? `${describe(i)}. ${t('Open details')}` : describe(i)}
               aria-describedby={shown === i ? tipId : undefined}
-              onFocus={() => {
-                setActive(i)
-                setTip(i)
-              }}
-              onBlur={() => setTip((current) => (current === i ? null : current))}
-              onPointerEnter={() => setTip(i)}
+              onFocus={() => show(i)}
+              onBlur={() => setTip((current) => (current === ids[i] ? null : current))}
+              onPointerEnter={() => setTip(ids[i])}
               onClick={() => onActivate?.(i)}
               onKeyDown={(event) => onKeyDown(event, i)}
             />
           ))}
-        </g>
-      </svg>
-      {shown !== null && (
-        <div
-          id={tipId}
-          role="tooltip"
-          className="business-home-tooltip"
-          style={{ left: `${String(Math.max(14, Math.min(86, (cx(shown) / W) * 100)))}%` }}
-        >
-          <strong>{homeXLabel(data[shown]?.[xKey], true)}</strong>
-          {series.map((s, j) => {
-            const v = values[shown]?.[j]
+        </svg>
+        {blank !== null && (
+          <p
+            className="business-home-plot-note"
+            style={{ left: LEFT, right: RIGHT, top: TOP, height: PLOT_H }}
+          >
+            {blank}
+          </p>
+        )}
+        {shown !== null && (
+          <HomeChartReadout
+            id={tipId}
+            title={homeXLabel(data[shown]?.[xKey], true)}
+            x={cx(shown)}
+            middle={LEFT + PLOT_W / 2}
+            width={W}
+            top={TOP}
+            rows={series.map((s, j) => {
+              const v = values[shown]?.[j]
 
-            return (
-              <span key={s.key}>
-                {series.length > 1 && <i style={{ background: colors[j] }} />}
-                {s.label ?? s.key}
-                <b>{typeof v !== 'number' ? t('No data') : homeExact(v)}</b>
-              </span>
-            )
-          })}
-        </div>
-      )}
+              return {
+                key: s.key,
+                label: s.label ?? s.key,
+                color: colors[j],
+                value: typeof v !== 'number' ? t('No data') : homeExact(v),
+              }
+            })}
+          />
+        )}
+      </div>
     </div>
   )
 }

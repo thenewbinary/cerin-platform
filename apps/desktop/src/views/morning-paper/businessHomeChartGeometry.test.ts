@@ -3,11 +3,13 @@ import test from 'node:test'
 
 import {
   homeAreaPath,
+  homeChartAxis,
   homeChartBands,
   homeChartDomain,
   homeChartRuns,
   homeExact,
   homeLinePath,
+  homeNiceStep,
 } from './businessHomeChartGeometry.ts'
 
 // Identity scales keep path coordinates equal to data units: x is the period, y the value.
@@ -87,4 +89,60 @@ test('exact values keep every digit the source gave', () => {
   assert.equal(homeExact(1234.5678), '1,234.5678')
   assert.equal(homeExact(-2), '-2')
   assert.equal(homeExact(0), '0')
+})
+
+const plain = (values: (number | null)[][]) => homeChartBands(values, false)
+
+test('whole-number axes tick on whole numbers and cover the largest day', () => {
+  const axis = homeChartAxis(plain([[0], [3], [7], [1]]), { integer: true })
+
+  assert.deepEqual(axis.ticks, [0, 2, 4, 6, 8])
+  assert.equal(axis.min, 0)
+  assert.equal(axis.max, 8)
+  assert.ok(axis.ticks.every(Number.isInteger))
+  // One conversation on one day never gets a 0.5 tick.
+  assert.deepEqual(homeChartAxis(plain([[1]]), { integer: true }).ticks, [0, 1])
+  assert.equal(homeNiceStep(0.25, true), 1)
+})
+
+test('an all-zero or empty series still has a drawable axis that starts at zero', () => {
+  for (const values of [[[0], [0], [0]], [[null], [null]], []] as (number | null)[][][]) {
+    const axis = homeChartAxis(plain(values), { integer: true })
+
+    assert.equal(axis.min, 0)
+    assert.ok(axis.max > axis.min)
+    assert.deepEqual(axis.ticks, [0, 1])
+  }
+})
+
+test('signed stacks get round ticks on both sides with a single zero', () => {
+  const axis = homeChartAxis(
+    homeChartBands(
+      [
+        [0.0004, -0.0002],
+        [3, -5],
+      ],
+      true,
+    ),
+  )
+
+  assert.equal(axis.min, -6)
+  assert.equal(axis.max, 4)
+  assert.equal(axis.ticks.filter((v) => v === 0).length, 1)
+  assert.ok(axis.ticks.every((v) => !Object.is(v, -0)))
+})
+
+test('tiny decimals keep a fractional step without floating-point noise', () => {
+  const axis = homeChartAxis(plain([[0.0001], [0.0003]]))
+
+  assert.deepEqual(axis.ticks, [0, 0.0001, 0.0002, 0.0003])
+  assert.ok(axis.ticks.every((v) => String(v).length < 8))
+})
+
+test('negative-only values build the axis down from zero', () => {
+  const axis = homeChartAxis(plain([[-5], [-1]]))
+
+  assert.equal(axis.max, 0)
+  assert.equal(axis.min, -6)
+  assert.deepEqual(axis.ticks, [-6, -4, -2, 0])
 })

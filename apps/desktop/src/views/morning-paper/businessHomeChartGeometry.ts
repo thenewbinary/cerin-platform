@@ -47,6 +47,44 @@ export function homeChartDomain(bands: readonly (readonly (HomeBand | null)[])[]
   return { min: low, max: high === 0 && low === 0 ? 1 : high }
 }
 
+const clean = (value: number) => Number(value.toPrecision(12))
+
+/** A round tick step near `raw`; whole-number data never gets a fractional step. */
+export function homeNiceStep(raw: number, integer = false) {
+  if (!Number.isFinite(raw) || raw <= 0) return 1
+  const power = 10 ** Math.floor(Math.log10(raw))
+  const steps = integer ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10]
+  const step = (steps.find((n) => n * power >= raw) ?? 10) * power
+
+  return integer ? Math.max(1, Math.round(step)) : clean(step)
+}
+
+/**
+ * The value axis with its ticks: always includes zero and every band's ends,
+ * and lands on round steps so the gridlines read as whole values.
+ */
+export function homeChartAxis(
+  bands: readonly (readonly (HomeBand | null)[])[],
+  { integer = false, count = 4 }: { integer?: boolean; count?: number } = {},
+) {
+  const ends = bands.flatMap((row) => row.flatMap((band) => (band ? [band.from, band.to] : [])))
+  const lo = Math.min(0, ...ends)
+  const hi = Math.max(0, ...ends)
+  const step = homeNiceStep(lo === hi ? 1 / count : (hi - lo) / count, integer)
+  const min = clean(Math.floor(lo / step) * step)
+  const max = Math.max(clean(Math.ceil(hi / step) * step), lo === hi ? clean(min + step) : 0)
+  const ticks: number[] = []
+
+  for (let k = 0; k <= 20; k++) {
+    const v = clean(min + k * step)
+
+    if (v > max + step / 2) break
+    ticks.push(v)
+  }
+
+  return { min, max: max === min ? min + step : max, ticks }
+}
+
 /** Runs of consecutive periods where one series has a value; a missing value breaks the run. */
 export function homeChartRuns(column: readonly (HomeBand | null)[]): number[][] {
   const runs: number[][] = []
@@ -105,4 +143,35 @@ export function homeExact(value: number) {
     minimumFractionDigits: decimals,
     maximumFractionDigits: Math.min(decimals, 100),
   }).format(value)
+}
+
+/** Each period's identity: its x value and which repeat of that value it is. */
+export function homePointIds(
+  data: readonly Record<string, string | number | null>[],
+  xKey: string,
+) {
+  const seen = new Map<string, number>()
+
+  return data.map((row) => {
+    const x = String(row[xKey] ?? '')
+    const nth = seen.get(x) ?? 0
+
+    seen.set(x, nth + 1)
+
+    return `${x}\u0000${String(nth)}`
+  })
+}
+
+/** Labels counted back from the latest period so it is always labelled. */
+export function homeXTicks(n: number, plotWidth: number) {
+  if (n === 0) return []
+  const fit = Math.max(2, Math.floor(plotWidth / 64))
+  const step = Math.max(1, Math.ceil(n / fit))
+  const ticks: number[] = []
+
+  for (let i = n - 1; i >= 0; i -= step) ticks.push(i)
+  // The first period is labelled too when it does not crowd its neighbour.
+  if (ticks[ticks.length - 1] !== 0 && ticks[ticks.length - 1] >= step / 2 + 1) ticks.push(0)
+
+  return ticks
 }

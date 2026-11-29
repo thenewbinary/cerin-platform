@@ -2,7 +2,6 @@ import { ArrowUpRight, RefreshCw, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { useAgentSessions } from '../../components/sidebar/agentSessions.ts'
-import { AppSelect } from '../../components/ui/select.tsx'
 import { useCurrentUser } from '../../hooks/useCurrentUser.ts'
 import { t } from '../../i18n/index.ts'
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices.ts'
@@ -11,12 +10,14 @@ import { useInboxListing } from '../inbox/useInbox.ts'
 import { useInboxQuestions } from '../inbox/useInboxQuestions.ts'
 
 import { HomeAttention } from './businessHomeAttention.tsx'
-import { HomeActivity, HomeBusiness } from './businessHomeCharts.tsx'
+import { HomeActivity } from './businessHomeActivity.tsx'
+import { HomeBusiness } from './businessHomeCharts.tsx'
 import { HomeDetails } from './businessHomeDetails.tsx'
 import { homeSourceName } from './businessHomeFormat.ts'
 import { HomeHealth } from './businessHomeHealth.tsx'
-import { homeBriefingDraft } from './businessHomeModel.ts'
+import { homeBriefingDraft, homeHasBusiness } from './businessHomeModel.ts'
 import { HomeNext } from './businessHomeNext.tsx'
+import { HomeSegmented } from './businessHomeSegmented.tsx'
 import { homeOpenTarget, homeSources, oldestCheck } from './businessHomeSources.ts'
 import { HomeWork } from './businessHomeWork.tsx'
 import { firstName, greetingKey } from './morningPaperItems.ts'
@@ -89,6 +90,7 @@ export function MorningPaperView({
     activity: feed.activity,
   })
   const problems = sources.filter((source) => source.state === 'failed')
+  const leadsWithBusiness = homeHasBusiness(feed, now)
   const upcomingChecked = oldestCheck(
     sources.filter((source) => source.kind === 'schedules' || source.kind === 'calendar'),
   )
@@ -146,6 +148,16 @@ export function MorningPaperView({
       { send: false },
     )
 
+  const business = (
+    <HomeBusiness
+      feed={feed}
+      period={period}
+      now={now}
+      onOpenDashboard={onOpenDashboard}
+      onOpenConnectors={onOpenConnectors}
+    />
+  )
+
   return (
     <div className="business-home selectable min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-main text-main">
       <main className="business-home-content">
@@ -161,14 +173,13 @@ export function MorningPaperView({
             </p>
           </div>
           <div className="business-home-controls">
-            <AppSelect
-              ariaLabel={t('Reporting period')}
-              size="sm"
+            <HomeSegmented<HomePeriod>
+              label={t('Reporting period')}
               value={period}
-              onValueChange={(value) => setPeriod(value === '7d' ? '7d' : '30d')}
+              onChange={setPeriod}
               options={[
-                { value: '30d', label: t('30 days') },
                 { value: '7d', label: t('7 days') },
+                { value: '30d', label: t('30 days') },
               ]}
             />
             <button
@@ -193,14 +204,15 @@ export function MorningPaperView({
           onOpen={onOpenConversation}
           onSources={() => setDetail({ kind: 'sources' })}
         />
-        <HomeBusiness
-          feed={feed}
-          period={period}
-          now={now}
-          onOpenDashboard={onOpenDashboard}
-          onOpenConnectors={onOpenConnectors}
-        />
-        <div className="business-home-lower">
+        {leadsWithBusiness && business}
+        <div className="business-home-primary">
+          <HomeActivity
+            activity={feed.activity}
+            period={period}
+            now={now}
+            onDetail={(date) => setDetail({ kind: 'activity', date })}
+            onSources={() => setDetail({ kind: 'sources' })}
+          />
           <HomeWork
             rows={rows}
             runtimeStates={runtimeStates}
@@ -210,6 +222,14 @@ export function MorningPaperView({
             loading={sessions.isPending}
             checkedAt={sessions.dataUpdatedAt}
             now={now}
+          />
+        </div>
+        <div className="business-home-secondary">
+          <HomeHealth
+            feed={feed}
+            sources={sources}
+            onSources={() => setDetail({ kind: 'sources' })}
+            onTarget={openTarget}
           />
           <HomeNext
             calendar={feed.calendar.isError ? undefined : feed.calendar.data}
@@ -225,20 +245,7 @@ export function MorningPaperView({
             onSetup={setup}
           />
         </div>
-        <div className="business-home-operations">
-          <HomeHealth
-            feed={feed}
-            sources={sources}
-            onSources={() => setDetail({ kind: 'sources' })}
-            onTarget={openTarget}
-          />
-          <HomeActivity
-            feed={feed}
-            activeDays={activeDays}
-            period={period}
-            onDetail={(date) => setDetail({ kind: 'activity', date })}
-          />
-        </div>
+        {!leadsWithBusiness && business}
         <div className="business-home-links">
           <button type="button" onClick={() => setDetail({ kind: 'sources' })}>
             {t('Sources')}

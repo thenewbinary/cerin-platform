@@ -22,6 +22,30 @@ type Row = {
 
 const ROWS = 6
 
+/** Hetzner's server states in words; anything else reads Unknown, never a healthy state. */
+function hetznerStatus(status: string) {
+  switch (status) {
+    case 'running':
+      return t('Running')
+    case 'initializing':
+      return t('Initializing')
+    case 'starting':
+      return t('Starting')
+    case 'stopping':
+      return t('Stopping')
+    case 'off':
+      return t('Off')
+    case 'rebuilding':
+      return t('Rebuilding')
+    case 'migrating':
+      return t('Migrating')
+    case 'deleting':
+      return t('Deleting')
+    default:
+      return t('Unknown')
+  }
+}
+
 /** Current state of each computer and service, each with the time its own source answered. */
 export function HomeHealth({
   feed,
@@ -62,7 +86,7 @@ export function HomeHealth({
             source,
             state:
               server.status === 'running' ? 'up' : server.status === 'off' ? 'paused' : 'unknown',
-            label: server.status,
+            label: hetznerStatus(server.status),
             checkedAt: query.dataUpdatedAt || null,
             target,
           }))
@@ -107,11 +131,30 @@ export function HomeHealth({
     feed.monitoring.isPending ||
     feed.servers.some((query) => query.isPending)
   const checked = oldestCheck(services)
+  // One count per state as the source names it, problems first.
+  const tally = [...new Map(ordered.map((row) => [`${row.state}:${row.label}`, row])).values()].map(
+    (row) => ({
+      key: `${row.state}:${row.label}`,
+      state: row.state,
+      label: row.label,
+      count: ordered.filter((other) => other.state === row.state && other.label === row.label)
+        .length,
+    }),
+  )
 
   return (
     <HomeCard
       title={t('Computers & services')}
-      subtitle={t('Current state')}
+      badge={t('Live')}
+      subtitle={
+        <>
+          {t('Current state')}
+          <span className="sr-only">
+            {' '}
+            {t('Live status. The reporting period does not change it.')}
+          </span>
+        </>
+      }
       action={onSources}
       actionLabel={t('View source status')}
       className="business-home-card-compact"
@@ -131,30 +174,44 @@ export function HomeHealth({
       }
     >
       {ordered.length > 0 ? (
-        <ul className="business-home-health">
-          {ordered.slice(0, ROWS).map((row) => {
-            const detail = `${row.name} · ${row.source} · ${row.label} · ${
-              row.checkedAt ? `${t('Checked')} ${homeTime(row.checkedAt)}` : t('Refresh failed')
-            }`
+        <>
+          <p className="business-home-tally">
+            {tally.map((group) => (
+              <span key={group.key} data-state={group.state}>
+                <i aria-hidden className="business-home-marker" data-status={group.state} />
+                {group.count} {group.label}
+              </span>
+            ))}
+          </p>
+          <ul className="business-home-health">
+            {ordered.slice(0, ROWS).map((row) => {
+              const detail = `${row.name} · ${row.source} · ${row.label} · ${
+                row.checkedAt ? `${t('Checked')} ${homeTime(row.checkedAt)}` : t('Refresh failed')
+              }`
 
-            return (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  title={detail}
-                  aria-label={detail}
-                  onClick={() => onTarget(row.target)}
-                >
-                  <span>{row.name}</span>
-                  <span className="business-home-health-track">
-                    <i data-status={row.state} />
-                  </span>
-                  <small>{row.label}</small>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+              return (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    title={detail}
+                    aria-label={detail}
+                    onClick={() => onTarget(row.target)}
+                  >
+                    <span className="business-home-health-name">
+                      <strong>{row.name}</strong>
+                      <small>{row.source}</small>
+                    </span>
+                    {/* Keyed by state: the chip settles in once when the state changes, never on a poll that keeps it. */}
+                    <span className="business-home-status" data-state={row.state} key={row.state}>
+                      <i aria-hidden className="business-home-marker" data-status={row.state} />
+                      {row.label}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </>
       ) : (
         <HomeEmpty compact action={onSources} label={t('View sources')}>
           {loading

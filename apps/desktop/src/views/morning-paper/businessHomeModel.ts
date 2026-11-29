@@ -147,6 +147,50 @@ export function homeBusinessPanels(details: readonly HomeDashboardRead[], now: n
   }
 }
 
+export type HomeActivityDay = { date: string; active: number }
+
+/**
+ * What the daily counts say on their own: the latest day, the busiest day and
+ * how many days had any activity. Days are never summed: a conversation active
+ * on several days is counted on each of them.
+ */
+export function homeActivitySummary(days: readonly HomeActivityDay[]) {
+  const valid = days.filter((day) => Number.isFinite(day.active) && day.active >= 0)
+
+  if (!valid.length) return null
+  const latest = valid[valid.length - 1]
+  // The most recent of equally busy days.
+  const busiest = valid.reduce((best, day) => (day.active >= best.active ? day : best), valid[0])
+  const activeDays = valid.filter((day) => day.active > 0).length
+
+  return {
+    first: valid[0].date,
+    latest,
+    busiest: busiest.active > 0 ? busiest : null,
+    activeDays,
+    days: valid.length,
+    allZero: activeDays === 0,
+  }
+}
+
+/** The local calendar day of `at`, as the activity read writes it. */
+export function homeLocalDate(at: number) {
+  const date = new Date(at)
+  const pad = (n: number) => String(n).padStart(2, '0')
+
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** Whether saved business panels (or their failures) have anything to show, so they lead Home. */
+export function homeHasBusiness(
+  feed: { dashboards: Pick<HomeRead<unknown>, 'isError'>; details: readonly HomeDashboardRead[] },
+  now: number,
+) {
+  const { charts, values, unreadable } = homeBusinessPanels(feed.details, now)
+
+  return feed.dashboards.isError || charts.length + values.length + unreadable.length > 0
+}
+
 /** A briefing draft that names the period and what Home can and cannot see right now. */
 export function homeBriefingDraft({
   period,

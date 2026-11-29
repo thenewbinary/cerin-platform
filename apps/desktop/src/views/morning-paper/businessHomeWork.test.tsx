@@ -25,6 +25,7 @@ const { HomeWork } = await import('./businessHomeWork.tsx')
 const { HomeNext } = await import('./businessHomeNext.tsx')
 const { HomeAttention } = await import('./businessHomeAttention.tsx')
 const { HomeChart } = await import('./businessHomeChart.tsx')
+const { HomeHealth } = await import('./businessHomeHealth.tsx')
 const { createRoot } = await import('react-dom/client')
 
 async function render(element: ReactElement, check: (container: HTMLElement) => Promise<void>) {
@@ -334,9 +335,10 @@ test('stacked charts keep small exact values and draw negative parts below zero'
       await key(points[0], 'Enter')
       assert.deepEqual(activated, [0])
       // Tuesday's bars: the zero line sits between them, the negative part below it.
-      const zero = [...container.querySelectorAll('.business-home-grid')].map((line) =>
-        Number(line.getAttribute('y1')),
-      )[1]
+      const zeroLines = [...container.querySelectorAll('.business-home-grid-zero')]
+
+      assert.equal(zeroLines.length, 1, 'one zero line')
+      const zero = Number(zeroLines[0].getAttribute('y1'))
       const bars = [...container.querySelectorAll('svg rect[fill]')].slice(2)
       const top = (bar: Element) => Number(bar.getAttribute('y'))
       const bottom = (bar: Element) => top(bar) + Number(bar.getAttribute('height'))
@@ -347,4 +349,80 @@ test('stacked charts keep small exact values and draw negative parts below zero'
       assert.ok(Number(bars[1].getAttribute('height')) > Number(bars[0].getAttribute('height')))
     },
   )
+})
+
+test('services are categorical rows: written state, no measured bars, and unknown is never healthy', async () => {
+  const answered = <T,>(data: T) => ({
+    data,
+    isError: false,
+    isPending: false,
+    dataUpdatedAt: Date.now(),
+  })
+  const feedFor = (status: string) =>
+    ({
+      connectors: answered({}),
+      accounts: [{ id: 'acc', label: 'Main' }],
+      servers: [
+        answered([
+          { id: 1, name: 'opcl-01', status: 'running' },
+          { id: 2, name: 'ci-runner-01', status },
+          { id: 3, name: 'new-box', status: 'provisioning' },
+        ]),
+      ],
+      monitoring: { data: undefined, isError: true, isPending: false, dataUpdatedAt: 0 },
+    }) as never
+  const element = (status: string) =>
+    createElement(HomeHealth, {
+      feed: feedFor(status),
+      sources: [],
+      onSources: () => {},
+      onTarget: () => {},
+    })
+  const container = dom.document.createElement('div') as unknown as HTMLElement
+
+  dom.document.body.append(container as never)
+  const { createRoot: create } = await import('react-dom/client')
+  const root = create(container)
+
+  try {
+    await act(() => root.render(element('running')))
+    assert.equal(
+      container.querySelector('.business-home-health-track'),
+      null,
+      'no quantitative bars',
+    )
+    const rows = [...container.querySelectorAll('.business-home-health button')]
+
+    assert.equal(rows.length, 4)
+    // A state Hetzner may add later is Unknown, never healthy.
+    assert.match(
+      rows.find((row) => /new-box/.test(row.textContent))?.textContent ?? '',
+      /new-boxHetzner · MainUnknown/,
+    )
+    // Problems first: both unknown rows come before the running servers.
+    assert.deepEqual(
+      rows.map((row) => row.querySelector('.business-home-status')?.getAttribute('data-state')),
+      ['unknown', 'unknown', 'up', 'up'],
+    )
+    assert.ok(rows.some((row) => /Monitoring.*Unknown/.test(row.textContent)))
+    assert.match(rows[2].getAttribute('aria-label') ?? '', /opcl-01 · Hetzner · Main · Running/)
+    assert.match(container.querySelector('.business-home-tally')?.textContent ?? '', /2 Running/)
+    assert.match(container.querySelector('.business-home-tally')?.textContent ?? '', /2 Unknown/)
+    const chip = () =>
+      [...container.querySelectorAll('.business-home-health button')]
+        .find((b) => /ci-runner-01/.test(b.textContent))!
+        .querySelector('.business-home-status')
+    const before = chip()
+
+    // A poll that keeps the state keeps the chip; a changed state settles a new one in.
+    await act(() => root.render(element('running')))
+    assert.equal(chip(), before)
+    await act(() => root.render(element('off')))
+    assert.notEqual(chip(), before)
+    assert.equal(chip()?.getAttribute('data-state'), 'paused')
+    assert.match(chip()?.textContent ?? '', /Off/)
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+  }
 })

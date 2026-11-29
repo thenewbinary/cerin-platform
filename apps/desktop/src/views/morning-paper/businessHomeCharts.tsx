@@ -2,13 +2,10 @@ import { ArrowUpRight, ChartNoAxesCombined } from 'lucide-react'
 
 import { t } from '../../i18n/index.ts'
 
-import { HomeCard, HomeEmpty, HomePanel, HomeValue } from './businessHomeCards.tsx'
-import { HomeChart } from './businessHomeChart.tsx'
-import { homeTime } from './businessHomeFormat.ts'
+import { HomePanel, HomeValue } from './businessHomeCards.tsx'
 import { homeBusinessPanels } from './businessHomeModel.ts'
 
 import type { HomePeriod } from './businessHomeModel.ts'
-import type { HomeActivityReading } from './homeCalendarTypes.ts'
 import type { useBusinessHome } from './useBusinessHome.ts'
 import type { DashboardViewRange } from '../../dashboards/schema.ts'
 
@@ -83,7 +80,7 @@ export function HomeBusiness({
       )}
       {charts.length === 0 && values.length === 0 && unreadable.length === 0 && (
         <div className="business-home-setup">
-          <ChartNoAxesCombined aria-hidden size={20} strokeWidth={1.3} />
+          <ChartNoAxesCombined aria-hidden size={16} strokeWidth={1.5} />
           <div>
             <h2>{t('Business trends')}</h2>
             <p>
@@ -107,68 +104,5 @@ export function HomeBusiness({
         </div>
       )}
     </section>
-  )
-}
-
-/** Conversations active each day: activity, never a count of finished work. */
-export function HomeActivity({
-  feed,
-  activeDays,
-  period,
-  onDetail,
-}: {
-  feed: Feed
-  activeDays: HomeActivityReading['days']
-  period: HomePeriod
-  onDetail: (date?: string) => void
-}) {
-  const checkedAt = feed.activity.data?.checkedAt
-
-  return (
-    <HomeCard
-      title={t('Activity')}
-      subtitle={t('Conversations active each day')}
-      action={() => onDetail()}
-      actionLabel={t('View activity values')}
-      className="business-home-card-compact"
-      footer={
-        <>
-          <span>
-            {feed.activity.data?.capped
-              ? t('Partial execution history')
-              : period === '7d'
-                ? t('Last 7 days')
-                : t('Last 30 days')}
-          </span>
-          <span>
-            {feed.activity.isError
-              ? t('Refresh failed')
-              : checkedAt
-                ? `${t('Checked')} ${homeTime(checkedAt)}`
-                : '—'}
-          </span>
-        </>
-      }
-    >
-      {activeDays.length ? (
-        <HomeChart
-          label={t('Conversations active each day')}
-          type="bar"
-          xKey="date"
-          series={[{ key: 'active', label: t('Active conversations') }]}
-          data={activeDays}
-          compact
-          onActivate={(index) => onDetail(activeDays[index]?.date)}
-        />
-      ) : (
-        <HomeEmpty compact>
-          {feed.activity.isError
-            ? t('Execution history could not refresh.')
-            : feed.activity.isPending
-              ? t('Loading…')
-              : t('No execution history in this period.')}
-        </HomeEmpty>
-      )}
-    </HomeCard>
   )
 }
