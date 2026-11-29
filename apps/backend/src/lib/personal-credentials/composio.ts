@@ -219,13 +219,21 @@ export async function startGenericComposioConnection(args: {
     typeof link.connected_account_id !== 'string' ||
     !/^ca_[A-Za-z0-9_-]+$/u.test(link.connected_account_id)
   )
-    throw new AppError(502, 'composio_invalid_account', 'Invalid connected account')
+    throw new AppError(
+      502,
+      'composio_invalid_account',
+      "The connection didn't finish. Try connecting again.",
+    )
   let redirect: URL
 
   try {
     redirect = new URL(link.redirect_url ?? '')
   } catch {
-    throw new AppError(502, 'composio_invalid_link', 'Invalid connection link')
+    throw new AppError(
+      502,
+      'composio_invalid_link',
+      "The connection didn't finish. Try connecting again.",
+    )
   }
   if (
     redirect.protocol !== 'https:' ||
@@ -234,7 +242,11 @@ export async function startGenericComposioConnection(args: {
     redirect.username ||
     redirect.password
   )
-    throw new AppError(502, 'composio_invalid_link', 'Invalid connection link')
+    throw new AppError(
+      502,
+      'composio_invalid_link',
+      "The connection didn't finish. Try connecting again.",
+    )
 
   try {
     await personalCredentialPendingOAuth().insertOne({

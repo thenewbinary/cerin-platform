@@ -748,7 +748,7 @@ export async function getComposioToolkit(providerId: string, userId: string, tea
     throw new AppError(
       400,
       'duplicate_generic_provider',
-      'Use the legacy Google connector identity',
+      'Use the existing Google connection instead',
     )
   const snapshot = await loadToolkitSnapshot()
   const record = snapshot.items.find((item) => item.slug === toolkit)
@@ -776,7 +776,7 @@ export async function getComposioToolPage(args: {
     throw new AppError(
       400,
       'duplicate_generic_provider',
-      'Use the legacy Google connector identity',
+      'Use the existing Google connection instead',
     )
   const snapshot = await loadToolSnapshot(toolkit)
   const q = sanitize(args.q, 80).toLowerCase()
