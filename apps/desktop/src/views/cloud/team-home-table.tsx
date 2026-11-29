@@ -1,62 +1,43 @@
 import { useQuery } from '@tanstack/react-query'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { api } from '../../api'
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
-import { CATALOG } from '../addIntegrationCatalog'
+import { personalCredentialsQuery, teamConnectorSharingQuery } from '../../lib/query/connectors'
 import { credentialsFor } from '../settings/personalAccounts'
-import { matchingPersonalConnectors, nameOf } from '../settings/personalCredentials'
+import { matchingPersonalConnectors } from '../settings/personalCredentials'
 
-import { CatalogConnector } from './CatalogConnector'
+import { BusinessGroups, BusinessResults } from './business-catalog'
+import { useCatalogPages, useDebouncedValue } from './business-catalog-hooks'
+import { serviceKeyOf, toggled } from './business-catalog-model'
+import { CatalogMyConnections } from './catalog-my-connections'
+import {
+  LISTED,
+  connectionTarget,
+  counterpartsOf,
+  entryTarget,
+  serviceTarget,
+  visibleCategoriesFor,
+} from './catalog-services'
+import { CatalogScopeToggle, ManageTabs, NoMatches } from './catalog-tabs'
 import { ConnectorGroups } from './connector-groups'
 import { ConnectorHeaderContext } from './connector-header'
-import { connectionOwnership } from './connector-ownership'
 import { ConnectorSearch } from './connector-search'
 import { searchTerms } from './connector-suggestions'
 import { ConnectorServiceDetail } from './ConnectorServiceDetail'
-import { githubConnectedSummary, visibleGithubInstallations } from './github-installation-display'
+import { NativeCatalogSections } from './native-catalog-sections'
 import { PersonalConnectors } from './personal-connectors'
 import { InstalledList } from './team-home-installed'
+import { useServiceDetail } from './use-service-detail'
 
 import type { IntegrationPlatformRow } from './team-home-bind'
-import type { PersonalCredentialProvider, GithubInstallation } from '../../types'
-import type { AddIntegrationKey, CatalogItem } from '../addIntegrationCatalog'
-
-function summarizeConnection(
-  item: CatalogItem,
-  installed: IntegrationPlatformRow[],
-  githubInstallations: GithubInstallation[],
-): { text: string; attention: boolean } | null {
-  if (installed.length === 0) return null
-  const needing = installed.filter((row) => row.attention)
-
-  if (needing.length > 0) {
-    const text =
-      installed.length === 1
-        ? `${installed[0].account} · ${String(needing[0].attention)}`
-        : t('{n} of {total} connections need attention', {
-            n: needing.length,
-            total: installed.length,
-          })
-
-    return { text, attention: true }
-  }
-  if (item.key === 'github') {
-    const github = visibleGithubInstallations(
-      githubInstallations,
-      installed.map((row) => row.key),
-    )
-
-    if (github.length > 0) return { text: githubConnectedSummary(github), attention: false }
-  }
-
-  return {
-    text:
-      installed.length === 1 ? installed[0].account : t('{n} connections', { n: installed.length }),
-    attention: false,
-  }
-}
+import type { GithubInstallation } from '../../types'
+import type {
+  BusinessGroupId,
+  CatalogScope,
+  ConnectorCatalogItem,
+} from '../../types/business-connectors'
+import type { AddIntegrationKey } from '../addIntegrationCatalog'
 
 export function IntegrationCatalog({
   teamId,
@@ -82,81 +63,114 @@ export function IntegrationCatalog({
   onOpenSettingsSection: (section: string) => void
 }) {
   const [catalogTab, setCatalogTab] = useState<'mine' | 'shared' | 'browse'>('browse')
-  const terms = filter.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  // null: the default, business tools while empty and every integration once typing.
+  const [scopeChoice, setScopeChoice] = useState<CatalogScope | null>(null)
+  const [expanded, setExpanded] = useState<ReadonlySet<BusinessGroupId>>(new Set())
+  const [lastTeam, setLastTeam] = useState(teamId)
+  const page = useRef<HTMLDivElement>(null)
+  const detail = useServiceDetail(page)
+
+  // Another team's catalog, scope and open detail never carry over.
+  if (teamId !== lastTeam) {
+    setLastTeam(teamId)
+    detail.close()
+    setExpanded(new Set())
+    setScopeChoice(null)
+  }
+
+  const terms = searchTerms(filter)
+  const typed = filter.trim()
+  const searched = useDebouncedValue(typed)
+  const pending = typed !== searched
+  const scope: CatalogScope = scopeChoice ?? (searched ? 'all' : 'business')
+  const browsing = catalogTab === 'browse'
+  const browse = useCatalogPages(teamId, { q: '', scope: 'business', group: null }, browsing, false)
+  const results = useCatalogPages(
+    teamId,
+    { q: searched, scope, group: null },
+    browsing && (searched !== '' || scope === 'all'),
+    searched !== '',
+  )
   const installedKeys = useMemo(() => new Set<string>(rows.map((row) => row.provider)), [rows])
-  const visibleCategories = CATALOG.map((category) => ({
-    ...category,
-    items: category.items.filter((item) => terms.every((term) => item.haystack.includes(term))),
-    personalItems: matchingPersonalConnectors(terms).filter(
-      ({ provider }) =>
-        (category.id === 'messaging' && provider === 'gmail') ||
-        (category.id === 'document' && provider === 'google-drive') ||
-        (category.id === 'project-management' && provider === 'google-calendar'),
-    ),
-  })).filter((category) => category.items.length > 0 || category.personalItems.length > 0)
+  const visibleCategories = visibleCategoriesFor(terms)
   const personal = useMemo(() => matchingPersonalConnectors(searchTerms(filter)), [filter])
-  const [personalProvider, setPersonalProvider] = useState<PersonalCredentialProvider | null>(null)
-  const credentialsQuery = useQuery({
-    queryKey: ['catalog-personal-credentials', personalProvider],
-    queryFn: () => api.atlasListPersonalCredentials(),
-  })
-  const teamQuery = useQuery({
-    queryKey: ['personal-connectors-team', teamId],
-    queryFn: async () => {
-      const teams = await api.atlasListTeams()
-      const team = teams.find((item) => item.id === teamId)
-
-      if (!team) throw new Error('Team is unavailable')
-
-      return team
-    },
-    enabled: personalProvider !== null,
-  })
-  const sharingQuery = useQuery({
-    queryKey: ['connector-sharing', teamId, rows.map((row) => row.key).join(',')],
-    queryFn: () => api.atlasListTeamConnectors(teamId),
-  })
+  const credentialsQuery = useQuery(personalCredentialsQuery(teamId))
+  const credentials = credentialsQuery.data ?? null
+  const sharingQuery = useQuery(
+    teamConnectorSharingQuery(teamId, rows.map((row) => row.key).join(',')),
+  )
   const sharing = sharingQuery.data?.sharing
   const setHeader = useContext(ConnectorHeaderContext)
+  // Native rows on screen right now: a catalog entry for the same service joins that row.
+  const shownNative = new Set<string>(
+    visibleCategories.flatMap((category) => [
+      ...category.items.map((item) => item.key),
+      ...category.personalItems.map((item) => item.provider),
+    ]),
+  )
+  const counterparts = useMemo(
+    () => counterpartsOf([...browse.entries, ...results.entries], credentials ?? []),
+    [browse.entries, results.entries, credentials],
+  )
+  const hiddenInBusiness = (entry: ConnectorCatalogItem) => {
+    const key = serviceKeyOf(entry, LISTED)
+
+    return key !== null && shownNative.has(key)
+  }
+  const { detail: open, close } = detail
 
   useEffect(() => {
     setHeader?.({
-      title: personalProvider
-        ? nameOf(personalProvider)
+      title: open
+        ? open.title
         : catalogTab === 'browse'
           ? t('Connectors')
           : t('Manage connections'),
-      back: personalProvider
-        ? () => setPersonalProvider(null)
-        : catalogTab !== 'browse'
-          ? () => setCatalogTab('browse')
-          : undefined,
-      manage:
-        !personalProvider && catalogTab === 'browse' ? () => setCatalogTab('mine') : undefined,
+      back: open ? close : catalogTab !== 'browse' ? () => setCatalogTab('browse') : undefined,
+      manage: !open && catalogTab === 'browse' ? () => setCatalogTab('mine') : undefined,
     })
 
     return () => setHeader?.(null)
-  }, [setHeader, catalogTab, personalProvider])
-  const openPersonalCredentials = (provider: PersonalCredentialProvider) =>
-    setPersonalProvider(provider)
+  }, [setHeader, catalogTab, open, close])
 
-  if (personalProvider)
+  const openService = (key: string) => detail.open(serviceTarget(key, counterparts), key)
+  /** A catalog entry opens its detail first; connecting is an explicit step there. */
+  const openEntry = (entry: ConnectorCatalogItem) =>
+    detail.open(entryTarget(entry, counterparts), entry.providerId)
+
+  if (open)
     return (
       <ConnectorServiceDetail
-        team={teamQuery.data}
-        personalProvider={personalProvider}
+        teamId={teamId}
+        target={open}
+        listed={LISTED}
         rows={rows}
         sharing={sharing}
         onOpen={onOpen}
         onAdd={onAdd}
         onOpenSettingsSection={onOpenSettingsSection}
-        error={teamQuery.isError}
-        retry={() => teamQuery.refetch()}
       />
     )
 
+  // An older backend has no catalog, or this server turned it off: native connectors only.
+  const businessOff =
+    browse.unsupported ||
+    results.unsupported ||
+    browse.first?.enabled === false ||
+    results.first?.enabled === false
+  // Only the answer for exactly what is typed reaches the suggestions; a late one never does.
+  const freshResults = !pending && !results.query.isFetching ? results.entries : []
+  const noMatches =
+    visibleCategories.length === 0 &&
+    typed !== '' &&
+    !pending &&
+    (businessOff ||
+      (results.query.isSuccess &&
+        !results.query.isFetching &&
+        results.entries.every((entry) => hiddenInBusiness(entry))))
+
   return (
-    <div className="connector-quiet-focus flex-1 overflow-y-auto">
+    <div ref={page} className="connector-quiet-focus flex-1 overflow-y-auto">
       <div className="w-full px-6 pb-8 pt-2 selectable">
         <header className="mb-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -182,48 +196,54 @@ export function IntegrationCatalog({
                 item.provider === 'google-drive' ||
                 item.provider === 'google-calendar',
             )}
-            onPickPersonal={openPersonalCredentials}
+            business={freshResults.filter((entry) => serviceKeyOf(entry, LISTED) === null)}
+            searching={
+              !businessOff &&
+              typed !== '' &&
+              (pending || results.query.isFetching || results.query.isError)
+            }
+            onPickPersonal={openService}
+            onPickBusiness={openEntry}
             onPick={(item) => {
               const installed = rows.filter((row) => row.provider === item.key)
 
-              if (item.key === 'github' || item.key === 'linear') openPersonalCredentials(item.key)
-              else if (installed.length > 0) onOpen(installed)
+              if (item.key === 'github' || item.key === 'linear' || counterparts.has(item.key)) {
+                openService(item.key)
+              } else if (installed.length > 0) onOpen(installed)
               else onAdd(item.key)
             }}
           />
-          {catalogTab !== 'browse' && (
-            <div className="mt-5 flex gap-2">
-              {(['mine', 'shared'] as const).map((tab) => (
-                <Button
-                  key={tab}
-                  variant={catalogTab === tab ? 'secondary' : 'ghost'}
-                  aria-pressed={catalogTab === tab}
-                  onClick={() => setCatalogTab(tab)}
-                >
-                  {tab === 'mine' && t('My connections')}
-                  {tab === 'shared' && t('Shared with the team')}
-                </Button>
-              ))}
-            </div>
+          {browsing && !businessOff && (
+            <CatalogScopeToggle scope={scope} onChange={setScopeChoice} />
           )}
+          {catalogTab !== 'browse' && <ManageTabs tab={catalogTab} onChange={setCatalogTab} />}
         </header>
         {catalogTab === 'mine' && (
-          <PersonalConnectors
-            teamId={teamId}
-            items={personal}
-            onOpenAccount={openPersonalCredentials}
-            connectedOnly
-            hideHeading
-          />
+          <>
+            <PersonalConnectors
+              teamId={teamId}
+              items={personal}
+              onOpenAccount={openService}
+              connectedOnly
+              hideHeading
+            />
+            <CatalogMyConnections
+              teamId={teamId}
+              credentials={credentials}
+              failed={credentialsQuery.isError && !credentialsQuery.data}
+              onRetry={() => void credentialsQuery.refetch()}
+              onOpen={(provider, name) => detail.open(connectionTarget(provider, name), provider)}
+            />
+          </>
         )}
-        {catalogTab !== 'browse' && (
+        {!browsing && (
           <ConnectorGroups
             rows={visibleRows.filter(
               (row) =>
                 catalogTab !== 'mine' ||
                 !(
                   (row.provider === 'github' || row.provider === 'linear') &&
-                  credentialsFor(credentialsQuery.data ?? null, row.provider, teamId).length > 0
+                  credentialsFor(credentials, row.provider, teamId).length > 0
                 ),
             )}
             sharing={sharing}
@@ -233,67 +253,42 @@ export function IntegrationCatalog({
         )}
         {loading && <InstalledList loading rows={[]} filter={filter} onOpen={onOpen} />}
 
-        {catalogTab === 'browse' && (visibleCategories.length > 0 || personal.length > 0) ? (
+        {browsing && (
           <div className="space-y-8 pt-4">
-            {visibleCategories.map((category) => (
-              <section key={category.id}>
-                <h2 className="mb-1.5 border-b border-line-control/55 pb-2.5 text-[13px] font-medium text-main">
-                  {category.title}
-                </h2>
-                <div className="-mx-2 grid grid-cols-1 gap-x-5 gap-y-0.5 sm:grid-cols-2">
-                  {category.items.map((item) => {
-                    const installed = rows.filter((row) => row.provider === item.key)
-
-                    const personalProvider =
-                      item.key === 'github' || item.key === 'linear' ? item.key : null
-                    const own =
-                      personalProvider &&
-                      credentialsFor(credentialsQuery.data ?? null, personalProvider, teamId).at(0)
-                    const summary = summarizeConnection(item, installed, githubInstallations)
-
-                    return (
-                      <CatalogConnector
-                        key={item.key}
-                        item={item}
-                        installed={installed}
-                        connectedSummary={
-                          own
-                            ? {
-                                text: installed.length
-                                  ? t('{n} connections', { n: installed.length + 1 })
-                                  : `${t('Only me')} · ${own.login}`,
-                                attention: summary?.attention ?? false,
-                              }
-                            : summary
-                        }
-                        sharingSummary={connectionOwnership(installed, sharing, own ? 1 : 0)}
-                        onActivate={
-                          personalProvider
-                            ? () => openPersonalCredentials(personalProvider)
-                            : undefined
-                        }
-                        onAdd={onAdd}
-                        onOpen={onOpen}
-                      />
-                    )
-                  })}
-                </div>
-                {category.personalItems.length > 0 && (
-                  <PersonalConnectors
-                    hideHeading
-                    teamId={teamId}
-                    items={category.personalItems}
-                    onOpenAccount={openPersonalCredentials}
-                  />
-                )}
-              </section>
-            ))}
+            <NativeCatalogSections
+              teamId={teamId}
+              categories={visibleCategories}
+              rows={rows}
+              credentials={credentials}
+              sharing={sharing}
+              githubInstallations={githubInstallations}
+              hasPersonalPath={(key) => counterparts.has(key)}
+              onOpenService={openService}
+              onAdd={onAdd}
+              onOpen={onOpen}
+            />
+            {searched === '' && scope === 'business' && !pending ? (
+              <BusinessGroups
+                teamId={teamId}
+                browse={browse}
+                hidden={hiddenInBusiness}
+                expanded={expanded}
+                onExpandedChange={(group, on) => setExpanded(toggled(expanded, group, on))}
+                onOpen={openEntry}
+              />
+            ) : (
+              <BusinessResults
+                teamId={teamId}
+                results={results}
+                scope={scope}
+                pending={pending}
+                hidden={hiddenInBusiness}
+                onOpen={openEntry}
+              />
+            )}
+            {noMatches && <NoMatches query={typed} />}
           </div>
-        ) : catalogTab === 'browse' ? (
-          <div className="flex min-h-44 items-center justify-center text-[12.5px] text-tertiary">
-            {t('No connectors match “{query}”.', { query: filter.trim() })}
-          </div>
-        ) : null}
+        )}
       </div>
     </div>
   )

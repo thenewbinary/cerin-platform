@@ -38,25 +38,23 @@ export function CatalogConnector({
   }
 
   return (
-    <div
+    // One button for the whole row: its name, state and action word are what it reads.
+    <button
+      type="button"
+      data-service-row={item.key}
+      aria-describedby={`catalog-${item.key}-state catalog-${item.key}-action`}
       onClick={open}
       className={clsx(
-        'group flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5',
+        'group flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 text-left',
         CONNECTOR_HOVER,
       )}
     >
-      <button
-        type="button"
-        aria-label={
-          connected ? t('Open {name}', { name: item.name }) : t('Add {name}', { name: item.name })
-        }
-        className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:shadow-none focus-visible:!outline-none"
-      >
-        <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-line-control/55 bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-          <CatalogLogo provider={item.key} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium text-main">{item.name}</span>
+      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-line-control/55 bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <CatalogLogo provider={item.key} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13.5px] font-medium text-main">{item.name}</span>
+        <span id={`catalog-${item.key}-state`}>
           {connectedSummary ? (
             <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-secondary">
               <Tooltip content={connectedSummary.attention ? t('Needs attention') : t('Connected')}>
@@ -79,10 +77,13 @@ export function CatalogConnector({
             />
           )}
         </span>
-      </button>
-      <span className="flex h-7 w-[76px] flex-none items-center justify-center rounded-lg border border-line-control bg-surface-sheet text-[12px] font-medium text-secondary transition-colors group-hover:border-line-control group-hover:text-main">
+      </span>
+      <span
+        id={`catalog-${item.key}-action`}
+        className="flex h-7 min-w-[76px] flex-none items-center justify-center rounded-lg border border-line-control bg-surface-sheet px-2 text-[12px] font-medium text-secondary transition-colors group-hover:border-line-control group-hover:text-main"
+      >
         {connected ? t('Manage') : t('Add')}
       </span>
-    </div>
+    </button>
   )
 }

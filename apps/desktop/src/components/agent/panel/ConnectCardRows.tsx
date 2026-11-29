@@ -5,6 +5,9 @@ import { CloudLogo } from '../../CloudLogo'
 import { LinearMark } from '../../LinearMark'
 import { Button } from '../../ui/button'
 
+import { isComposioProvider } from '../../../types/personal-credentials'
+import { ServiceMark } from '../../../views/cloud/catalog-logo'
+
 import { connectItem } from './connectCardItems'
 
 import type { ConnectProvider, ConnectRowStatus } from './connectCardModel'
@@ -18,10 +21,12 @@ const ACTION_LABEL: Partial<Record<ConnectRowStatus, string>> = {
   available: t('Use in task'),
 }
 
-function ProviderLogo({ provider }: { provider: RowProvider }) {
+function ProviderLogo({ provider, name }: { provider: RowProvider; name: string }) {
   return (
     <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-surface-sheet">
-      {provider === 'linear' ? (
+      {isComposioProvider(provider) ? (
+        <ServiceMark iconKey={null} name={name} size={18} />
+      ) : provider === 'linear' ? (
         <LinearMark size={18} />
       ) : (
         <CloudLogo provider={provider} size={18} />
@@ -96,6 +101,7 @@ export function ConnectRow({
   blocked,
   onConnect,
   onUse,
+  name,
 }: {
   provider: RowProvider
   status: ConnectRowStatus
@@ -104,15 +110,20 @@ export function ConnectRow({
   /** Absent on a personal row, which is connected in Settings and only ever selected here. */
   onConnect?: () => void
   onUse: () => void
+  /** A catalog provider's display name, from the access options or the catalog. */
+  name?: string
 }) {
-  const item = connectItem(provider)
+  const item = connectItem(provider, name)
+  const shown = item?.name ?? provider
 
   return (
     <li className="flex items-center gap-3 border-t border-line-control/60 px-4 py-2.5">
-      <ProviderLogo provider={provider} />
+      <ProviderLogo provider={provider} name={shown} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium text-main">{item?.name ?? provider}</div>
-        {item && <div className="truncate text-[12px] text-tertiary">{item.description}</div>}
+        <div className="truncate text-[13px] font-medium text-main">{shown}</div>
+        {item?.description && (
+          <div className="truncate text-[12px] text-tertiary">{item.description}</div>
+        )}
       </div>
       <RowAction
         key={status}
@@ -126,8 +137,21 @@ export function ConnectRow({
   )
 }
 
-export function ConnectHeader({ providers, reason }: { providers: RowProvider[]; reason: string }) {
-  const single = providers.length === 1 ? connectItem(providers[0])?.name : undefined
+export function ConnectHeader({
+  providers,
+  reason,
+  names,
+}: {
+  providers: RowProvider[]
+  reason: string
+  /** Catalog providers' display names; one without a known name gets the generic heading. */
+  names?: ReadonlyMap<string, string>
+}) {
+  const only = providers.length === 1 ? providers[0] : undefined
+  const single =
+    only && (!isComposioProvider(only) || names?.has(only))
+      ? connectItem(only, names?.get(only))?.name
+      : undefined
 
   return (
     <div className="px-4 pb-2.5 pt-3.5">

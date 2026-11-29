@@ -329,3 +329,21 @@ test('a bound credential stays usable for a member: only Connect is blocked', ()
   assert.equal(status, 'available')
   assert.equal(connectRowStatus('grafana', 'idle', selection(), selection()), 'idle')
 })
+
+test('a catalog provider draws its card without being cached; a malformed one does not', () => {
+  const card = (id: string) =>
+    parseConnectRequest({
+      category: 'integration',
+      question: 'why',
+      credentials: [{ provider: 'personal', id }],
+    })
+
+  assert.deepEqual(card('composio:quickbooks'), {
+    providers: ['composio:quickbooks'],
+    reason: 'why',
+    personal: true,
+  })
+  for (const bad of ['quickbooks', 'composio:Quick', 'composio:../x', 'composio:']) {
+    assert.equal(card(bad), null, bad)
+  }
+})

@@ -193,3 +193,115 @@ describe('own credential without a team binding', () => {
     assert.deepEqual(teamIdentityOf({ personalCredentialIds: [] }), { personalCredentialIds: [] })
   })
 })
+
+describe('catalog providers in the access selector', () => {
+  const options = (personalCredentials: AgentCredentialOptions['personalCredentials']) =>
+    ({ ...EMPTY_CREDENTIAL_OPTIONS, personalCredentials }) as AgentCredentialOptions
+
+  test('two accounts of one provider are one row, counted once, under both option shapes', async () => {
+    const { ownProviders } = await import('./personalIdentity.ts')
+    // Older backends: one entry per account.
+    const perAccount = options([
+      { provider: 'composio:quickbooks', login: 'a@example.com', name: 'QuickBooks' },
+      { provider: 'composio:quickbooks', login: null, name: 'QuickBooks' },
+      { provider: 'composio:notion', login: 'me', name: 'Notion' },
+    ])
+    // The contract: one entry per provider with a count.
+    const perProvider = options([
+      {
+        provider: 'composio:quickbooks',
+        login: 'a@example.com',
+        name: 'QuickBooks',
+        accountCount: 2,
+        connectedAccountIds: ['c1', 'c2'],
+      },
+      { provider: 'composio:notion', login: 'me', name: 'Notion', accountCount: 1 },
+    ])
+
+    for (const shape of [perAccount, perProvider]) {
+      const rows = ownProviders(shape)
+
+      assert.deepEqual(
+        rows.map((row) => [row.provider, row.accountCount]),
+        [
+          ['composio:quickbooks', 2],
+          ['composio:notion', 1],
+        ],
+      )
+      assert.equal(rows[0].name, 'QuickBooks')
+      assert.equal(personalRows(shape, emptyCredentialAccess()).length, 2)
+    }
+  })
+
+  test('native Notion and the catalog Notion stay separate choices', async () => {
+    const { ownProviders } = await import('./personalIdentity.ts')
+    const rows = ownProviders(
+      options([
+        { provider: 'composio:notion', login: 'me', name: 'Notion' },
+        { provider: 'github', login: 'fong' },
+      ]),
+    )
+
+    assert.deepEqual(
+      rows.map((row) => row.provider),
+      ['composio:notion', 'github'],
+    )
+  })
+
+  test('Select all, Clear all and a save round trip keep one id per provider', async () => {
+    const { allCredentialAccess, credentialSelectionSignature, normalizeCredentialAccess } =
+      await import('./credentialAccess.ts')
+    const shape = options([
+      { provider: 'composio:quickbooks', login: 'a', name: 'QuickBooks' },
+      { provider: 'composio:quickbooks', login: 'b', name: 'QuickBooks' },
+      { provider: 'gmail', login: 'me@example.com' },
+    ])
+
+    assert.deepEqual(allCredentialAccess(shape).personalCredentialIds, [
+      'composio:quickbooks',
+      'gmail',
+    ])
+    const rows = personalRows(shape, emptyCredentialAccess())
+
+    assert.deepEqual(setAllPersonal(emptyCredentialAccess(), rows, true).personalCredentialIds, [
+      'composio:quickbooks',
+      'gmail',
+    ])
+    assert.deepEqual(setAllPersonal(emptyCredentialAccess(), rows, false).personalCredentialIds, [])
+
+    const narrow = setPersonalOnly(emptyCredentialAccess(), 'composio:quickbooks', true)
+    const saved = JSON.parse(JSON.stringify(narrow)) as AgentCredentialSelection
+    const reloaded = normalizeCredentialAccess(saved)
+
+    assert.deepEqual(reloaded.personalCredentialIds, ['composio:quickbooks'])
+    assert.equal(
+      credentialSelectionSignature(reloaded),
+      credentialSelectionSignature(normalizeCredentialAccess(narrow)),
+    )
+  })
+
+  test('a newly connected provider does not widen an explicit narrow selection', async () => {
+    const { reconcileStoredCredentialAccess } = await import('./credentialAccess.ts')
+    const stored = setPersonalOnly(emptyCredentialAccess(), 'composio:quickbooks', true)
+    const after = reconcileStoredCredentialAccess(
+      stored,
+      options([
+        { provider: 'composio:quickbooks', login: 'a', name: 'QuickBooks' },
+        { provider: 'composio:xero', login: 'b', name: 'Xero' },
+      ]),
+    )
+
+    assert.deepEqual(after.personalCredentialIds, ['composio:quickbooks'])
+    assert.equal(after.allCredentials, undefined)
+  })
+
+  test('options that failed to load never prune a stored provider away', async () => {
+    const { reconcileStoredCredentialAccess } = await import('./credentialAccess.ts')
+    const stored = setPersonalOnly(emptyCredentialAccess(), 'composio:quickbooks', true)
+
+    assert.deepEqual(
+      reconcileStoredCredentialAccess(stored, EMPTY_CREDENTIAL_OPTIONS).personalCredentialIds,
+      ['composio:quickbooks'],
+    )
+  })
+})

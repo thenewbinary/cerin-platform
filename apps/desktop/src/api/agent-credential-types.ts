@@ -1,4 +1,4 @@
-import type { PersonalCredentialProvider } from '../types/team.ts'
+import type { NativePersonalProvider, PersonalCredentialProvider } from '../types/team.ts'
 
 // Mirrors `AgentCredentialSelection` / `AgentCredentialOptions` in the
 // backend's routes/agent/types.ts.
@@ -37,7 +37,7 @@ export type AgentCredentialSelection = {
   instaboxAccountIds: string[]
   deviceIds: string[]
   /** Providers this conversation acts as the team on, despite the member's Personal Credential. */
-  teamIdentity?: PersonalCredentialProvider[]
+  teamIdentity?: NativePersonalProvider[]
   /** The member's own Personal Credentials this conversation may use, binding or not. */
   personalCredentialIds?: PersonalCredentialProvider[]
   /** "All": every credential (or computer) the owner can use when read, including ones added later. */
@@ -207,10 +207,18 @@ export type AgentCredentialOptions = {
     accountId: string
     label: string
   }[]
-  /** The requesting member's own Personal Credentials. */
+  /**
+   * The requesting member's own Personal Credentials. Newer backends send one entry per provider
+   * with its account count; older ones send one entry per account. Readers group by provider.
+   */
   personalCredentials: {
     provider: PersonalCredentialProvider
-    login: string
+    /** A safe account label; null when the service named none. */
+    login: string | null
+    /** Catalog providers: the service's display name. */
+    name?: string
+    accountCount?: number
+    connectedAccountIds?: string[]
   }[]
   devices: {
     deviceId: string

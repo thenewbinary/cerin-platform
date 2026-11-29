@@ -1,40 +1,21 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
-import { api } from '../../api'
-import { PERSONAL_CREDENTIALS_CHANGED } from '../settings/personalCredentials'
+import { personalCredentialsQuery, teamGoogleClientQuery } from '../../lib/query/connectors'
 
-import type { PersonalCredential, TeamGoogleClient } from '../../types'
-
-/** The member's own accounts and whether this team can connect Google ones, kept fresh. */
+/**
+ * The member's own accounts and whether this team can connect Google ones. `credentials` is null
+ * until the first answer and stays the last good list through a failed refresh; `failed` says the
+ * list could not be read, so callers never mistake that for "nothing connected".
+ */
 export function usePersonalCredentials(teamId: string) {
-  const [credentials, setCredentials] = useState<PersonalCredential[] | null>(null)
+  const credentialsQuery = useQuery(personalCredentialsQuery(teamId))
   // Whether Google accounts can connect here; unknown (null) leaves Connect to say why if not.
-  const [googleClient, setGoogleClient] = useState<TeamGoogleClient | null>(null)
-  // Status only decorates the rows; if it cannot be read they still offer Connect.
-  const refresh = useCallback(() => {
-    void api
-      .atlasListPersonalCredentials()
-      .then(setCredentials)
-      .catch(() => setCredentials(null))
-  }, [])
+  const googleQuery = useQuery(teamGoogleClientQuery(teamId))
 
-  useEffect(() => {
-    void api
-      .atlasGetTeamGoogleClient(teamId)
-      .then(setGoogleClient)
-      .catch(() => setGoogleClient(null))
-  }, [teamId])
-
-  useEffect(() => {
-    refresh()
-    window.addEventListener('focus', refresh)
-    window.addEventListener(PERSONAL_CREDENTIALS_CHANGED, refresh)
-
-    return () => {
-      window.removeEventListener('focus', refresh)
-      window.removeEventListener(PERSONAL_CREDENTIALS_CHANGED, refresh)
-    }
-  }, [refresh])
-
-  return { credentials, googleClient, refresh }
+  return {
+    credentials: credentialsQuery.data ?? null,
+    failed: credentialsQuery.isError && credentialsQuery.data === undefined,
+    googleClient: googleQuery.data ?? null,
+    refresh: () => void credentialsQuery.refetch(),
+  }
 }

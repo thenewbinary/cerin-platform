@@ -17,6 +17,21 @@ export const queryKeys = {
   shareApprovals: (teamId: string) => [...queryKeys.team(teamId), 'share-approvals'] as const,
   channelMentions: (teamId: string) => [...queryKeys.team(teamId), 'channel-mentions'] as const,
   credentialOptions: (teamId: string) => [...queryKeys.team(teamId), 'credential-options'] as const,
+  /** The member's own accounts as this team sees them (Google and catalog ones are per team). */
+  personalCredentials: (teamId: string) =>
+    [...queryKeys.team(teamId), 'personal-credentials'] as const,
+  teamGoogleClient: (teamId: string) => [...queryKeys.team(teamId), 'google-client'] as const,
+  /** Read again whenever the team's connection list changes (`rows` is its signature). */
+  teamConnectorSharing: (teamId: string, rows = '') =>
+    [...queryKeys.team(teamId), 'connector-sharing', rows] as const,
+  teamRecord: (teamId: string) => [...queryKeys.team(teamId), 'record'] as const,
+  /** Every page sequence of the business catalog, so one invalidate refreshes all of them. */
+  connectorCatalog: (teamId: string) => [...queryKeys.team(teamId), 'connector-catalog'] as const,
+  /** One page sequence: its search, scope and group decide which pages belong to it. */
+  connectorCatalogPages: (teamId: string, q: string, scope: string, group: string) =>
+    [...queryKeys.connectorCatalog(teamId), 'pages', scope, group, q] as const,
+  connectorTools: (teamId: string, provider: string) =>
+    [...queryKeys.connectorCatalog(teamId), 'tools', provider] as const,
   channel: (teamId: string, channelId: string) =>
     [...queryKeys.team(teamId), 'channel', channelId] as const,
   /** A Task's transcript as last read, so it opens without a read first. */

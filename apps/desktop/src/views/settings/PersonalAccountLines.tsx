@@ -1,6 +1,8 @@
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
 
+import { unnamedAccountLabel } from './accountLabel'
+
 import type { PersonalCredential } from '../../types'
 
 // The login is styled, so split one sentence around it.
@@ -27,19 +29,33 @@ export function PersonalAccountLines({
           <div key={account.id} className="mt-1.5 flex items-center gap-2">
             <p
               className="min-w-0 flex-1 truncate text-[12.5px] text-secondary"
-              title={account.login}
+              title={account.login ?? undefined}
             >
-              {CONNECTED_AS[0]}
-              <span className="font-medium text-main">{account.login}</span>
-              {CONNECTED_AS[1]}
+              {account.login ? (
+                <>
+                  {CONNECTED_AS[0]}
+                  <span className="font-medium text-main">{account.login}</span>
+                  {CONNECTED_AS[1]}
+                </>
+              ) : (
+                // Connected, but the service named no account: no identity is claimed.
+                <span className="font-medium text-main">
+                  {unnamedAccountLabel(account.connectedAt)}
+                </span>
+              )}
               {account.workspaceName && ` · ${account.workspaceName}`}
+              {account.status === 'needs_attention' && (
+                <span className="text-warning"> · {t('Needs attention')}</span>
+              )}
             </p>
             <Button
               type="button"
               size="sm"
               variant="secondary"
               disabled={busy}
-              aria-label={t('Disconnect {name}', { name: account.login })}
+              aria-label={t('Disconnect {name}', {
+                name: account.login ?? unnamedAccountLabel(account.connectedAt),
+              })}
               onClick={() => onDisconnect(account)}
             >
               {t('Disconnect')}

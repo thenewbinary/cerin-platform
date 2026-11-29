@@ -1,6 +1,14 @@
 import { call } from './client'
 
+import type {
+  BusinessConnectorCatalogPage,
+  BusinessConnectorCatalogQuery,
+  ConnectorToolPage,
+} from '../../src/types/business-connectors'
 import type { PersonalCredential, PersonalCredentialProvider } from '../../src/types/team'
+
+// A catalog id carries `composio:`; encode it once where it becomes a path segment.
+const segment = (provider: PersonalCredentialProvider) => encodeURIComponent(provider)
 
 // The signed-in member's own GitHub / Linear grants — user-scoped, not team-scoped.
 export async function listPersonalCredentials(): Promise<PersonalCredential[]> {
@@ -14,9 +22,14 @@ export function startPersonalCredential(
   provider: PersonalCredentialProvider,
   teamId?: string,
 ): Promise<{ authorizeUrl: string; state: string }> {
-  return call('POST', `/personal-credentials/${provider}/start`, teamId ? { teamId } : undefined, {
-    retry: false,
-  })
+  return call(
+    'POST',
+    `/personal-credentials/${segment(provider)}/start`,
+    teamId ? { teamId } : undefined,
+    {
+      retry: false,
+    },
+  )
 }
 
 /** The team's own client, and whether members can connect through Composio without one. */
@@ -61,7 +74,9 @@ export async function deletePersonalCredential(
   if (connectionId) params.set('connectionId', connectionId)
   const query = params.size ? `?${params.toString()}` : ''
 
-  await call('DELETE', `/personal-credentials/${provider}${query}`, undefined, { retry: false })
+  await call('DELETE', `/personal-credentials/${segment(provider)}${query}`, undefined, {
+    retry: false,
+  })
 }
 
 export function completePersonalCredential(
@@ -71,8 +86,41 @@ export function completePersonalCredential(
 ): Promise<PersonalCredential> {
   return call(
     'POST',
-    `/personal-credentials/${provider}/complete`,
+    `/personal-credentials/${segment(provider)}/complete`,
     { state, code },
     { retry: false },
+  )
+}
+
+/** One page of the team's business connector catalog; the server searches and pages it. */
+export function listConnectorCatalog(
+  teamId: string,
+  query: BusinessConnectorCatalogQuery,
+): Promise<BusinessConnectorCatalogPage> {
+  const params = new URLSearchParams()
+
+  if (query.q) params.set('q', query.q)
+  if (query.scope) params.set('scope', query.scope)
+  if (query.group) params.set('group', query.group)
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.cursor) params.set('cursor', query.cursor)
+  const search = params.size ? `?${params.toString()}` : ''
+
+  return call('GET', `/teams/${teamId}/connectors/catalog${search}`)
+}
+
+/** One page of a catalog service's tools, read only when someone asks to see them. */
+export function listConnectorTools(
+  teamId: string,
+  provider: PersonalCredentialProvider,
+  cursor?: string,
+): Promise<ConnectorToolPage> {
+  const params = new URLSearchParams({ limit: '20' })
+
+  if (cursor) params.set('cursor', cursor)
+
+  return call(
+    'GET',
+    `/teams/${teamId}/connectors/catalog/${segment(provider)}/tools?${params.toString()}`,
   )
 }

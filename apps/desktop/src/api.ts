@@ -1,5 +1,6 @@
 import { agentApi } from './api/agent-api.ts'
 import { appApi } from './api/app-api.ts'
+import { connectorCatalogApi } from './api/connector-catalog-api.ts'
 import { awsApi } from './api/aws-api.ts'
 import { bindingAccessApi } from './api/binding-access-api.ts'
 import { browserExtensionsApi } from './api/browser-extensions-api.ts'
@@ -38,6 +39,7 @@ import type { WindowAwsApi } from './api/window-aws.ts'
 import type { WindowBindingAccessApi } from './api/window-binding-access.ts'
 import type { WindowBrowserExtensionsApi } from './api/window-browser-extensions.ts'
 import type { WindowChannelsApi } from './api/window-channels.ts'
+import type { WindowConnectorCatalogApi } from './api/window-connector-catalog.ts'
 import type { WindowCloudflarePagesApi } from './api/window-cloudflare-pages.ts'
 import type { WindowCloudflareApi } from './api/window-cloudflare.ts'
 import type { WindowDatabaseApi } from './api/window-database.ts'
@@ -74,6 +76,7 @@ declare global {
   interface Window {
     api: WindowK8sApi &
       WindowAppApi &
+      WindowConnectorCatalogApi &
       WindowTeamApi &
       WindowCloudflareApi &
       WindowCloudflarePagesApi &
@@ -102,6 +105,7 @@ declare global {
 const rawApi = {
   ...k8sApi,
   ...appApi,
+  ...connectorCatalogApi,
   ...teamApi,
   ...cloudflareApi,
   ...cloudflarePagesApi,
