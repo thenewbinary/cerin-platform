@@ -23,7 +23,7 @@ const binding = {
   tool: 'QUICKBOOKS_CREATE_INVOICE',
   toolkitVersion: '20261120_00',
   schemaDigest: 'schema',
-  policyVersion: '2026-11-29.2',
+  policyVersion: '2026-11-29.3',
   riskClass: 'write',
   actionDigest: 'action',
   expiresAt: Date.now() + 60_000,

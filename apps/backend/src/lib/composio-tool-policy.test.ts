@@ -6,6 +6,7 @@ import {
   digestValue,
   redactArguments,
 } from './composio-tool-policy'
+import liveReads from './test/fixtures/composio-live-policy-reads.json'
 
 const tool = (slug: string, tags: string[], description = '') => ({
   slug,
@@ -19,9 +20,30 @@ describe('Composio business tool policy', () => {
     expect(classifyComposioTool(tool('QUICKBOOKS_GET_INVOICE', ['readOnlyHint']))).toMatchObject({
       riskClass: 'read',
       availability: 'allowed',
-      policyVersion: '2026-11-29.2',
+      policyVersion: '2026-11-29.3',
     })
   })
+
+  test.each(liveReads)(
+    '$slug remains a read when live descriptions mention posts, payments, tokens or roles',
+    (live) => {
+      expect(live.input_parameters).toMatchObject({
+        type: 'object',
+        properties: expect.any(Object),
+      })
+      expect(
+        classifyComposioTool({
+          slug: live.slug,
+          name: live.name,
+          description: live.description,
+          tags: live.tags,
+          toolkit: live.toolkit.slug,
+          inputParameters: live.input_parameters,
+          snapshotValid: true,
+        }),
+      ).toMatchObject({ riskClass: 'read', availability: 'allowed' })
+    },
+  )
 
   test('readOnlyHint alone is not enough to allow execution', () => {
     expect(classifyComposioTool(tool('UNKNOWN_OPERATION', ['readOnlyHint']))).toMatchObject({
@@ -86,9 +108,39 @@ describe('Composio business tool policy', () => {
         ...tool('QUICKBOOKS_FETCH_DATA', ['readOnlyHint'], 'Fetch arbitrary data'),
         toolkit: 'quickbooks',
         inputParameters: {
-          url: { type: 'string' },
-          method: { type: 'string' },
-          body: { type: 'object' },
+          type: 'object',
+          title: 'HTTPGetResourceRequest',
+          required: ['url', 'method', 'headers'],
+          properties: {
+            url: { type: 'string' },
+            method: { type: 'string' },
+            headers: { type: 'object' },
+          },
+        },
+      }),
+    ).toMatchObject({
+      riskClass: 'unknown',
+      availability: 'server_denied',
+      denyReasonCode: 'unknown_policy',
+    })
+  })
+
+  test('raw transport fields are found through schema compositions', () => {
+    expect(
+      classifyComposioTool({
+        ...tool('QUICKBOOKS_FETCH_DATA', ['readOnlyHint']),
+        toolkit: 'quickbooks',
+        inputParameters: {
+          type: 'object',
+          anyOf: [
+            {
+              type: 'object',
+              properties: {
+                url: { type: 'string' },
+                method: { type: 'string' },
+              },
+            },
+          ],
         },
       }),
     ).toMatchObject({
@@ -108,6 +160,21 @@ describe('Composio business tool policy', () => {
       }),
     ).toMatchObject({ riskClass: 'read', availability: 'allowed' })
   })
+
+  test.each([
+    ['QUICKBOOKS_GET_OR_CREATE_INVOICE', 'write', 'approval_required'],
+    ['FACEBOOK_GET_AND_SEND_POST', 'publish', 'approval_required'],
+    ['QUICKBOOKS_GET_THEN_PAY_INVOICE', 'money', 'server_denied'],
+    ['QUICKBOOKS_GET_OR_DELETE_INVOICE', 'destructive', 'server_denied'],
+  ])(
+    'a linked secondary action in %s keeps its stronger class',
+    (slug, riskClass, availability) => {
+      expect(classifyComposioTool(tool(slug, ['readOnlyHint']))).toMatchObject({
+        riskClass,
+        availability,
+      })
+    },
+  )
 
   test('missing or contradictory metadata fails closed as unknown', () => {
     expect(classifyComposioTool(tool('NEW_TOOL', []))).toMatchObject({

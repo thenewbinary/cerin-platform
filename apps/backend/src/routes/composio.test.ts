@@ -9,6 +9,7 @@ import { resetComposioCatalogCacheForTests } from '@/lib/composio-catalog'
 import { AppError } from '@/lib/errors'
 import { composioToolProvider } from '@/lib/personal-credentials/composio'
 import { GOOGLE_PROVIDERS } from '@/lib/personal-credentials/google'
+import liveReads from '@/lib/test/fixtures/composio-live-policy-reads.json'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useAuthMiddleware } from '@/lib/test/doubles/auth-middleware'
 import { useByosSecrets } from '@/lib/test/doubles/byos-secrets'
@@ -135,6 +136,7 @@ const requests: { method: string; path: string; key: string | null; body: Doc | 
 let accountStatus = 'ACTIVE'
 let accountConfigOverride: string | null = null
 let toolVersion: string | null = '20261120_00'
+let toolNameOverride: string | null = null
 let toolTagsOverride: string[] | null = null
 let toolDescriptionOverride: string | null = null
 let toolInputParametersOverride: Record<string, unknown> | null | undefined = undefined
@@ -263,13 +265,15 @@ fetchSpy.mockImplementation(((input: string | URL | Request, init?: RequestInit)
             ? 'slack'
             : slug.startsWith('GMAIL_')
               ? 'gmail'
-              : slug.startsWith('GOOGLEDRIVE_')
-                ? 'googledrive'
-                : slug.startsWith('GOOGLECALENDAR_')
-                  ? 'googlecalendar'
-                  : slug.startsWith('MYSTERY_')
-                    ? 'mystery'
-                    : null
+              : slug.startsWith('XERO_')
+                ? 'xero'
+                : slug.startsWith('GOOGLEDRIVE_')
+                  ? 'googledrive'
+                  : slug.startsWith('GOOGLECALENDAR_')
+                    ? 'googlecalendar'
+                    : slug.startsWith('MYSTERY_')
+                      ? 'mystery'
+                      : null
 
     if (!toolkit)
       return Promise.resolve(Response.json({ error: { message: 'missing' } }, { status: 404 }))
@@ -292,7 +296,7 @@ fetchSpy.mockImplementation(((input: string | URL | Request, init?: RequestInit)
     return Promise.resolve(
       Response.json({
         slug,
-        name: slug,
+        name: toolNameOverride ?? slug,
         description: toolDescriptionOverride ?? slug,
         toolkit: { slug: toolkit, name: toolkit },
         input_parameters:
@@ -438,6 +442,7 @@ beforeEach(() => {
   accountStatus = 'ACTIVE'
   accountConfigOverride = null
   toolVersion = '20261120_00'
+  toolNameOverride = null
   toolTagsOverride = null
   toolDescriptionOverride = null
   toolInputParametersOverride = undefined
@@ -1167,15 +1172,38 @@ describe('agents running tools through Composio', () => {
     selected = ['composio:quickbooks']
     toolTagsOverride = ['readOnlyHint']
     toolInputParametersOverride = {
-      url: { type: 'string' },
-      method: { type: 'string' },
-      body: { type: 'object' },
+      type: 'object',
+      title: 'HTTPGetResourceRequest',
+      required: ['url', 'method', 'headers'],
+      properties: {
+        url: { type: 'string' },
+        method: { type: 'string' },
+        headers: { type: 'object' },
+      },
     }
 
     const res = await execute(await turn('owner', true), { tool: 'QUICKBOOKS_FETCH_DATA' })
 
     expect(res.status).toBe(403)
     expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(0)
+  })
+
+  test.each(liveReads)('live read $slug still executes once', async (live) => {
+    const toolkit = live.toolkit.slug
+    const provider = `composio:${toolkit}`
+
+    saved.push(genericConnection('owner', provider, toolkit, `ca_${toolkit}`))
+    selected = [provider]
+    toolVersion = live.version
+    toolNameOverride = live.name
+    toolTagsOverride = live.tags
+    toolDescriptionOverride = live.description
+    toolInputParametersOverride = live.input_parameters
+
+    const res = await execute(await turn('owner', true), { tool: live.slug })
+
+    expect(res.status).toBe(200)
+    expect(requests.filter((request) => request.path.startsWith('/tools/execute/'))).toHaveLength(1)
   })
 
   test('a concrete ordinary data read executes with its checked version', async () => {
