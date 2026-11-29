@@ -274,8 +274,10 @@ function toolkitMetadataKey(toolkit: RawToolkit): string {
     categories: (toolkit.meta?.categories ?? [])
       .map((category) => ({ id: category.id ?? '', name: category.name ?? '' }))
       .toSorted((a, b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name)),
-    authSchemes: (toolkit.auth_schemes ?? []).toSorted(),
-    managedAuthSchemes: (toolkit.composio_managed_auth_schemes ?? []).toSorted(),
+    authSchemes: (toolkit.auth_schemes ?? []).toSorted((a, b) => a.localeCompare(b)),
+    managedAuthSchemes: (toolkit.composio_managed_auth_schemes ?? []).toSorted((a, b) =>
+      a.localeCompare(b),
+    ),
     toolsCount: toolkit.meta?.tools_count ?? null,
   })
 }

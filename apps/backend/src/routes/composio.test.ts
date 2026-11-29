@@ -748,6 +748,7 @@ describe('connecting through Composio', () => {
 
   test('a persisted generic name works with a cold catalog cache and native summaries stay unchanged', async () => {
     const generic = genericConnection('owner', 'composio:quickbooks', 'quickbooks', 'ca_quickbooks')
+
     generic.name = 'QuickBooks'
     saved.push(generic, connection('owner', 'gmail', 'ca_gmail'))
     resetComposioCatalogCacheForTests()

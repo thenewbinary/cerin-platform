@@ -6,7 +6,6 @@ import { readHomeActivity } from '@/lib/business-home/activity'
 import { readHomeCalendar } from '@/lib/business-home/calendar'
 import { zv } from '@/lib/validate'
 
-
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 /** Mounted behind team membership and the conversation-token API allowlist. */
