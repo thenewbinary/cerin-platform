@@ -231,6 +231,11 @@ test('a group preview shows connected and connectable services first, never setu
     ['c', 'e', 'b'],
   )
   assert.equal(previewOf(items, 1).length, 1)
+  // A group with nothing connectable previews what it has rather than nothing.
+  assert.deepEqual(
+    previewOf([items[3], items[0]]).map((item) => item.toolkit),
+    ['a', 'd'],
+  )
 })
 
 test('an exact name or alias outranks every partial match', () => {

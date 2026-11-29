@@ -41,7 +41,9 @@ const calls = {
   catalog: [] as BusinessConnectorCatalogQuery[],
   starts: [] as unknown[][],
   toasts: [] as unknown[][],
+  tools: [] as (string | null)[],
 }
+let readTools: (cursor?: string) => Promise<unknown> = (_cursor) => Promise.resolve(null)
 let readCatalog: Read = (_teamId, _query) => Promise.resolve(catalogPage([]))
 let readCredentials: () => Promise<PersonalCredential[]> = () => Promise.resolve([])
 
@@ -62,6 +64,11 @@ mock.module('../../api', () => ({
     appOpenExternal: () => Promise.resolve(),
     atlasListTeamConnectors: () => Promise.resolve({ sharing: {} }),
     atlasListTeams: () => Promise.resolve([{ id: 'team-1', name: 'Team' }]),
+    atlasListConnectorTools: (_teamId: string, _provider: string, cursor?: string) => {
+      calls.tools.push(cursor ?? null)
+
+      return readTools(cursor)
+    },
     atlasDeletePersonalCredential: () => Promise.resolve(),
   },
 }))
@@ -119,6 +126,7 @@ const { PersonalAccountManager } = await import('./personal-account-manager')
 const { ConnectorSearch } = await import('./connector-search')
 const { IntegrationCatalog } = await import('./team-home-table')
 const { ConnectorHeaderContext } = await import('./connector-header')
+const { ConnectorServiceDetail } = await import('./ConnectorServiceDetail')
 
 function entry(over: Partial<ConnectorCatalogItem> = {}): ConnectorCatalogItem {
   const toolkit = over.toolkit ?? 'quickbooks'
@@ -200,6 +208,7 @@ function reset() {
   calls.catalog = []
   calls.starts = []
   calls.toasts = []
+  calls.tools = []
   readCatalog = () => Promise.resolve(catalogPage([]))
   readCredentials = () => Promise.resolve([])
 }
@@ -266,31 +275,40 @@ test('a group with only services that need setup stays reachable through Show al
   readCatalog = (_team, query) =>
     Promise.resolve(
       query.group === 'finance'
-        ? catalogPage([
-            entry({
-              toolkit: 'plaid',
-              displayName: 'Plaid',
-              group: 'finance',
-              status: 'setup_required',
-            }),
-          ])
+        ? catalogPage(
+            [
+              entry({
+                toolkit: 'plaid',
+                displayName: 'Plaid',
+                group: 'finance',
+                status: 'setup_required',
+              }),
+            ],
+            { nextCursor: 'finance-more' },
+          )
         : catalogPage([entry()], {
             groups: [
               { id: 'accounting', count: 1 },
-              { id: 'finance', count: 1 },
+              { id: 'finance', count: 30 },
             ],
             nextCursor: 'more',
           }),
     )
   const view = await mount(createElement(Groups))
 
-  // One bounded first page; its next cursor is not drained.
-  assert.equal(calls.catalog.length, 1)
+  await view.settle()
+  // The global first page, plus the finance group's own first page because the global page
+  // carried nothing for it; neither next cursor is drained.
+  assert.deepEqual(calls.catalog, [
+    { scope: 'business', limit: 24 },
+    { scope: 'business', group: 'finance', limit: 24 },
+  ])
   const headings = [...view.container.querySelectorAll('h2')].map((h) => h.textContent)
 
   // Canonical group order, whatever order the facets arrive in.
   assert.deepEqual(headings, ['Finance & payments', 'Accounting'])
-  assert.doesNotMatch(view.container.textContent ?? '', /Plaid/)
+  // With nothing connectable in the group, its setup-only service previews as it is.
+  assert.match(view.container.textContent ?? '', /Plaid/)
   const showAll = buttons(view.container).filter((b) => b.textContent === 'Show all')
 
   assert.ok(showAll.length >= 1)
@@ -300,12 +318,13 @@ test('a group with only services that need setup stays reachable through Show al
   assert.ok(view.container.querySelector(`[id="${finance.getAttribute('aria-controls')}"]`))
   await act(async () => finance.click())
   await view.settle()
-  // Expanding reads that group's own first page, and the setup-only service appears.
-  assert.deepEqual(calls.catalog.at(-1), { scope: 'business', group: 'finance', limit: 24 })
+  // Show all reuses the group page already read: no second read of the same page.
   assert.match(view.container.textContent ?? '', /Plaid/)
   assert.equal(finance.getAttribute('aria-expanded'), 'true')
   assert.equal(finance.textContent, 'Show less')
   assert.equal(calls.catalog.length, 2)
+  // The group's further pages wait for Load more.
+  assert.ok(byText(view.container, 'Load more'))
   await view.unmount()
 })
 
@@ -660,4 +679,168 @@ test('a verdict read before the first account arrived never offers another conne
 
   assert.ok(byText(again.container, 'Connect another account'))
   await again.unmount()
+})
+
+test('a group the first page carries nothing for previews its own first page, read once', async () => {
+  reset()
+  readCatalog = (_team, query) => {
+    if (query.group === 'social') {
+      return Promise.resolve(
+        catalogPage(
+          [
+            entry({ toolkit: 'instagram', displayName: 'Instagram', group: 'social' }),
+            entry({ toolkit: 'facebook', displayName: 'Facebook', group: 'social' }),
+          ],
+          { nextCursor: 'more' },
+        ),
+      )
+    }
+    if (query.group === 'support') {
+      // Nothing connectable yet: the preview shows what exists, as it is.
+      return Promise.resolve(
+        catalogPage([
+          entry({
+            toolkit: 'helpdesk_x',
+            displayName: 'Helpdesk X',
+            group: 'support',
+            status: 'setup_required',
+          }),
+        ]),
+      )
+    }
+
+    return Promise.resolve(
+      catalogPage([entry()], {
+        groups: [
+          { id: 'social', count: 40 },
+          { id: 'accounting', count: 1 },
+          { id: 'support', count: 7 },
+        ],
+        nextCursor: 'global-more',
+      }),
+    )
+  }
+  const view = await mount(createElement(Groups))
+  const text = view.container.textContent ?? ''
+
+  assert.match(text, /Instagram/)
+  assert.match(text, /Facebook/)
+  assert.match(text, /Helpdesk X/)
+  assert.match(text, /Setup required/)
+  // One global page, then one bounded page per group it left empty; nothing drains a cursor,
+  // and a group the global page already previews reads nothing more.
+  assert.deepEqual(calls.catalog.map((query) => query.group ?? 'global').sort(), [
+    'global',
+    'social',
+    'support',
+  ])
+  assert.ok(calls.catalog.every((query) => query.cursor === undefined))
+  await view.settle()
+  assert.equal(calls.catalog.length, 3)
+  await view.unmount()
+})
+
+test('a group whose own preview read failed offers Retry, not a bare heading', async () => {
+  reset()
+  readCatalog = (_team, query) =>
+    query.group === 'social'
+      ? Promise.reject(atlasError('catalog_unavailable', 'The catalog could not be read.'))
+      : Promise.resolve(
+          catalogPage([entry()], {
+            groups: [
+              { id: 'social', count: 3 },
+              { id: 'accounting', count: 1 },
+            ],
+          }),
+        )
+  const view = await mount(createElement(Groups))
+
+  assert.ok(byText(view.container, 'Retry'))
+  assert.deepEqual(
+    [...view.container.querySelectorAll('h2')].map((h) => h.textContent),
+    ['Social media', 'Accounting'],
+  )
+  await view.unmount()
+})
+
+test('the Tools disclosure keeps focus while it loads, opens and pages', async () => {
+  reset()
+  const toolPage = (names: string[], nextCursor: string | null) => ({
+    providerId: 'composio:mercury_mcp',
+    toolkit: 'mercury_mcp',
+    entries: names.map((name) => ({
+      slug: name,
+      name,
+      description: '',
+      riskClass: 'read',
+      availability: 'allowed',
+    })),
+    nextCursor,
+    stale: false,
+  })
+  let releaseFirst: (value: unknown) => void = () => {}
+
+  readTools = (cursor) =>
+    cursor
+      ? Promise.resolve(toolPage(['List transactions'], null))
+      : new Promise((resolve) => {
+          releaseFirst = () => resolve(toolPage(['List accounts'], 'p2'))
+        })
+  const mercury = entry({
+    toolkit: 'mercury_mcp',
+    displayName: 'Mercury',
+    capability: { tools: 2, read: 2, approvalRequired: 0, serverDenied: 0, summary: 'data_access' },
+  })
+  const view = await mount(
+    createElement(ConnectorServiceDetail, {
+      teamId: 'team-1',
+      target: {
+        key: null,
+        title: 'Mercury',
+        nativePersonal: null,
+        catalog: [{ provider: mercury.providerId, entry: mercury, name: 'Mercury' }],
+      },
+      listed: new Set<string>(),
+      rows: [],
+      sharing: undefined,
+      onOpen: () => {},
+      onAdd: () => {},
+      onOpenSettingsSection: () => {},
+    }),
+  )
+  const disclosure = byText(view.container, 'Tools') as HTMLButtonElement
+
+  assert.equal(disclosure.getAttribute('aria-expanded'), 'false')
+  // Nothing is read until the member asks.
+  assert.deepEqual(calls.tools, [])
+  await act(async () => disclosure.focus())
+  await act(async () => disclosure.click())
+  // Loading: the same control, still focused, now expanded.
+  assert.equal(byText(view.container, 'Tools'), disclosure)
+  assert.equal(disclosure.getAttribute('aria-expanded'), 'true')
+  assert.equal(dom.document.activeElement, disclosure)
+  assert.match(view.container.textContent ?? '', /Loading…/)
+
+  await act(async () => releaseFirst(undefined))
+  await view.settle()
+  assert.equal(dom.document.activeElement, disclosure)
+  assert.match(view.container.textContent ?? '', /List accounts/)
+  assert.ok(view.container.querySelector(`[id="${disclosure.getAttribute('aria-controls')}"]`))
+
+  // The last page removes Load more; focus returns to the disclosure, not the page root.
+  const more = byText(view.container, 'Load more') as HTMLButtonElement
+
+  await act(async () => more.focus())
+  await act(async () => more.click())
+  await view.settle()
+  assert.match(view.container.textContent ?? '', /List transactions/)
+  assert.equal(byText(view.container, 'Load more'), undefined)
+  assert.equal(dom.document.activeElement, disclosure)
+  assert.deepEqual(calls.tools, [null, 'p2'])
+
+  // Closing keeps the same control and its focus.
+  await act(async () => disclosure.click())
+  assert.equal(disclosure.getAttribute('aria-expanded'), 'false')
+  assert.equal(dom.document.activeElement, disclosure)
+  await view.unmount()
 })

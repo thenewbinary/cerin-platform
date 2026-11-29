@@ -178,19 +178,30 @@ function BusinessGroupSection({
   onOpen: (entry: ConnectorCatalogItem) => void
 }) {
   const listId = useId()
-  const more = useCatalogPages(teamId, { q: '', scope: 'business', group }, open, true)
-  const preview = previewOf(loaded)
-  const all = open && more.query.data ? more.entries.filter((entry) => !hidden(entry)) : loaded
-  const shown = open ? all : preview
+  // The first page of the whole catalog may carry nothing for this group although the server
+  // counts some. Then the group's own first page (one bounded read, the same one Show all uses)
+  // gives its preview, so no section stands with a heading and no rows.
+  const needsOwnPage = loaded.length === 0 && count > 0
+  const more = useCatalogPages(
+    teamId,
+    { q: '', scope: 'business', group },
+    open || needsOwnPage,
+    open,
+  )
+  const own = more.query.data ? more.entries.filter((entry) => !hidden(entry)) : []
+  const source = loaded.length > 0 ? loaded : own
+  const preview = previewOf(source)
+  const shown = open ? (more.query.data ? own : loaded) : preview
   // The facet counts catalog records, so it only decides whether more exist, never a number shown.
-  const hasMore = open || count > preview.length || loaded.length > preview.length
+  const hasMore = open || count > preview.length || source.length > preview.length
+  const reading = open || (needsOwnPage && shown.length === 0)
 
   return (
     <section>
       <SectionHeading>{groupLabel(group)}</SectionHeading>
       <Rows teamId={teamId} entries={shown} onOpen={onOpen} id={listId} />
-      {open && more.query.isPending && <Status text={t('Loading…')} />}
-      {open && more.query.isError && !more.query.data && (
+      {reading && more.query.isPending && <Status text={t('Loading…')} />}
+      {reading && more.query.isError && !more.query.data && (
         <RetryRow busy={more.query.isFetching} onRetry={() => void more.query.refetch()} />
       )}
       {open && more.query.data && <MorePages pages={more} />}

@@ -1,13 +1,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
-import {
-  connectorCatalogQuery,
-  connectorToolsQuery,
-  teamRecordQuery,
-} from '../../lib/query/connectors'
+import { connectorCatalogQuery, teamRecordQuery } from '../../lib/query/connectors'
 import { isNativePersonalProvider } from '../../types'
 import { CATALOG } from '../addIntegrationCatalog'
 import { nameOf } from '../settings/personalCredentials'
@@ -15,6 +11,7 @@ import { TEAM_SETTINGS_DEFAULT_SECTION } from '../settings/settingsNav'
 
 import { capabilityText, entriesOf, serviceKeyOf } from './business-catalog-model'
 import { PersonalAccountManager } from './personal-account-manager'
+import { ServiceTools } from './service-tools'
 
 import type { PersonalCredentialProvider } from '../../types'
 import type { ConnectorCatalogItem } from '../../types/business-connectors'
@@ -64,85 +61,6 @@ function useCatalogPaths(teamId: string, target: ServiceDetailTarget, listed: Re
   }
 
   return paths
-}
-
-/** A catalog service's tools, read only when asked, page by page, with what the server allows. */
-function ServiceTools({
-  teamId,
-  provider,
-}: {
-  teamId: string
-  provider: PersonalCredentialProvider
-}) {
-  const [shown, setShown] = useState(false)
-  const tools = useInfiniteQuery({ ...connectorToolsQuery(teamId, provider), enabled: shown })
-
-  if (!shown) {
-    return (
-      <Button
-        className="mt-4"
-        variant="ghost"
-        size="sm"
-        aria-expanded={false}
-        onClick={() => setShown(true)}
-      >
-        {t('Tools')}
-      </Button>
-    )
-  }
-  const entries = tools.data?.pages.flatMap((page) => page.entries) ?? []
-  // What the server allows for each tool; a denied one says so rather than vanishing.
-  const availability = (value: string) =>
-    value === 'allowed'
-      ? t('Allowed')
-      : value === 'approval_required'
-        ? t('Approval required')
-        : t('Unavailable')
-
-  return (
-    <section className="mt-6">
-      <h2 className="mb-2 text-[13px] font-medium text-main">{t('Tools')}</h2>
-      {tools.isPending && <p role="status">{t('Loading…')}</p>}
-      {tools.isError && !tools.data && (
-        <Button variant="secondary" size="sm" onClick={() => void tools.refetch()}>
-          {t('Retry')}
-        </Button>
-      )}
-      <ul className="space-y-1">
-        {entries.map((tool) => (
-          <li key={tool.slug} className="flex items-baseline justify-between gap-3 text-[12.5px]">
-            <span className="min-w-0">
-              <span className="block truncate text-main" title={tool.description || undefined}>
-                {tool.name}
-              </span>
-              {tool.availability !== 'allowed' && tool.availability !== 'approval_required' && (
-                <span className="block text-[11.5px] text-tertiary">
-                  {t("Bots can't run this action.")}
-                </span>
-              )}
-            </span>
-            <span className="flex-none text-tertiary">{availability(tool.availability)}</span>
-          </li>
-        ))}
-      </ul>
-      {tools.isFetchNextPageError ? (
-        <Button variant="secondary" size="sm" onClick={() => void tools.fetchNextPage()}>
-          {t('Retry')}
-        </Button>
-      ) : (
-        tools.hasNextPage && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={tools.isFetchingNextPage}
-            onClick={() => void tools.fetchNextPage()}
-          >
-            {tools.isFetchingNextPage ? t('Loading…') : t('Load more')}
-          </Button>
-        )
-      )}
-    </section>
-  )
 }
 
 export function ConnectorServiceDetail({

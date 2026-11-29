@@ -225,20 +225,23 @@ export const PREVIEW_ROWS = 6
 
 /**
  * A group's resting preview: connected and connectable services first, by the server's rank.
- * Setup-required and unavailable ones wait for Show all or a search.
+ * Setup-required and unavailable ones wait for Show all or a search, unless the group has
+ * nothing else: then they preview as they are, so the group never shows a heading alone.
  */
 export function previewOf(
   entries: readonly ConnectorCatalogItem[],
   limit = PREVIEW_ROWS,
 ): ConnectorCatalogItem[] {
-  return entries
-    .filter((entry) => {
-      const state = entryState(entry)
+  const byRank = [...entries].sort(
+    (a, b) => STATE_ORDER[entryState(a)] - STATE_ORDER[entryState(b)] || a.rank - b.rank,
+  )
+  const ready = byRank.filter((entry) => {
+    const state = entryState(entry)
 
-      return state === 'connected' || state === 'available'
-    })
-    .sort((a, b) => STATE_ORDER[entryState(a)] - STATE_ORDER[entryState(b)] || a.rank - b.rank)
-    .slice(0, limit)
+    return state === 'connected' || state === 'available'
+  })
+
+  return (ready.length > 0 ? ready : byRank).slice(0, limit)
 }
 
 /** Fold text the way search terms are folded. */
