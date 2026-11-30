@@ -31,38 +31,57 @@ tag; publish a new version when the source changes. Maintainers must restrict cr
 
 ## Desktop
 
-`release-desktop.yml` builds macOS (arm64 and x64), Windows (x64 and arm64),
-and Linux AppImages (x64 and arm64), including the pinned local runtime.
-macOS builds must be signed and notarized. Windows and Linux builds are unsigned.
-Artifacts and update manifests use the S3 publish destination already defined in
-`apps/desktop/package.json`. The two macOS archs build in parallel, and
-`latest-mac.yml`, which lists both, is published only after every platform build
-succeeds. A GitHub Release links to the downloads only after
-all platform builds succeed. A failed platform can leave other platforms already
-published; retry the same tag to finish it.
+`release-desktop.yml` retains the existing Windows and Linux release path. It no
+longer builds, announces, or publishes macOS artifacts.
 
-Before the first release, a repository administrator must configure the
-`desktop-release` GitHub Environment:
+macOS arm64 releases use the native
+`apps/desktop/scripts/release-macos.mjs` operator and the public
+`thenewbinary/cerin-desktop-releases` repository. The app has no GitHub token:
+`electron-updater` reads the public release and its `latest-mac.yml` asset. The
+separate distribution repository keeps this channel independent of CLI, backend,
+iOS, and other releases in the source repository.
 
-- Require maintainer approval, prevent self-review, and disable administrator
-  bypass. Allow deployments from the `main` branch only. CLI builds reuse this
-  environment for Developer ID signing.
-- Store `MAC_CERTS` (base64 Developer ID certificate), `MAC_CERTS_PASSWORD`,
-  `APPLE_API_KEY_BASE64` (base64 App Store Connect `.p8` key), `APPLE_API_KEY_ID`,
-  `APPLE_API_ISSUER`, and `APPLE_TEAM_ID` as Environment secrets.
-- Store `AWS_RELEASE_ROLE_ARN` as an Environment secret. Configure the role to
-  trust GitHub Actions OIDC only for this repository and `desktop-release`, with
-  audience `sts.amazonaws.com`. Match the repository's actual subject format,
-  including immutable owner and repository IDs when enabled. Scope permissions
-  to uploading release objects and reading the macOS update manifest in the
-  configured distribution prefix. The workflow obtains short-lived credentials;
-  do not configure long-lived AWS keys or production deployment credentials.
+The operator requires:
 
-Do not store secret values in the workflow, documentation, repository variables,
-or repository-level secrets. The notarization key is written to a private
-runner-temporary file and removed after packaging. External pull requests never
-run this release workflow. The macOS update manifest carries Darwin 21 as its
-minimum system version, matching macOS 12 in the package configuration.
+- A clean source checkout at `origin/main`, with the review tag `vX.Y.Z` at that
+  exact commit and the package version set to `X.Y.Z`.
+- The existing Developer ID Application identity in the login keychain and the
+  `cerin-platform-notary` `notarytool` profile. Private keys are not exported and
+  the app receives no token.
+- A current `build/local-runtime/darwin-arm64` bundle for the release commit.
+- A public dedicated release repository and authenticated `gh` CLI.
+- `CERIN_RELEASE_WORK_ROOT` under `/Volumes/Lexar`; build caches live under its
+  `cache` directory.
+- A separately mounted `/Volumes/Lexar` volume and at least 20 GiB free on `/`.
+
+For a branch-local, provider-free smoke check, run
+`node apps/desktop/scripts/release-macos.mjs verify <artifact-directory> --local`
+against a signed, un-notarized payload.
+
+From `apps/desktop`, prepare and verify a complete draft:
+
+```bash
+pnpm release
+```
+
+This builds the signed arm64 ZIP and DMG, notarizes and staples the app, notarizes
+and staples the final DMG separately, creates a draft release, uploads all assets,
+and downloads them again for validation. It does not publish the draft or replace
+the public latest release. The DMG is excluded from `latest-mac.yml`;
+`electron-updater` installs from the ZIP. This keeps the manifest SHA-512 tied to
+the final ZIP when DMG stapling changes the DMG bytes.
+
+After the targeted review of the complete draft:
+
+```bash
+pnpm release:macos:publish
+```
+
+Only this publish command makes the release public: it downloads and revalidates
+every draft asset, then marks the release stable, non-prerelease, and latest.
+Existing 0.137.2 installations have no embedded feed and cannot update themselves;
+the first corrected build must be installed once. `0.137.3` is that bootstrap and
+`0.137.4` is the first automatic update acceptance pair.
 
 ## Self-hosted Backend image
 

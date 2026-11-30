@@ -81,3 +81,38 @@ test('the gate runs only from main and returns the commit it verified', () => {
   assert.match(gate, /bash scripts\/verify-release-provenance\.sh "\$SHA"\n {10}echo "sha=\$SHA"/u)
   assert.match(gate, /value: \$\{\{ jobs\.verify\.outputs\.sha \}\}/u)
 })
+
+test('Desktop keeps its macOS feed isolated from the other-platform workflow', () => {
+  const pkg = JSON.parse(
+    readFileSync(new URL('../apps/desktop/package.json', import.meta.url), 'utf8'),
+  )
+  const workflow = read('release-desktop.yml')
+  const macTargets = pkg.build.mac.target.map((target) => target.arch)
+
+  assert.equal(pkg.build.publish, null)
+  assert.equal(pkg.build.mac.identity, 'Cerin Labs, LLC (MT4V6HEGSU)')
+  assert.deepEqual(macTargets, [['arm64'], ['arm64']])
+  assert.deepEqual(pkg.build.mac.publish, [
+    {
+      provider: 'github',
+      owner: 'thenewbinary',
+      repo: 'cerin-desktop-releases',
+      channel: 'latest',
+      tagNamePrefix: 'v',
+      private: false,
+    },
+  ])
+  assert.equal(pkg.build.dmg.sign, true)
+  assert.equal(pkg.build.dmg.writeUpdateInfo, false)
+  assert.equal(pkg.scripts.release, 'node scripts/release-macos.mjs prepare')
+  assert.doesNotMatch(
+    workflow,
+    /matrix\.platform == 'mac'|mac-update-manifest|MAC_CERTS|APPLE_API_KEY|macOS/u,
+  )
+  assert.match(workflow, /windows-2025/u)
+  assert.match(workflow, /ubuntu-24\.04-arm/u)
+  assert.match(workflow, /Windows builds are signed\. Linux builds are unsigned\./u)
+  assert.match(workflow, /BASE='https:\/\/cerin-releases\.s3\.amazonaws\.com\/desktop'/u)
+  for (const asset of ['x64.exe', 'arm64.exe', 'x86_64.AppImage', 'arm64.AppImage'])
+    assert.match(workflow, new RegExp(`Cerin-\\$VERSION-${asset.replace('.', '\\.')}`, 'u'))
+})

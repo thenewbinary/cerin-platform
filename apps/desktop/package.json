@@ -1,7 +1,7 @@
 {
   "name": "k8s-gui",
   "private": true,
-  "version": "0.137.2",
+  "version": "0.137.3",
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -11,7 +11,8 @@
     "test": "node --experimental-strip-types --experimental-test-module-mocks --test \"electron/**/*.test.ts\" \"src/**/*.test.ts\" \"local-runtime/*.test.mjs\"",
     "electron:build": "vite build && electron-builder",
     "electron:start": "electron .",
-    "release": "vite build && electron-builder --publish always",
+    "release": "node scripts/release-macos.mjs prepare",
+    "release:macos:publish": "node scripts/release-macos.mjs publish",
     "local-runtime:prepare": "node local-runtime/prepare.mjs",
     "postinstall": "node scripts/prepare-terminal.mjs",
     "test:ui": "node scripts/test-ui.mjs"
@@ -123,19 +124,18 @@
       }
     ],
     "mac": {
+      "identity": "Cerin Labs, LLC (MT4V6HEGSU)",
       "target": [
         {
           "target": "zip",
           "arch": [
-            "arm64",
-            "x64"
+            "arm64"
           ]
         },
         {
           "target": "dmg",
           "arch": [
-            "arm64",
-            "x64"
+            "arm64"
           ]
         }
       ],
@@ -161,6 +161,16 @@
         "NSMicrophoneUsageDescription": "Cerin uses the microphone for voice input in the composer."
       },
       "notarize": true,
+      "publish": [
+        {
+          "provider": "github",
+          "owner": "thenewbinary",
+          "repo": "cerin-desktop-releases",
+          "channel": "latest",
+          "tagNamePrefix": "v",
+          "private": false
+        }
+      ],
       "binaries": [
         "Contents/Resources/local-runtime/cua-permission",
         "Contents/Resources/local-runtime/mac-screen-host"
@@ -184,6 +194,10 @@
       ],
       "category": "Development",
       "icon": "build/icon.png"
+    },
+    "dmg": {
+      "sign": true,
+      "writeUpdateInfo": false
     },
     "publish": null,
     "extraResources": [

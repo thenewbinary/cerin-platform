@@ -96,7 +96,8 @@ async function downloadNewest() {
     setUpdaterState({
       kind: 'ready',
       version,
-      installerUrl: version === failedVersion ? installerUrl() : null,
+      installerUrl:
+        version === failedVersion ? installerUrl(version, process.platform, process.arch) : null,
     })
   } catch {
     // A failed check leaves a ready update on offer; a failed download leaves none.
@@ -154,12 +155,15 @@ function isOlder(a: string, b: string): boolean {
   return false
 }
 
-/** The installer for this platform and architecture, from the Cerin download page. */
-function installerUrl(): string {
-  const platform = { darwin: 'mac', win32: 'windows' }[process.platform as string] ?? 'linux'
-  const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+/** The published installer for a failed restart on this platform and architecture. */
+export function installerUrl(version: string, platform: NodeJS.Platform, arch: string): string {
+  if (platform === 'darwin')
+    return `https://github.com/thenewbinary/cerin-desktop-releases/releases/download/v${version}/Cerin-${version}-arm64.dmg`
 
-  return `https://platform.cerin.ai/api/desktop/download?platform=${platform}&arch=${arch}`
+  const downloadPlatform = platform === 'win32' ? 'windows' : 'linux'
+  const downloadArch = arch === 'arm64' ? 'arm64' : 'x64'
+
+  return `https://platform.cerin.ai/api/desktop/download?platform=${downloadPlatform}&arch=${downloadArch}`
 }
 
 export function startUpdatePolling() {
