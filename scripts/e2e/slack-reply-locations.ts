@@ -10,11 +10,8 @@ export async function shootSettings(page: Page, file: string, bot: string) {
     document.documentElement.classList.remove('dark')
     document.documentElement.classList.add('light')
   })
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  await page
-    .getByRole('button', { name: /^Open Slack/ })
-    .first()
-    .click()
+  await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
+  await page.locator('[data-service-row="slack"]').click()
   const channels = page.getByText('Connected channels').first()
 
   await channels.waitFor()

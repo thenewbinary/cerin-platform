@@ -67,6 +67,7 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'DELETE', path: /^\/slack\/mappings\/[^/]+\/[^/]+(?:\/bots\/[^/]+)?$/u },
   { method: 'GET', path: /^\/members(?:\/[^/]+)?$/u },
   { method: 'GET', path: /^\/personal-credentials\/[^/]+\/token$/u },
+  { method: 'GET', path: /^\/composio\/tools$/u },
   { method: 'POST', path: /^\/composio\/execute$/u },
   { method: '*', path: /^\/(?:cost-)?dashboards(?:\/|$)/u },
   { method: '*', path: /^\/architecture-diagrams(?:\/|$)/u },

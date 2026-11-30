@@ -1,6 +1,10 @@
 import { ipcRenderer } from 'electron'
 
 export const teamDataApi = {
+  homeActivity: (teamId: string, range: '7d' | '30d', timeZone: string) =>
+    ipcRenderer.invoke('home:activity', teamId, range, timeZone),
+  homeCalendar: (teamId: string) => ipcRenderer.invoke('home:calendar', teamId),
+
   atlasPreviewTeamImport: () => ipcRenderer.invoke('atlas:previewTeamImport'),
   atlasConfirmTeamImport: (token: string, sourceMember?: string) =>
     ipcRenderer.invoke('atlas:confirmTeamImport', token, sourceMember),

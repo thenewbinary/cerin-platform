@@ -1,6 +1,4 @@
 // The OAuth code exchange shared by the GitHub and Google team-client flows.
-import { publicBackendUrl } from '@/lib/claude-code-preview/runtime-backend-url'
-import { AppError } from '@/lib/errors'
 
 import { pkceFlow } from './pkce'
 import { open, seal } from './seal'
@@ -8,16 +6,33 @@ import { open, seal } from './seal'
 import type { ProviderTokens } from './github'
 import type { getTeamMembership } from '@/lib/identity'
 import type {
+  NativePersonalCredentialProvider,
   PersonalCredential,
   PersonalCredentialPendingOAuth,
   PersonalCredentialProvider,
 } from '@/models'
 
-export const NAMES: Record<PersonalCredentialProvider, string> = {
+import { publicBackendUrl } from '@/lib/claude-code-preview/runtime-backend-url'
+import { AppError } from '@/lib/errors'
+
+export const NAMES: Record<NativePersonalCredentialProvider, string> = {
   github: 'GitHub',
   gmail: 'Gmail',
   'google-drive': 'Google Drive',
   'google-calendar': 'Google Calendar',
+}
+
+export function providerName(provider: PersonalCredentialProvider): string {
+  if (provider in NAMES) {
+    return NAMES[provider as NativePersonalCredentialProvider] ?? provider
+  }
+  const toolkit = provider.startsWith('composio:') ? provider.slice('composio:'.length) : provider
+
+  return toolkit
+    .split(/[_-]/u)
+    .filter(Boolean)
+    .map((part) => (part[0]?.toUpperCase() ?? '') + part.slice(1))
+    .join(' ')
 }
 
 /** The callback is on the backend's public origin (CERIN_PUBLIC_BACKEND_URL). */
@@ -25,7 +40,7 @@ export function callbackUrl(provider: PersonalCredentialProvider): string | null
   const base = publicBackendUrl()
 
   return base?.startsWith('https://')
-    ? `${base.replace(/\/$/u, '')}/personal-credentials/${provider}/callback`
+    ? `${base.replace(/\/$/u, '')}/personal-credentials/${encodeURIComponent(provider)}/callback`
     : null
 }
 
@@ -33,7 +48,7 @@ export function notConfigured(provider: PersonalCredentialProvider): AppError {
   return new AppError(
     503,
     'personal_credential_not_configured',
-    `Personal Credentials for ${NAMES[provider]} are not configured on this server`,
+    `Personal Credentials for ${providerName(provider)} are not configured on this server`,
   )
 }
 

@@ -221,8 +221,9 @@ function SelectionButton({
             sections={sections}
             value={value}
             unseen={unseen}
+            showOwn={Boolean(personalIdentity)}
             personal={personalIdentity && menuOpen ? personal : null}
-            ownCredentials={options.personalCredentials ?? []}
+            options={options}
             onChange={onChange}
           />
         )}

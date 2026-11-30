@@ -1,10 +1,14 @@
 import * as atlas from '../atlas'
+import { homeActivity, homeCalendar } from '../atlas/business-home'
 
 import type { DashboardViewRange } from '../../src/dashboards/schema'
 
 // Dashboards: the list (and, for an Administrator, those left by former members),
 // a dashboard and its refresh, its panels, and their alerts.
 export const dashboardChannels = {
+  'home:activity': (_e: unknown, teamId: string, range: string, timeZone: string) =>
+    homeActivity(teamId, range, timeZone),
+  'home:calendar': (_e: unknown, teamId: string) => homeCalendar(teamId),
   'dashboards:list': (_e: unknown, teamId: string) => atlas.dashboardsList(teamId),
   'dashboards:former-members': (_e: unknown, teamId: string) =>
     atlas.dashboardsFormerMembers(teamId),

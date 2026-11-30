@@ -1,7 +1,6 @@
+/* eslint-disable max-lines -- decision tool schemas and their one card vocabulary are kept aligned */
 import { tool } from 'ai'
 import { z } from 'zod'
-
-import { PERSONAL_CREDENTIAL_PROVIDERS } from '@/models/personal-credentials'
 
 import { aboutField } from './decision-about'
 import {
@@ -14,11 +13,13 @@ import {
   requestIdField,
 } from './decision-fields'
 import { secretFieldsProblem, secretInstruction, secretSchema } from './decision-secrets'
-import { labelField, withLabel } from './labeling'
+import { labelField } from './labeling'
 
 import type { ExplicitUserDecision } from './types'
 import type { AgentSessionOrigin } from '@/lib/agent/message-origin'
 import type { SelectionKey } from '@/lib/claude-code-preview/credential-lister'
+
+import { isPersonalCredentialProvider } from '@/models/personal-credential-providers'
 
 // Connectors the desktop's in-chat Connect card can bind and then select for the
 // conversation, each with the field of the conversation's credential selection
@@ -62,7 +63,10 @@ export type ConnectableProvider = keyof typeof CONNECTABLE_PROVIDERS
 
 /** The member's own credential, named as list_credentials names it: only its selection answers. */
 export const PERSONAL_CREDENTIAL_REF = z
-  .object({ provider: z.literal('personal'), id: z.enum(PERSONAL_CREDENTIAL_PROVIDERS) })
+  .object({
+    provider: z.literal('personal'),
+    id: z.string().refine(isPersonalCredentialProvider, 'Unsupported Personal Credential provider'),
+  })
   .strict()
 
 export type PersonalCredentialRef = z.infer<typeof PERSONAL_CREDENTIAL_REF>
@@ -97,7 +101,7 @@ export function integrationTargetProblem(input: {
 }): string | null {
   if (input.credentials === undefined) return null
   if (!Array.isArray(input.credentials) || !input.credentials.every(isPersonalCredentialRef)) {
-    return "`credentials` names only the member's own credential, {provider: 'personal', id} with id one of github, linear, gmail, google-drive, google-calendar; ask for team access with `providers`."
+    return "`credentials` names only a member's own credential, {provider: 'personal', id} using a supported provider id from list_credentials; ask for team access with `providers`."
   }
   if (input.providers !== undefined) {
     return "Pass either `providers` (any access of that kind, a team binding included) or `credentials` (only the member's own), not both: ask one question per target."
@@ -164,25 +168,25 @@ export function createUserDecisionTools(deps: UserDecisionDeps): Record<string, 
   if (agentOrigin === 'user' && onExplicitUserDecision) {
     userDecisionTools.request_user_decision = tool({
       description:
-        'Ask the user a choice only they can make, as a card they answer in the conversation or their Inbox. ' +
-        'Use this ONLY for a real preference, approval for a risky/costly/irreversible action, a credential or secret the tools cannot obtain, an integration the user must connect, or a material risk tradeoff. ' +
-        'Do not use it for facts you can inspect, safe read-only work, optional follow-ups, or to avoid finishing the task. ' +
-        'For an integration or cloud account the task needs that is not connected, or not selected for this conversation, use category `integration` with `providers`: the Desktop app shows a Connect card. ' +
-        "`providers` asks for any access of that kind: a team binding answers it too. For the member's own credential that list_credentials shows under `notSelected` (provider `personal`), pass it in `credentials` as that (provider, id) pair instead: only selecting it answers the question. Ask for it only when the task needs the member's own token, not to act as them on a team binding. " +
-        'Never ask in a free-text question to tick a credential in the picker: only a question with `providers` resolves itself, and resumes you, once that credential is selected, by the user or by a parent agent. ' +
-        'Name only providers the task actually needs. Do not use `providers` when the credential is already selected and a call fails with AccessDenied or 403 (connecting another account does not fix missing permissions), or for MCP servers. ' +
-        'For an API key, password or other secret only the user can type, use category `credential` with `secretName`: in the Desktop app the user then gets a masked input that writes the value to a file on this runtime, never into the conversation. Never ask the user to paste a secret into chat. ' +
-        "When you are filling in a form on a website and it needs the user's own details (an ID number, a date of birth, a booking reference), ask for all of them in one such card: add `fields`, one per detail, and `site`, the host they will be entered on. Decide the page's other options yourself, then enter the saved values with local_browser `fill`. " +
-        (COMPUTER_CARDS
-          ? "For a step on your desktop that only the person can do, such as a sign-in whose password you do not have, open the page on your desktop (the cerin-desktop tools), then use category `computer`: the user gets a card with a live view of that desktop and Take over, I'm done and Skip, and your input tools on it wait while they hold it. Say in `body` what they need to do there. Do not set `options`; the card has its own. "
-          : '') +
-        'Put choices in `options`, never in the question text. The user can always answer in their own words instead. ' +
-        'Ask related questions together in one call through `questions` rather than one card after another. ' +
-        "Write `question`, `body` and `options` in the user's language from the Response language section, even when the messages you received are in another language: the user reads the card, not your prompt. " +
-        'The card is listed in the Inbox until answered, so `body` must hold all they need to decide, without the chat. It is required, except for `credential` and `integration` questions, whose own card explains them. ' +
-        'When it is about a PR or issue linked with bind_session_resource, or another of your conversations (a sub-agent thread, or the session that will act on the answer), name them in `about`: their changes then remind you of the question, to withdraw or update it, and the conversations named are told the answer too, so they need not ask again. ' +
-        'The result carries a `requestId`; while the question is open, update_user_decision corrects it and withdraw_user_decision removes it once it no longer applies. ' +
-        'After it returns, never make the choice yourself or do the work that depends on it. You may continue with work that does not depend on the answer, or end your turn: the answer arrives as a new message either way.',
+        `Ask the user a choice only they can make, as a card they answer in the conversation or their Inbox. ` +
+        `Use this ONLY for a real preference, approval for a risky/costly/irreversible action, a credential or secret the tools cannot obtain, an integration the user must connect, or a material risk tradeoff. ` +
+        `Do not use it for facts you can inspect, safe read-only work, optional follow-ups, or to avoid finishing the task. ` +
+        `For an integration or cloud account the task needs that is not connected, or not selected for this conversation, use category \`integration\` with \`providers\`: the Desktop app shows a Connect card. ` +
+        `\`providers\` asks for any access of that kind: a team binding answers it too. For the member's own credential that list_credentials shows under \`notSelected\` (provider \`personal\`), pass it in \`credentials\` as that (provider, id) pair instead: only selecting it answers the question. Ask for it only when the task needs the member's own token, not to act as them on a team binding. ` +
+        `Never ask in a free-text question to tick a credential in the picker: only a question with \`providers\` resolves itself, and resumes you, once that credential is selected, by the user or by a parent agent. ` +
+        `Name only providers the task actually needs. Do not use \`providers\` when the credential is already selected and a call fails with AccessDenied or 403 (connecting another account does not fix missing permissions), or for MCP servers. ` +
+        `For an API key, password or other secret only the user can type, use category \`credential\` with \`secretName\`: in the Desktop app the user then gets a masked input that writes the value to a file on this runtime, never into the conversation. Never ask the user to paste a secret into chat. ` +
+        `When you are filling in a form on a website and it needs the user's own details (an ID number, a date of birth, a booking reference), ask for all of them in one such card: add \`fields\`, one per detail, and \`site\`, the host they will be entered on. Decide the page's other options yourself, then enter the saved values with local_browser \`fill\`. ${
+          COMPUTER_CARDS
+            ? "For a step on your desktop that only the person can do, such as a sign-in whose password you do not have, open the page on your desktop (the cerin-desktop tools), then use category `computer`: the user gets a card with a live view of that desktop and Take over, I'm done and Skip, and your input tools on it wait while they hold it. Say in `body` what they need to do there. Do not set `options`; the card has its own. "
+            : ''
+        }Put choices in \`options\`, never in the question text. The user can always answer in their own words instead. ` +
+        `Ask related questions together in one call through \`questions\` rather than one card after another. ` +
+        `Write \`question\`, \`body\` and \`options\` in the user's language from the Response language section, even when the messages you received are in another language: the user reads the card, not your prompt. ` +
+        `The card is listed in the Inbox until answered, so \`body\` must hold all they need to decide, without the chat. It is required, except for \`credential\` and \`integration\` questions, whose own card explains them. ` +
+        `When it is about a PR or issue linked with bind_session_resource, or another of your conversations (a sub-agent thread, or the session that will act on the answer), name them in \`about\`: their changes then remind you of the question, to withdraw or update it, and the conversations named are told the answer too, so they need not ask again. ` +
+        `The result carries a \`requestId\`; while the question is open, update_user_decision corrects it and withdraw_user_decision removes it once it no longer applies. ` +
+        `After it returns, never make the choice yourself or do the work that depends on it. You may continue with work that does not depend on the answer, or end your turn: the answer arrives as a new message either way.`,
       // Strict: a misnamed field, e.g. `choices` for `options`, is refused rather than dropped.
       inputSchema: z
         .strictObject({

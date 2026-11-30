@@ -1,16 +1,6 @@
 import { ObjectId } from 'mongodb'
 
-import { agentConversations, credentialSource } from '@/lib/agent/db'
-import { agentSubjectId } from '@/lib/agents/identity'
-import { canMintCredentials, isCloudCredentialPath } from '@/lib/byos/credential-role'
-import { dashboardPanelIdFromSessionId } from '@/lib/dashboards/panel-principal'
-import { AppError } from '@/lib/errors'
-import { PERSONAL_CREDENTIAL_PROVIDERS, dashboardPanels } from '@/models'
-import { allCredentialAccessFromOptions, withAllExpanded } from '@/routes/agent/credential-access'
-import { getAgentCredentialOptions } from '@/routes/agent/credential-options'
-
 import type { AgentRef } from '@/lib/agents/identity'
-import type { PersonalCredentialProvider } from '@/models'
 import type {
   AuthVariables,
   AwsAccountVariables,
@@ -31,8 +21,18 @@ import type {
   TeamAuthVariables,
   ZeaburProviderVariables,
 } from '@/middleware/auth'
+import type { PersonalCredentialProvider } from '@/models'
 import type { AgentCredentialOptions } from '@/routes/agent/types'
 import type { MiddlewareHandler } from 'hono'
+
+import { agentConversations, credentialSource } from '@/lib/agent/db'
+import { agentSubjectId } from '@/lib/agents/identity'
+import { canMintCredentials, isCloudCredentialPath } from '@/lib/byos/credential-role'
+import { dashboardPanelIdFromSessionId } from '@/lib/dashboards/panel-principal'
+import { AppError } from '@/lib/errors'
+import { dashboardPanels, isPersonalCredentialProvider } from '@/models'
+import { allCredentialAccessFromOptions, withAllExpanded } from '@/routes/agent/credential-access'
+import { getAgentCredentialOptions } from '@/routes/agent/credential-options'
 
 export type AgentVars = AuthVariables & {
   agent: AgentRef
@@ -257,8 +257,7 @@ export function normalizeCredentialAccess(
     cloudflareAccountIds: credentialIds(access?.cloudflareAccountIds),
     instaboxAccountIds: optionalCredentialIds(access?.instaboxAccountIds),
     personalCredentialIds: optionalCredentialIds(access?.personalCredentialIds)?.filter(
-      (id): id is PersonalCredentialProvider =>
-        (PERSONAL_CREDENTIAL_PROVIDERS as readonly string[]).includes(id),
+      (id): id is PersonalCredentialProvider => isPersonalCredentialProvider(id),
     ),
     deviceIds: credentialIds(access?.deviceIds),
   }

@@ -97,7 +97,7 @@ export function WorkspacePageToolbar({
         }
         onRefresh={onRefresh}
         hasControls={toolbarHasControls}
-        showFilter={showListControls}
+        showFilter={showListControls && activeTab?.active !== 'team.morning-paper'}
         namespaces={showListControls && scope.kind === 'cluster' ? namespaces : undefined}
         namespacesLoading={activeTab?.namespacesState === 'loading'}
         namespacesTruncated={activeTab?.namespacesTruncated}

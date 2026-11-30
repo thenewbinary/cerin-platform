@@ -32,6 +32,7 @@ import { mostRecentlyFocusedVisibleAppWindow } from './windows'
 
 import type { PastedAttachmentPayload } from './dialogs'
 import type { ThemeSource } from './theme'
+import type { BusinessConnectorCatalogQuery } from '../../src/types/business-connectors'
 import type { PersonalCredentialProvider } from '../../src/types/team'
 import type { IpcMainInvokeEvent } from 'electron'
 
@@ -52,6 +53,17 @@ export const appChannels = {
     teamId?: string,
     connectionId?: string,
   ) => atlas.deletePersonalCredential(provider, teamId, connectionId),
+  'atlas:listConnectorCatalog': (
+    _e: unknown,
+    teamId: string,
+    query: BusinessConnectorCatalogQuery,
+  ) => atlas.listConnectorCatalog(teamId, query),
+  'atlas:listConnectorTools': (
+    _e: unknown,
+    teamId: string,
+    provider: PersonalCredentialProvider,
+    cursor?: string,
+  ) => atlas.listConnectorTools(teamId, provider, cursor),
   'atlas:listSignInSessions': () => atlas.listSignInSessions(),
   'atlas:signOutSession': (_e: unknown, id: string) => atlas.signOutSession(id),
   'atlas:signOutOtherSessions': () => atlas.signOutOtherSessions(),

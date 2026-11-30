@@ -1,3 +1,4 @@
+import { businessConnectorApiOperations } from './business-connectors'
 import { conversationSettingsApiOperations } from './conversation-settings'
 import { credentialApiOperations } from './credentials'
 import { databaseConnectionApiOperations } from './database-connections'
@@ -9,6 +10,7 @@ import { triggerHistoryApiOperations } from './trigger-history'
 import { zeaburProviderApiOperations } from './zeabur-providers'
 
 export const atlasApiOperations = [
+  ...businessConnectorApiOperations,
   ...credentialApiOperations,
   ...conversationSettingsApiOperations,
   ...zeaburProviderApiOperations,

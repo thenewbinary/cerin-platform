@@ -142,6 +142,7 @@ export const AssistantMessage = memo(
             currentUrl={currentUrl}
             onLinkClick={onOpenCerinLink}
             renderLink={renderAgentLink}
+            structuredVisuals
           >
             {p.text}
           </MessageResponse>

@@ -8,6 +8,7 @@ import { MessageResponse } from '../agent/MessageResponse'
 import { linkMentions } from '../agent/panel/messageMentionText'
 import { parseMessageMetadata } from '../agent/panel/messageMetadata'
 import { ReplyQuote } from '../agent/panel/ReplyQuote'
+import { mapOutsideVisualFences } from '../agent/visual/visualFences'
 import { Avatar } from '../Avatar'
 
 import { ChannelFiles } from './ChannelFiles'
@@ -78,15 +79,22 @@ export function ChannelMessage({
   const { sender } = metadata
   const agentId = sender.type === 'agent' ? (metadata.sourceSessionId ?? sender.id) : null
   const open = agentId && ownAgent ? () => onOpenSession(agentId) : null
+  // People last, so a person keeps a name an agent shares.
+  const mentions = [...(links.agentMentions ?? []), ...(metadata.mentions ?? [])]
+  // An agent's post may carry one inline visual; its program is left exactly as written.
+  const fromAgent = sender.type === 'agent'
   const body = (
     <MessageResponse
       teamId={teamId}
       className="[&_p]:whitespace-pre-wrap"
       renderLink={links.renderLink}
       onLinkClick={links.onLinkClick}
+      structuredVisuals={fromAgent}
+      visualAuthor={fromAgent ? sender.displayName : undefined}
     >
-      {/* People last, so a person keeps a name an agent shares. */}
-      {linkMentions(text, [...(links.agentMentions ?? []), ...(metadata.mentions ?? [])])}
+      {fromAgent
+        ? mapOutsideVisualFences(text, (segment) => linkMentions(segment, mentions))
+        : linkMentions(text, mentions)}
     </MessageResponse>
   )
 

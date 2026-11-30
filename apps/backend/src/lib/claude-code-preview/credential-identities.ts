@@ -1,6 +1,8 @@
 import type { SessionCredentials } from './credential-lister'
 import type { AgentCredentialOptions, AgentCredentialSelection } from '@/routes/agent/types'
 
+import { providerName } from '@/lib/personal-credentials/exchange'
+
 export function describeCredentialIdentities(
   credentials: SessionCredentials,
   selection: AgentCredentialSelection,
@@ -19,7 +21,10 @@ export function describeCredentialIdentities(
 
     return {
       ...entry,
-      identityPreference: { kind: 'personal' as const, login: personal.login },
+      identityPreference: {
+        kind: 'personal' as const,
+        login: personal.login ?? providerName(provider),
+      },
     }
   })
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { intersectTriggerCredentialAccess } from '@/lib/agent/trigger-credential-access'
 import { options } from '@/lib/test/credential-options-fixture'
 import { useCredentialOptions } from '@/lib/test/doubles/credential-options'
 
@@ -30,6 +31,30 @@ describe('resolveTriggerCredentialAccess', () => {
     expect(unset.personalCredentialIds).toBeUndefined()
     expect(unset.githubInstallationIds).toBeUndefined()
   })
+
+  test('a generic provider is included by All and preserved by a narrowed Trigger scope', async () => {
+    options.personalCredentials.push({
+      id: 'composio:quickbooks',
+      provider: 'composio:quickbooks',
+      login: null,
+      name: 'QuickBooks',
+      accountCount: 1,
+    })
+
+    try {
+      const trigger = await resolveTriggerCredentialAccess('team-1', 'principal')
+
+      expect(trigger.personalCredentialIds).toContain('composio:quickbooks')
+      const narrowed = intersectTriggerCredentialAccess(
+        { ...trigger, personalCredentialIds: ['composio:quickbooks'] },
+        trigger,
+      )
+
+      expect(narrowed.personalCredentialIds).toEqual(['composio:quickbooks'])
+    } finally {
+      options.personalCredentials.pop()
+    }
+  })
 })
 
 test("a new Bot's default is All: everything its owner may use, and ones added later", async () => {
@@ -41,4 +66,20 @@ test("a new Bot's default is All: everything its owner may use, and ones added l
   expect(access.deviceIds).toEqual(['mac'])
   expect(access.resendIntegrationIds).toEqual(['mail'])
   expect(access).toMatchObject({ allCredentials: true, allDevices: true })
+})
+
+test('a member with only Personal Credentials still produces usable defaults', async () => {
+  const { hasCredentialOptions } = await import('./credential-access')
+  const original = structuredClone(options) as unknown as Record<string, unknown>
+  const mutable = options as unknown as Record<string, unknown>
+
+  try {
+    for (const [key, value] of Object.entries(mutable)) {
+      if (Array.isArray(value) && key !== 'personalCredentials') mutable[key] = []
+    }
+    expect(hasCredentialOptions(options)).toBe(true)
+  } finally {
+    for (const key of Object.keys(mutable)) delete mutable[key]
+    Object.assign(mutable, original)
+  }
 })

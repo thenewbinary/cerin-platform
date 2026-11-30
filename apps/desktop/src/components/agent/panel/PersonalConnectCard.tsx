@@ -3,7 +3,7 @@ import { useContext } from 'react'
 import { ConnectCardContext } from './connectCardContext'
 import { personalConnectStatus } from './connectCardModel'
 import { ConnectHeader, ConnectRow } from './ConnectCardRows'
-import { setPersonalOnly } from './personalIdentity'
+import { ownProviders, setPersonalOnly } from './personalIdentity'
 
 import type { ConnectRowStatus } from './connectCardModel'
 import type { PersonalCredentialProvider } from '../../../types'
@@ -33,6 +33,12 @@ export function PersonalConnectCard({
     credentials
       ? personalConnectStatus(provider, credentials.value, credentials.options.personalCredentials)
       : 'idle'
+  // Catalog providers are named by the access options once connected.
+  const names = new Map(
+    ownProviders(credentials?.options ?? { personalCredentials: [] }).flatMap((row) =>
+      row.name ? [[row.provider, row.name] as const] : [],
+    ),
+  )
 
   return (
     <div
@@ -40,7 +46,7 @@ export function PersonalConnectCard({
       data-decision-question={reason || undefined}
       className="overflow-hidden rounded-xl surface-raised bg-surface-raised"
     >
-      <ConnectHeader providers={providers} reason={reason} />
+      <ConnectHeader providers={providers} reason={reason} names={names} />
       <ul>
         {providers.map((provider) => {
           const status = statusOf(provider)
@@ -49,6 +55,7 @@ export function PersonalConnectCard({
             <ConnectRow
               key={provider}
               provider={provider}
+              name={names.get(provider)}
               status={status}
               interactive={interactive && status !== 'idle'}
               onUse={() =>

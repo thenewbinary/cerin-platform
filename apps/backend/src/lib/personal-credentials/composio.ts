@@ -1,16 +1,24 @@
+/* eslint-disable max-lines -- existing Google flow and exact generic account binding share one provider protocol */
 // Gmail, Google Drive and Google Calendar through Composio-managed auth, for
 // teams that have not added their own Google OAuth client. Composio holds the Google grant;
 // Cerin keeps only the connected account id and runs tools through it with
 // its own server-side API key. https://docs.composio.dev/docs/authenticating-users
-import { composioAuthConfigId, composioRequest as call } from '@/lib/composio'
-import { AppError } from '@/lib/errors'
-import { personalCredentialPendingOAuth } from '@/models'
+import { randomBytes } from 'node:crypto'
 
 import { notConfigured } from './exchange'
 import { googleComposioEnabled } from './google'
 
 import type { GoogleProvider } from './google'
-import type { PersonalCredentialPendingOAuth } from '@/models'
+import type { ComposioGenericAuthMode } from '@/lib/composio'
+import type { PersonalCredentialPendingOAuth, PersonalCredentialProvider } from '@/models'
+
+import {
+  composioRequest as call,
+  listComposioAuthConfigs,
+  resolveExactComposioAuthConfig,
+} from '@/lib/composio'
+import { AppError } from '@/lib/errors'
+import { personalCredentialPendingOAuth } from '@/models'
 
 const PROFILE: Record<
   GoogleProvider,
@@ -79,24 +87,271 @@ export function composioToolProvider(tool: string): GoogleProvider | null {
 /** Connected accounts are per Cerin team and member, like the team-client grants. */
 export const composioUserId = (teamId: string, userId: string) => `${teamId}:${userId}`
 
+export type GenericComposioAccount = {
+  id: string
+  status?: string
+  user_id?: string
+  toolkit?: { slug?: string }
+  auth_config?: { id?: string; auth_scheme?: string }
+}
+
+async function genericAccount(accountId: string): Promise<GenericComposioAccount> {
+  return call<GenericComposioAccount>('GET', `/connected_accounts/${encodeURIComponent(accountId)}`)
+}
+
+export async function verifyGenericComposioAccount(args: {
+  accountId: string
+  userId: string
+  teamId: string
+  toolkit: string
+  authConfigId: string
+  authScheme: string
+}): Promise<GenericComposioAccount> {
+  const account = await genericAccount(args.accountId)
+
+  if (
+    account.id !== args.accountId ||
+    account.status !== 'ACTIVE' ||
+    account.user_id !== composioUserId(args.teamId, args.userId) ||
+    account.toolkit?.slug !== args.toolkit ||
+    account.auth_config?.id !== args.authConfigId ||
+    account.auth_config?.auth_scheme?.toUpperCase() !== args.authScheme.toUpperCase()
+  ) {
+    throw new AppError(
+      409,
+      'composio_connection_binding_mismatch',
+      "This connection couldn't be confirmed. Try connecting again.",
+    )
+  }
+
+  return account
+}
+
+/**
+ * Legacy Google executions follow the account's actual config. A stored pin
+ * must match it; an older record without a pin gets one from the account. The
+ * lookup is by that exact config id, never the newest or only managed config.
+ */
+export async function verifyCompatibleGoogleComposioAccount(args: {
+  accountId: string
+  userId: string
+  teamId: string
+  toolkit: string
+  pinnedAuthConfigId: string | null
+  pinnedAuthScheme: string | null
+}): Promise<GenericComposioAccount> {
+  const account = await genericAccount(args.accountId)
+  const authConfigId = account.auth_config?.id
+  const authScheme = account.auth_config?.auth_scheme?.toUpperCase()
+
+  if (
+    account.id !== args.accountId ||
+    account.status !== 'ACTIVE' ||
+    account.user_id !== composioUserId(args.teamId, args.userId) ||
+    account.toolkit?.slug !== args.toolkit ||
+    !authConfigId ||
+    !authScheme ||
+    (args.pinnedAuthConfigId !== null && args.pinnedAuthConfigId !== authConfigId) ||
+    (args.pinnedAuthScheme !== null && args.pinnedAuthScheme.toUpperCase() !== authScheme)
+  )
+    throw new AppError(
+      409,
+      'composio_connection_binding_mismatch',
+      "This connection couldn't be confirmed. Try connecting again.",
+    )
+
+  const authConfig = (await listComposioAuthConfigs(args.toolkit)).find(
+    (config) =>
+      config.id === authConfigId &&
+      config.status === 'ENABLED' &&
+      config.toolkit?.slug === args.toolkit &&
+      config.auth_scheme?.toUpperCase() === authScheme,
+  )
+
+  if (!authConfig)
+    throw new AppError(
+      409,
+      'composio_connection_binding_mismatch',
+      "This connection couldn't be confirmed. Try connecting again.",
+    )
+
+  return account
+}
+
+export async function startGenericComposioConnection(args: {
+  provider: PersonalCredentialProvider
+  toolkit: string
+  mode: ComposioGenericAuthMode
+  userId: string
+  teamId: string
+  displayName?: string
+  redirectUri: string
+  expiresAt: Date
+}): Promise<{ state: string; authorizeUrl: string }> {
+  const config = await resolveExactComposioAuthConfig({
+    toolkitSlug: args.toolkit,
+    mode: args.mode,
+    createIfMissing: true,
+  })
+
+  if (config.status !== 'ready') {
+    throw new AppError(
+      409,
+      'composio_auth_config_not_ready',
+      config.reason === 'auth_config_ambiguous'
+        ? "This app has more than one connection setup, so it can't be connected yet"
+        : 'This app needs setup before you can connect it',
+    )
+  }
+
+  const state = randomBytes(24).toString('base64url')
+  const link = await call<{
+    redirect_url?: string
+    connected_account_id?: string
+  }>('POST', '/connected_accounts/link', {
+    auth_config_id: config.id,
+    user_id: composioUserId(args.teamId, args.userId),
+    callback_url: `${args.redirectUri}?state=${encodeURIComponent(state)}`,
+    allow_multiple: true,
+  })
+
+  if (
+    typeof link.connected_account_id !== 'string' ||
+    !/^ca_[A-Za-z0-9_-]+$/u.test(link.connected_account_id)
+  )
+    throw new AppError(
+      502,
+      'composio_invalid_account',
+      "The connection didn't finish. Try connecting again.",
+    )
+  let redirect: URL
+
+  try {
+    redirect = new URL(link.redirect_url ?? '')
+  } catch {
+    throw new AppError(
+      502,
+      'composio_invalid_link',
+      "The connection didn't finish. Try connecting again.",
+    )
+  }
+  if (
+    redirect.protocol !== 'https:' ||
+    redirect.hostname !== 'connect.composio.dev' ||
+    redirect.port ||
+    redirect.username ||
+    redirect.password
+  )
+    throw new AppError(
+      502,
+      'composio_invalid_link',
+      "The connection didn't finish. Try connecting again.",
+    )
+
+  try {
+    await personalCredentialPendingOAuth().insertOne({
+      _id: state,
+      userId: args.userId,
+      provider: args.provider,
+      teamId: args.teamId,
+      toolkit: args.toolkit,
+      ...(args.displayName ? { name: args.displayName } : {}),
+      composioAccountId: link.connected_account_id,
+      composioAuthConfigId: config.id,
+      composioAuthScheme: config.scheme,
+      providerIdentityVersion: 2,
+      expiresAt: args.expiresAt,
+    })
+  } catch (error) {
+    await deleteComposioAccount(link.connected_account_id).catch(() => {})
+    throw error
+  }
+
+  return { state, authorizeUrl: redirect.href }
+}
+
+export async function stagedGenericComposioConnection(args: {
+  pending: PersonalCredentialPendingOAuth
+  teamName: string
+}): Promise<NonNullable<PersonalCredentialPendingOAuth['staged']>> {
+  const { pending } = args
+
+  if (
+    !pending.teamId ||
+    !pending.toolkit ||
+    !pending.composioAccountId ||
+    !pending.composioAuthConfigId ||
+    !pending.composioAuthScheme
+  )
+    throw new AppError(
+      409,
+      'composio_connection_binding_mismatch',
+      "The connection didn't finish. Try connecting again.",
+    )
+  const account = await verifyGenericComposioAccount({
+    accountId: pending.composioAccountId,
+    userId: pending.userId,
+    teamId: pending.teamId,
+    toolkit: pending.toolkit,
+    authConfigId: pending.composioAuthConfigId,
+    authScheme: pending.composioAuthScheme,
+  })
+
+  return {
+    providerUserId: account.id,
+    login: null,
+    teamId: pending.teamId,
+    workspaceName: args.teamName,
+    composioAccountId: account.id,
+    toolkit: pending.toolkit,
+    ...(pending.name ? { name: pending.name } : {}),
+    composioAuthConfigId: pending.composioAuthConfigId,
+    composioAuthScheme: pending.composioAuthScheme,
+    providerIdentityVersion: 2,
+    encryptedRefreshToken: null,
+    accessTokenExpiresAt: null,
+  }
+}
+
 /** A Connect Link for the member; Composio returns to callbackUrl when they finish. */
 export async function createComposioLink(args: {
   provider: GoogleProvider
   composioUserId: string
   callbackUrl: string
-}): Promise<{ redirectUrl: string; connectedAccountId: string }> {
+}): Promise<{
+  redirectUrl: string
+  connectedAccountId: string
+  authConfigId: string
+  authScheme: string
+}> {
   if (!googleComposioEnabled()) throw notConfigured(args.provider)
+  const config = await resolveExactComposioAuthConfig({
+    toolkitSlug: PROFILE[args.provider].toolkit,
+    mode: 'managed_oauth',
+  })
+
+  if (config.status !== 'ready')
+    throw new AppError(
+      409,
+      'composio_auth_config_not_ready',
+      'Google needs setup before you can connect it',
+    )
   const res = await call<{ redirect_url: string; connected_account_id: string }>(
     'POST',
     '/connected_accounts/link',
     {
-      auth_config_id: await composioAuthConfigId(PROFILE[args.provider].toolkit),
+      auth_config_id: config.id,
       user_id: args.composioUserId,
       callback_url: args.callbackUrl,
     },
   )
 
-  return { redirectUrl: res.redirect_url, connectedAccountId: res.connected_account_id }
+  return {
+    redirectUrl: res.redirect_url,
+    connectedAccountId: res.connected_account_id,
+    authConfigId: config.id,
+    authScheme: config.scheme,
+  }
 }
 
 export type ComposioResult = { successful: boolean; data: unknown; error: string | null }
@@ -106,12 +361,14 @@ export function executeComposioTool(args: {
   connectedAccountId: string
   composioUserId: string
   arguments: Record<string, unknown>
+  /** Exact catalog version. Generic business tools must always supply it. */
+  version?: string
 }): Promise<ComposioResult> {
   return call<ComposioResult>('POST', `/tools/execute/${args.tool}`, {
     connected_account_id: args.connectedAccountId,
     user_id: args.composioUserId,
     arguments: args.arguments,
-    version: 'latest',
+    ...(args.version ? { version: args.version } : {}),
   })
 }
 
@@ -178,6 +435,10 @@ export async function startComposioConnection(args: {
     provider: args.provider,
     teamId: args.teamId,
     composioAccountId: link.connectedAccountId,
+    toolkit: PROFILE[args.provider].toolkit,
+    composioAuthConfigId: link.authConfigId,
+    composioAuthScheme: link.authScheme,
+    providerIdentityVersion: 2,
     expiresAt: args.expiresAt,
   })
 
@@ -191,7 +452,12 @@ export async function startComposioConnection(args: {
 export async function stagedComposioConnection(
   provider: GoogleProvider,
   accountId: string,
-  pending: { userId: string; teamId: string },
+  pending: {
+    userId: string
+    teamId: string
+    composioAuthConfigId?: string
+    composioAuthScheme?: string
+  },
   teamName: string,
 ): Promise<NonNullable<PersonalCredentialPendingOAuth['staged']>> {
   const { teamId } = pending
@@ -204,6 +470,16 @@ export async function stagedComposioConnection(
   if (!connection) {
     throw new AppError(400, 'composio_not_connected', 'The Google account was not connected')
   }
+  if (pending.composioAuthConfigId && pending.composioAuthScheme) {
+    await verifyGenericComposioAccount({
+      accountId,
+      userId: pending.userId,
+      teamId,
+      toolkit: PROFILE[provider].toolkit,
+      authConfigId: pending.composioAuthConfigId,
+      authScheme: pending.composioAuthScheme,
+    })
+  }
 
   return {
     providerUserId: accountId,
@@ -211,6 +487,14 @@ export async function stagedComposioConnection(
     teamId,
     workspaceName: teamName,
     composioAccountId: accountId,
+    toolkit: PROFILE[provider].toolkit,
+    ...(pending.composioAuthConfigId
+      ? {
+          composioAuthConfigId: pending.composioAuthConfigId,
+          composioAuthScheme: pending.composioAuthScheme,
+          providerIdentityVersion: 2 as const,
+        }
+      : {}),
     encryptedRefreshToken: null,
     accessTokenExpiresAt: null,
   }

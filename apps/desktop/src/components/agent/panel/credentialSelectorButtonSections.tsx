@@ -4,57 +4,56 @@ import { MenuCheckboxItem } from '../../ui/menu'
 import { CredentialSectionGroup } from './CredentialSectionGroup'
 import { GOOGLE_PROVIDERS } from '../../../types'
 
-import { OwnAccountLabel } from './OwnAccountLabel'
-import { personalIdentityRow, setPersonalIdentity, setPersonalOnly } from './personalIdentity'
+import { OwnProviderRow } from './credentialSelectorOwnRows'
+import {
+  catalogOwnRows,
+  ownProviders,
+  personalIdentityRow,
+  setPersonalIdentity,
+} from './personalIdentity'
 
 import type { CredentialSection, CredentialSelectorControl } from './credentialSections'
 import type { useCredentialSections } from './credentialSelectorButtonHooks'
-import type { PersonalCredential, PersonalCredentialProvider } from '../../../types'
+import type { OwnProvider } from './personalIdentity'
+import type {
+  NativePersonalProvider,
+  PersonalCredential,
+  PersonalCredentialProvider,
+} from '../../../types'
 
 export function CredentialSelectorSectionList({
   sections,
   value,
   unseen,
+  showOwn,
   personal,
-  ownCredentials,
+  options,
   onChange,
 }: {
   sections: ReturnType<typeof useCredentialSections>
   value: CredentialSelectorControl['value']
   unseen: CredentialSelectorControl['unseen']
-  /** The member's Personal Credentials; null hides the identity rows. */
+  /** Offer the member's own accounts (composer and Bot access only). */
+  showOwn: boolean
+  /** The member's Personal Credentials, for the GitHub / Linear identity rows; null hides them. */
   personal: PersonalCredential[] | null
-  /** The member's own Personal Credentials, offered whether or not the team has a binding. */
-  ownCredentials: { provider: PersonalCredentialProvider; login: string }[]
+  /** The access options: their own accounts are what the agent may use as the member. */
+  options: Pick<CredentialSelectorControl['options'], 'personalCredentials'>
   onChange: CredentialSelectorControl['onChange']
 }) {
-  // The member's own credential is what the agent may use as itself, binding or not.
-  const ownRow = (provider: PersonalCredentialProvider) => {
-    const own = personal ? ownCredentials.filter((c) => c.provider === provider) : []
-
-    if (own.length === 0) return null
-
-    return (
-      <MenuCheckboxItem
-        key={provider}
-        checked={(value.personalCredentialIds ?? []).includes(provider)}
-        onCheckedChange={(checked) => onChange(setPersonalOnly(value, provider, checked))}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <CloudLogo provider={provider} size={14} />
-          <OwnAccountLabel provider={provider} accounts={own} />
-        </span>
-      </MenuCheckboxItem>
-    )
-  }
+  // One row per provider, from the options themselves: never from a catalog page, and never
+  // waiting on another read. Ticking it covers every account of that provider.
+  const own = showOwn ? ownProviders(options) : []
+  const ownRow = (row: OwnProvider | undefined) =>
+    row && <OwnProviderRow key={row.provider} row={row} value={value} onChange={onChange} />
+  const nativeRow = (provider: PersonalCredentialProvider) =>
+    ownRow(own.find((row) => row.provider === provider))
   const identityRow = (provider: 'github' | 'linear', providerSections: CredentialSection[]) => {
-    if (!personal) return null
-
-    if (providerSections.length === 0) return ownRow(provider)
+    if (providerSections.length === 0 || !personal) return nativeRow(provider)
 
     return (
       <>
-        {ownRow(provider)}
+        {nativeRow(provider)}
         <PersonalIdentityItem
           provider={provider}
           personal={personal}
@@ -259,7 +258,8 @@ export function CredentialSelectorSectionList({
         newIds={unseen?.instaboxAccountIds}
         onChangeIds={(ids) => onChange({ ...value, instaboxAccountIds: ids })}
       />
-      {GOOGLE_PROVIDERS.map(ownRow)}
+      {GOOGLE_PROVIDERS.map(nativeRow)}
+      {catalogOwnRows(own).map(ownRow)}
     </>
   )
 }
@@ -272,7 +272,7 @@ function PersonalIdentityItem({
   value,
   onChange,
 }: {
-  provider: PersonalCredentialProvider
+  provider: NativePersonalProvider
   personal: PersonalCredential[]
   value: CredentialSelectorControl['value']
   onChange: CredentialSelectorControl['onChange']

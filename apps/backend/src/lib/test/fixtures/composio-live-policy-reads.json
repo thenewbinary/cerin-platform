@@ -1,0 +1,400 @@
+[
+  {
+    "slug": "FACEBOOK_GET_PAGE_INSIGHTS",
+    "name": "Get Page Insights",
+    "description": "Retrieves analytics and insights for a Facebook Page, including follower, media view and engagement metrics. Some requested legacy metrics are replaced with different supported metrics, while unsupported metrics may be removed or rejected; check the returned metric names and execution message.",
+    "tags": ["readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetPageInsightsRequest",
+      "required": ["page_id"],
+      "properties": {
+        "since": {
+          "type": "string",
+          "title": "Since",
+          "description": "Start of date range as Unix timestamp (e.g., '1704067200'), ISO 8601 datetime (e.g., '2024-10-01T00:00:00+0000', '2024-10-01'), or strtotime-compatible string (e.g., 'yesterday', '-7 days'). Maximum range is 90 days when combined with 'until'."
+        },
+        "until": {
+          "type": "string",
+          "title": "Until",
+          "description": "End of date range as Unix timestamp (e.g., '1704672000'), ISO 8601 datetime (e.g., '2025-01-29T05:12:31+0000', '2025-01-29'), or strtotime-compatible string (e.g., 'now', '-1 day'). Maximum range is 90 days when combined with 'since'."
+        },
+        "period": {
+          "type": "string",
+          "title": "Period",
+          "default": "day",
+          "description": "Period for the metrics: day, week, days_28, month, lifetime Using `lifetime` with bounded `since`/`until` ranges produces misleading or empty results. Standardize all date inputs to UTC."
+        },
+        "metrics": {
+          "type": "string",
+          "title": "Metrics",
+          "default": "page_follows,page_daily_follows_unique,page_daily_unfollows_unique,page_media_view,page_post_engagements,page_video_views,page_total_actions",
+          "description": "Comma-separated list of metrics to retrieve. VALID METRICS: page_follows (total followers), page_daily_follows_unique (new follows), page_daily_unfollows_unique (unfollows), page_media_view (content views), page_post_engagements (engagement count), page_video_views (video views), page_total_actions (CTA clicks), page_actions_post_reactions_total (reactions breakdown), page_total_media_view_unique (unique media viewers). DEPRECATED (will be auto-replaced): page_impressions_unique -> page_total_media_view_unique, page_impressions -> page_media_view, page_fans -> page_follows, page_engaged_users -> page_post_engagements, page_fan_adds -> page_daily_follows_unique. Individual reaction metrics (page_actions_post_reactions_like_total, etc.) are deprecated; use page_actions_post_reactions_total instead. Not all metric/period combinations are valid; incompatible combinations return empty data \u2014 reduce metrics list or adjust period if this occurs."
+        },
+        "page_id": {
+          "type": "string",
+          "title": "Page Id",
+          "description": "The ID of the Facebook Page Must be a numeric Page ID; page names, URLs, and personal profile IDs are invalid."
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_GET_POST_INSIGHTS",
+    "name": "Get Post Insights",
+    "description": "Retrieves media-view and unique media-viewer insights for a Facebook post. Some legacy metric names are mapped to these metrics, while certain removed metrics are rejected.",
+    "tags": ["readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetPostInsightsRequest",
+      "required": ["post_id"],
+      "properties": {
+        "period": {
+          "type": "string",
+          "title": "Period",
+          "description": "Period for the metrics (only applicable for some metrics): lifetime Supports since/until parameters in UTC; convert from user timezone to avoid misleading aggregates when comparing posts across time windows."
+        },
+        "metrics": {
+          "type": "string",
+          "title": "Metrics",
+          "default": "post_media_view",
+          "description": "Comma-separated list of metrics to retrieve. Valid metrics: post_media_view (media views) and post_total_media_view_unique (unique media viewers). Note: Older metrics like post_impressions, post_impressions_unique, post_clicks, post_engagements, post_engaged_users, post_reactions_by_type_total were deprecated by Facebook as of November 15, 2025 and are no longer supported. Request only needed metrics to reduce payload size and avoid rate limit errors (error codes 4/613) when iterating over many posts."
+        },
+        "post_id": {
+          "type": "string",
+          "title": "Post Id",
+          "description": "The ID of the post to get insights for"
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_GET_POST",
+    "name": "Get Post",
+    "description": "Retrieves details of a specific Facebook post using a full numeric Page ID and post ID separated by an underscore.",
+    "tags": ["important", "openWorldHint", "readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetPostRequest",
+      "required": ["post_id"],
+      "properties": {
+        "fields": {
+          "type": "string",
+          "title": "Fields",
+          "default": "id,message,created_time,updated_time,permalink_url,from,attachments,likes.summary(true),shares",
+          "description": "Comma-separated list of fields to return. Common fields: id, message, created_time, updated_time, permalink_url, from, attachments, shares, story, picture, full_picture, place, privacy, status_type. For engagement metrics with counts, use edge.summary(true) syntax. CORRECT: likes.summary(true), comments.summary(true), reactions.summary(true). WRONG: likes.summary(total_count) - using 'total_count' as parameter causes API syntax errors. The 'true' parameter enables the summary, and total_count is returned in the response automatically. Note: Legacy post fields (name, link, description, type) are deprecated; use 'attachments' edge instead."
+        },
+        "post_id": {
+          "type": "string",
+          "title": "Post Id",
+          "description": "The ID of the post to retrieve. Must be in full format: 'pageId_postId' where both pageId and postId are numeric (e.g., '123456789_987654321'). Page-scoped IDs (alphanumeric strings like '1ANtnBaCHX' or '17GandZR1N') are not supported. Use FACEBOOK_GET_PAGE_POSTS to obtain valid full-format post IDs."
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_GET_COMMENT",
+    "name": "Get Comment",
+    "description": "Retrieves details of a specific Facebook comment.",
+    "tags": ["readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetCommentRequest",
+      "required": ["comment_id"],
+      "properties": {
+        "fields": {
+          "type": "string",
+          "title": "Fields",
+          "default": "id,message,created_time,from,attachment,comment_count,like_count,is_hidden,parent",
+          "description": "Comma-separated list of fields to return"
+        },
+        "comment_id": {
+          "type": "string",
+          "title": "Comment Id",
+          "description": "The ID of the comment to retrieve"
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_GET_MESSAGE_DETAILS",
+    "name": "Get Message Details",
+    "description": "Retrieves details of a specific message sent or received by the Page.",
+    "tags": ["readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetMessageDetailsRequest",
+      "required": ["message_id"],
+      "properties": {
+        "fields": {
+          "type": "string",
+          "title": "Fields",
+          "default": "id,created_time,from,to,message",
+          "description": "Comma-separated list of fields to return"
+        },
+        "message_id": {
+          "type": "string",
+          "title": "Message Id",
+          "description": "The ID of the message to retrieve details for"
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_GET_CURRENT_USER",
+    "name": "Get Current User",
+    "description": "Validates the access token and retrieves the authenticated user's own profile via /me. Cannot fetch arbitrary users by name or ID.",
+    "tags": ["readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetCurrentUserRequest",
+      "properties": {
+        "fields": {
+          "type": "string",
+          "title": "Fields",
+          "default": "id,name,email",
+          "description": "Comma-separated list of fields to return for the current user Fields are silently omitted or return null if the access token lacks the required Facebook permissions \u2014 including defaults like `email`. Handle missing fields defensively."
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_GET_COMMENTS",
+    "name": "Get Comments",
+    "description": "Retrieves comments from a Facebook post or comment (for replies). This endpoint requires appropriate permissions: - For page-owned posts: A Page Access Token with 'pages_read_engagement' permission - The API automatically swaps user tokens for page tokens when available API Version: Uses v26.0, released July 2026.",
+    "tags": ["important", "openWorldHint", "readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetCommentsRequest",
+      "required": ["object_id"],
+      "properties": {
+        "after": {
+          "type": "string",
+          "title": "After",
+          "description": "Opaque cursor from `paging.cursors.after` in a previous response. Pass it unchanged to fetch the next page."
+        },
+        "limit": {
+          "type": "integer",
+          "title": "Limit",
+          "default": 25,
+          "maximum": 100,
+          "minimum": 1,
+          "description": "Number of comments to return (max 100)"
+        },
+        "order": {
+          "type": "string",
+          "title": "Order",
+          "description": "Order of comments: 'chronological' (oldest first) or 'reverse_chronological' (newest first, default)."
+        },
+        "before": {
+          "type": "string",
+          "title": "Before",
+          "description": "Opaque cursor from `paging.cursors.before` in a previous response. Pass it unchanged to fetch the previous page."
+        },
+        "fields": {
+          "type": "string",
+          "title": "Fields",
+          "default": "id,message,created_time,from,attachment,comment_count,like_count,is_hidden",
+          "description": "Comma-separated list of fields to return for each comment. Available fields: id, message, created_time, from, attachment, comment_count, like_count, is_hidden, user_likes, can_comment, can_remove, can_hide, permalink_url, parent, comments (for nested replies). Note: 'from' field requires a Page Token to access user information (since Graph API v2.11)."
+        },
+        "filter": {
+          "type": "string",
+          "title": "Filter",
+          "description": "Filter comments by type: 'stream' returns all comments including replies in flat list (default), 'toplevel' returns only top-level comments without replies."
+        },
+        "object_id": {
+          "type": "string",
+          "title": "Object Id",
+          "description": "The ID of the post or comment to get comments from. Must be in full format 'pageId_postId' for posts (e.g., '123456789_987654321'). For comments, use the comment ID directly."
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_GET_PAGE_ROLES",
+    "name": "Get Page Roles",
+    "description": "Retrieves a list of people and their tasks/roles on a Facebook Page. The connected account must have management access to the target Page; otherwise the response may be empty or incomplete. Returned role types include MANAGE and CREATE_CONTENT \u2014 verify these before calling tools like FACEBOOK_UPDATE_PAGE_SETTINGS. Recently changed roles may take time to propagate; retry if role data appears stale after an update.",
+    "tags": ["readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetPageRolesRequest",
+      "required": ["page_id"],
+      "properties": {
+        "after": {
+          "type": "string",
+          "title": "After",
+          "description": "Cursor string for forward pagination. Use the 'after' cursor from a previous response's paging.cursors.after field to retrieve the next page of results."
+        },
+        "limit": {
+          "type": "integer",
+          "title": "Limit",
+          "minimum": 1,
+          "description": "Maximum number of roles to return per request."
+        },
+        "before": {
+          "type": "string",
+          "title": "Before",
+          "description": "Cursor string for backward pagination. Use the 'before' cursor from a previous response's paging.cursors.before field to retrieve the previous page of results."
+        },
+        "page_id": {
+          "type": "string",
+          "title": "Page Id",
+          "description": "The ID of the Facebook Page"
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "FACEBOOK_LIST_BUSINESSES",
+    "name": "List Businesses",
+    "description": "List Business Manager businesses accessible to the connected Facebook user, including selected business details and permitted roles.",
+    "tags": ["readOnlyHint"],
+    "input_parameters": {
+      "type": "object",
+      "title": "ListBusinessesRequest",
+      "properties": {
+        "after": {
+          "type": "string",
+          "title": "After",
+          "description": "Opaque continuation cursor returned by a previous call."
+        },
+        "limit": {
+          "type": "integer",
+          "title": "Limit",
+          "default": 25,
+          "maximum": 100,
+          "minimum": 1,
+          "description": "Maximum businesses to return in one page (1-100)."
+        },
+        "before": {
+          "type": "string",
+          "title": "Before",
+          "description": "Cursor from paging.cursors.before for the previous page."
+        },
+        "fields": {
+          "type": "string",
+          "title": "Fields",
+          "default": "id,name,verification_status,permitted_roles",
+          "description": "Comma-separated Business fields to return."
+        }
+      }
+    },
+    "version": "20261116_01",
+    "toolkit": {
+      "slug": "facebook",
+      "name": "facebook",
+      "logo": "https://logos.composio.dev/api/facebook"
+    }
+  },
+  {
+    "slug": "QUICKBOOKS_GET_PAYMENT",
+    "name": "Get Payment",
+    "description": "Tool to fetch details of a specific payment by ID in QuickBooks Online. Use when needing payment information including customer, amounts, and linked transactions.",
+    "tags": ["openWorldHint", "readOnlyHint", "Payments"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetPaymentRequest",
+      "required": ["payment_id"],
+      "properties": {
+        "payment_id": {
+          "type": "string",
+          "title": "Payment Id",
+          "examples": ["18", "150"],
+          "description": "ID of the payment to retrieve"
+        },
+        "minorversion": {
+          "type": "integer",
+          "title": "Minorversion",
+          "examples": [65, 75],
+          "description": "API minor version to use for the request"
+        }
+      }
+    },
+    "version": "20261120_00",
+    "toolkit": {
+      "slug": "quickbooks",
+      "name": "quickbooks",
+      "logo": "https://logos.composio.dev/api/quickbooks"
+    }
+  },
+  {
+    "slug": "XERO_GET_PAYMENT",
+    "name": "Get Payment",
+    "description": "Retrieve a specific payment by ID from Xero. Returns full payment details including associated invoice, account, and reconciliation status. Use this action when you need to inspect a particular payment record to verify its status, amount, or linked transactions.",
+    "tags": ["important", "readOnlyHint", "openWorldHint", "Payments"],
+    "input_parameters": {
+      "type": "object",
+      "title": "GetPaymentRequest",
+      "required": ["payment_id"],
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "title": "Tenant Id",
+          "examples": ["xxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+          "description": "Xero tenant/organization ID. If not provided, uses the first connected tenant. In multi-org setups, always pass explicitly to avoid querying the wrong organisation's data."
+        },
+        "payment_id": {
+          "type": "string",
+          "title": "Payment Id",
+          "examples": ["00000000-0000-0000-0000-000000000000"],
+          "description": "Unique identifier for the Payment. Must be the internal UUID (e.g., `a1b2c3d4-...`), not a payment reference; obtain the UUID via XERO_LIST_PAYMENTS first."
+        }
+      },
+      "description": "Request schema for retrieving a specific payment from Xero."
+    },
+    "version": "20261120_00",
+    "toolkit": {
+      "slug": "xero",
+      "name": "xero",
+      "logo": "https://logos.composio.dev/api/xero"
+    }
+  }
+]

@@ -1,16 +1,16 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { ObjectId } from 'mongodb'
 
-import { GithubApiError } from '@/lib/byos/github-http'
-import { useByosSecrets } from '@/lib/test/doubles/byos-secrets'
-import { useModels } from '@/lib/test/doubles/models'
-import { usePersonalCredentialsGithub } from '@/lib/test/doubles/personal-credentials-github'
-
 import { ownPersonalCredentialOptions, personalGithubToken, personalGoogleToken } from './handout'
 
 import type { ProviderTokens } from './github'
 import type { EncryptedSecret } from '@/lib/byos/secrets'
 import type { PersonalCredential } from '@/models'
+
+import { GithubApiError } from '@/lib/byos/github-http'
+import { useByosSecrets } from '@/lib/test/doubles/byos-secrets'
+import { useModels } from '@/lib/test/doubles/models'
+import { usePersonalCredentialsGithub } from '@/lib/test/doubles/personal-credentials-github'
 
 let rows: PersonalCredential[] = []
 let visibleInstallations: number[] = []
@@ -29,36 +29,29 @@ const TEAM = new ObjectId().toHexString()
 let teamClient: { clientId: string; encryptedClientSecret: EncryptedSecret } | null = null
 
 useModels({
-  teamByosBindings: () =>
-    ({
-      findOne: (filter: { _id: ObjectId }) =>
-        Promise.resolve(
-          filter._id.toHexString() === TEAM && teamClient
-            ? { googleOAuthClient: teamClient }
-            : null,
-        ),
-    }) as never,
-  personalCredentials: () =>
-    ({
-      findOne: (filter: Record<string, unknown>) =>
-        Promise.resolve(rows.find((row) => matches(row, filter)) ?? null),
-      find: (filter: Record<string, unknown>) => ({
-        toArray: () => Promise.resolve(rows.filter((row) => matches(row, filter))),
-      }),
-      updateOne: (
-        filter: Record<string, unknown>,
-        update: { $set: Partial<PersonalCredential> },
-      ) => {
-        rows = rows.map((row) => (matches(row, filter) ? { ...row, ...update.$set } : row))
+  teamByosBindings: () => ({
+    findOne: (filter: { _id: ObjectId }) =>
+      Promise.resolve(
+        filter._id.toHexString() === TEAM && teamClient ? { googleOAuthClient: teamClient } : null,
+      ),
+  }),
+  personalCredentials: () => ({
+    findOne: (filter: Record<string, unknown>) =>
+      Promise.resolve(rows.find((row) => matches(row, filter)) ?? null),
+    find: (filter: Record<string, unknown>) => ({
+      toArray: () => Promise.resolve(rows.filter((row) => matches(row, filter))),
+    }),
+    updateOne: (filter: Record<string, unknown>, update: { $set: Partial<PersonalCredential> }) => {
+      rows = rows.map((row) => (matches(row, filter) ? { ...row, ...update.$set } : row))
 
-        return Promise.resolve({})
-      },
-      deleteOne: (filter: Record<string, unknown>) => {
-        rows = rows.filter((row) => !matches(row, filter))
+      return Promise.resolve({})
+    },
+    deleteOne: (filter: Record<string, unknown>) => {
+      rows = rows.filter((row) => !matches(row, filter))
 
-        return Promise.resolve({})
-      },
-    }) as never,
+      return Promise.resolve({})
+    },
+  }),
 })
 const fakeSeal = (plaintext: string) => ({ plaintext }) as unknown as EncryptedSecret
 const fakeOpen = (envelope: EncryptedSecret) =>
@@ -168,6 +161,29 @@ describe('ownPersonalCredentialOptions', () => {
       { provider: 'github', login: 'octocat' },
       { provider: 'gmail', login: 'octo@example.com' },
       { provider: 'google-calendar', login: 'octo@example.com' },
+    ])
+  })
+
+  test('deduplicates provider-level generic options while counting every owned account', async () => {
+    rows = [
+      credential({ provider: 'composio:quickbooks', login: null, teamId: TEAM }),
+      credential({ provider: 'composio:quickbooks', login: 'books@example.com', teamId: TEAM }),
+      credential({
+        provider: 'composio:quickbooks',
+        login: 'other@example.com',
+        teamId: new ObjectId().toHexString(),
+      }),
+    ]
+
+    const options = await ownPersonalCredentialOptions('user-1', TEAM)
+
+    expect(options).toEqual([
+      expect.objectContaining({
+        id: 'composio:quickbooks',
+        provider: 'composio:quickbooks',
+        login: 'books@example.com',
+        accountCount: 2,
+      }),
     ])
   })
 })

@@ -21,6 +21,9 @@ import type {
 } from '../types/team.ts'
 
 export const appApi = {
+  homeActivity: (teamId: string, range: '7d' | '30d', timeZone: string) =>
+    window.api.homeActivity(teamId, range, timeZone),
+  homeCalendar: (teamId: string) => window.api.homeCalendar(teamId),
   authUpdateProfile: (input: { name: string; username: string; avatarURL: string }) =>
     window.api.authUpdateProfile(input),
   atlasListPersonalCredentials: () => window.api.atlasListPersonalCredentials(),

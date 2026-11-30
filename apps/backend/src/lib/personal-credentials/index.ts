@@ -1,39 +1,58 @@
+/* eslint-disable max-lines -- one public lifecycle assembles exact pending, callback, and claim semantics */
 // Personal Credentials: a member's own GitHub / Google grant. Connect,
 // list and disconnect live here; the agent-facing handout is in ./handout.
 import { createHash, randomBytes } from 'node:crypto'
 
 import { ObjectId } from 'mongodb'
 
-import { AppError } from '@/lib/errors'
-import { getTeamMembership } from '@/lib/identity'
-import { personalCredentialPendingOAuth, personalCredentials } from '@/models'
-
-import { stagedComposioConnection, startComposioConnection } from './composio'
+import {
+  stagedComposioConnection,
+  stagedGenericComposioConnection,
+  startComposioConnection,
+  startGenericComposioConnection,
+} from './composio'
 import { callbackUrl, exchangeGrant, notConfigured } from './exchange'
 import { GOOGLE_PROVIDERS, googleComposioEnabled, googleTeamFor, isGoogleProvider } from './google'
 import { pkceFlow } from './pkce'
 import { revokeQuietly } from './revoke'
 import { seal } from './seal'
 
-import type {
-  PersonalCredential,
-  PersonalCredentialPendingOAuth,
-  PersonalCredentialProvider,
+import type { PersonalCredentialPendingOAuth, PersonalCredentialProvider } from '@/models'
+
+import { config } from '@/config'
+import {
+  businessConnectorsEnabled,
+  cachedComposioToolkitName,
+  getComposioToolkit,
+  safeComposioToolkitName,
+} from '@/lib/composio-catalog'
+import { AppError } from '@/lib/errors'
+import { getTeamMembership } from '@/lib/identity'
+import {
+  GOOGLE_TOOLKIT_TO_PROVIDER,
+  isComposioPersonalProvider,
+  isToolkitSlug,
+  personalCredentialPendingOAuth,
+  personalCredentials,
+  toolkitForPersonalProvider,
 } from '@/models'
 
 const PENDING_TTL_MS = 10 * 60 * 1000
-
-export const PERSONAL_CREDENTIAL_PROVIDERS = ['github', ...GOOGLE_PROVIDERS] as const
 
 export type PersonalCredentialSummary = {
   /** The connection's own id: what a tool call names when a member has several accounts. */
   id: string
   provider: PersonalCredentialProvider
-  login: string
+  /** Safe generic provider display name; omitted for native credentials and when unknown. */
+  name?: string
+  login: string | null
   workspaceName: string | null
   /** Gmail / Google Drive: the team whose OAuth client issued the grant. */
   teamId: string | null
   connectedAt: string
+  toolkit: string | null
+  status: 'unknown'
+  completed: true
 }
 
 export async function listPersonalCredentials(
@@ -42,18 +61,40 @@ export async function listPersonalCredentials(
   const docs = await personalCredentials()
     .find(
       { userId },
-      { projection: { provider: 1, login: 1, workspaceName: 1, teamId: 1, createdAt: 1 } },
+      {
+        projection: {
+          provider: 1,
+          login: 1,
+          workspaceName: 1,
+          teamId: 1,
+          toolkit: 1,
+          name: 1,
+          createdAt: 1,
+        },
+      },
     )
     .toArray()
 
-  return docs.map((doc) => ({
-    id: doc._id.toHexString(),
-    provider: doc.provider,
-    login: doc.login,
-    workspaceName: doc.workspaceName ?? null,
-    teamId: doc.teamId ?? null,
-    connectedAt: doc.createdAt.toISOString(),
-  }))
+  return docs.map((doc) => {
+    const toolkit = doc.toolkit ?? toolkitForPersonalProvider(doc.provider)
+    const name =
+      doc.provider.startsWith('composio:') && toolkit
+        ? (safeComposioToolkitName(doc.name) ?? cachedComposioToolkitName(toolkit))
+        : null
+
+    return {
+      id: doc._id.toHexString(),
+      provider: doc.provider,
+      ...(name ? { name } : {}),
+      login: doc.login,
+      workspaceName: doc.workspaceName ?? null,
+      teamId: doc.teamId ?? null,
+      connectedAt: doc.createdAt.toISOString(),
+      toolkit,
+      status: 'unknown' as const,
+      completed: true as const,
+    }
+  })
 }
 
 export async function startPersonalCredentialOAuth(
@@ -64,6 +105,43 @@ export async function startPersonalCredentialOAuth(
   const redirectUri = callbackUrl(provider)
   const state = randomBytes(24).toString('base64url')
   const expiresAt = new Date(Date.now() + PENDING_TTL_MS)
+
+  if (isComposioPersonalProvider(provider)) {
+    const toolkit = toolkitForPersonalProvider(provider)
+
+    if (!toolkit || !isToolkitSlug(toolkit) || toolkit in GOOGLE_TOOLKIT_TO_PROVIDER)
+      throw new AppError(
+        400,
+        'duplicate_generic_provider',
+        'Use the existing Google connection instead',
+      )
+    if (!businessConnectorsEnabled())
+      throw new AppError(404, 'connector_not_found', 'Connector not found')
+    if (!requestedTeamId || !(await getTeamMembership(userId, requestedTeamId)))
+      throw new AppError(403, 'forbidden', 'Connect this service from a team you belong to')
+    if (!config.byos.composio.apiKey || !redirectUri) throw notConfigured(provider)
+    const item = await getComposioToolkit(provider, userId, requestedTeamId)
+
+    if (!item.connect.mode || item.status === 'setup_required' || item.status === 'unavailable') {
+      throw new AppError(
+        409,
+        'composio_service_not_ready',
+        item.statusDetail ?? "Cerin can't connect to this app yet",
+      )
+    }
+
+    return startGenericComposioConnection({
+      provider,
+      toolkit,
+      mode: item.connect.mode,
+      userId,
+      teamId: requestedTeamId,
+      displayName: item.displayName,
+      redirectUri,
+      expiresAt,
+    })
+  }
+
   const teamId = isGoogleProvider(provider)
     ? await googleTeamFor(userId, requestedTeamId)
     : undefined
@@ -142,14 +220,25 @@ export async function stagePersonalCredentialOAuth(
     )
   }
   const staged =
-    pending.composioAccountId && teamId && membership && isGoogleProvider(provider)
-      ? await stagedComposioConnection(
-          provider,
-          pending.composioAccountId,
-          { userId: pending.userId, teamId },
-          membership.team.name,
-        )
-      : await exchangeGrant(provider, pending, code, membership)
+    pending.providerIdentityVersion === 2 &&
+    isComposioPersonalProvider(provider) &&
+    pending.toolkit &&
+    teamId &&
+    membership
+      ? await stagedGenericComposioConnection({ pending, teamName: membership.team.name })
+      : pending.composioAccountId && teamId && membership && isGoogleProvider(provider)
+        ? await stagedComposioConnection(
+            provider,
+            pending.composioAccountId,
+            {
+              userId: pending.userId,
+              teamId,
+              composioAuthConfigId: pending.composioAuthConfigId,
+              composioAuthScheme: pending.composioAuthScheme,
+            },
+            membership.team.name,
+          )
+        : await exchangeGrant(provider, pending, code, membership)
   const claimCode = randomBytes(24).toString('base64url')
 
   await personalCredentialPendingOAuth().insertOne({
@@ -182,17 +271,30 @@ export async function claimPersonalCredential(
   if (!ready?.staged) {
     throw new AppError(404, 'oauth_not_ready', 'No approved connection is waiting for this request')
   }
-  if (ready.staged.composioAccountId && !googleComposioEnabled()) throw notConfigured(provider)
+  if (
+    ready.staged.composioAccountId &&
+    (isComposioPersonalProvider(provider) ? !config.byos.composio.apiKey : !googleComposioEnabled())
+  )
+    throw notConfigured(provider)
   const now = new Date()
   // Switching between a team-client grant and a Composio connection drops the other's fields.
   const other: Record<string, ''> = ready.staged.composioAccountId
     ? { encryptedAccessToken: '' }
-    : { composioAccountId: '' }
+    : {
+        composioAccountId: '',
+        toolkit: '',
+        composioAuthConfigId: '',
+        composioAuthScheme: '',
+        providerIdentityVersion: '',
+      }
   // Reconnecting replaces only the same account: its provider id, or for Composio (whose
   // connected-account id is new each time) its login. Another account of the member is kept.
-  const same = ready.staged.composioAccountId
-    ? { login: ready.staged.login, composioAccountId: { $exists: true } }
-    : { providerUserId: ready.staged.providerUserId }
+  const same =
+    ready.staged.providerIdentityVersion === 2 && isComposioPersonalProvider(provider)
+      ? { providerUserId: ready.staged.providerUserId }
+      : ready.staged.composioAccountId
+        ? { login: ready.staged.login, composioAccountId: { $exists: true } }
+        : { providerUserId: ready.staged.providerUserId }
   const newId = new ObjectId()
   const previous = await personalCredentials().findOneAndUpdate(
     {
@@ -224,6 +326,9 @@ export async function claimPersonalCredential(
     workspaceName: ready.staged.workspaceName ?? null,
     teamId: ready.staged.teamId ?? null,
     connectedAt: (previous?.createdAt ?? now).toISOString(),
+    toolkit: ready.staged.toolkit ?? toolkitForPersonalProvider(provider),
+    status: 'unknown',
+    completed: true,
   }
 }
 
@@ -238,6 +343,7 @@ export {
   personalGithubToken,
   personalOwnToken,
   googleCredentialFor,
+  genericCredentialFor,
   personalGoogleToken,
   personalGoogleTokenOf,
 } from './handout'

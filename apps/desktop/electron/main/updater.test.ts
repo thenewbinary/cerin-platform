@@ -253,7 +253,8 @@ test('a restart that comes back older says the update did not install, once', as
   assert.deepEqual(updater.getUpdaterState(), {
     kind: 'ready',
     version: '0.113.1',
-    installerUrl: 'https://platform.cerin.ai/api/desktop/download?platform=mac&arch=arm64',
+    installerUrl:
+      'https://github.com/thenewbinary/cerin-desktop-releases/releases/download/v0.113.1/Cerin-0.113.1-arm64.dmg',
   })
   assert.equal(existsSync(restartFile), false)
   await launch()
@@ -262,6 +263,29 @@ test('a restart that comes back older says the update did not install, once', as
     version: '0.113.1',
     installerUrl: null,
   })
+})
+
+test('failed-restart recovery uses the published Mac DMG but keeps other platforms', () => {
+  assert.equal(
+    updater.installerUrl('0.113.1', 'darwin', 'arm64'),
+    'https://github.com/thenewbinary/cerin-desktop-releases/releases/download/v0.113.1/Cerin-0.113.1-arm64.dmg',
+  )
+  assert.equal(
+    updater.installerUrl('0.113.1', 'win32', 'x64'),
+    'https://platform.cerin.ai/api/desktop/download?platform=windows&arch=x64',
+  )
+  assert.equal(
+    updater.installerUrl('0.113.1', 'win32', 'arm64'),
+    'https://platform.cerin.ai/api/desktop/download?platform=windows&arch=arm64',
+  )
+  assert.equal(
+    updater.installerUrl('0.113.1', 'linux', 'x64'),
+    'https://platform.cerin.ai/api/desktop/download?platform=linux&arch=x64',
+  )
+  assert.equal(
+    updater.installerUrl('0.113.1', 'linux', 'arm64'),
+    'https://platform.cerin.ai/api/desktop/download?platform=linux&arch=arm64',
+  )
 })
 
 test('a launch on the target or a newer version is not a failed restart', async () => {

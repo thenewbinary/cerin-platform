@@ -142,7 +142,7 @@ test('updates GitHub selection and identity through the shared credential resolv
       team_id: 't1',
       session_id: 's1',
       github_installation_ids: ['123', 'unavailable'],
-      personal_credential_ids: ['github', 'linear'],
+      personal_credential_ids: ['github'],
       team_identity: ['github'],
     },
     { userId: 'u1' } as never,
@@ -161,6 +161,21 @@ test('updates GitHub selection and identity through the shared credential resolv
       team_identity: ['github'],
     },
   })
+})
+
+test('rejects the legacy unsupported linear personal provider clearly', async () => {
+  const before = structuredClone(stored.credentialAccess)
+  const result = await cerinUpdateCredentials(
+    {
+      team_id: 't1',
+      session_id: 's1',
+      personal_credential_ids: ['linear'],
+    },
+    { userId: 'u1' } as never,
+  )
+
+  expect(result.isError).toBe(true)
+  expect(stored.credentialAccess).toEqual(before)
 })
 
 test('omitted GitHub fields preserve the selection and explicit empty lists clear it', async () => {

@@ -1,5 +1,5 @@
 import { t } from '../../../i18n/index.ts'
-import { PERSONAL_CREDENTIAL_PROVIDERS } from '../../../types/personal-credentials.ts'
+import { isPersonalCredentialProvider } from '../../../types/personal-credentials.ts'
 
 import { parseDecisionQuestions } from './decisionFormModel.ts'
 import { parseSecretFields, SECRET_NAME } from './secretCardModel.ts'
@@ -55,8 +55,10 @@ export type ConnectRequest = { reason: string } & (
   | { providers: PersonalCredentialProvider[]; personal: true }
 )
 
+// Any provider id the backend can issue: a native one or `composio:<toolkit>`. Recognition does
+// not depend on which catalog page happens to be cached.
 const isPersonalProvider = (id: unknown): id is PersonalCredentialProvider =>
-  (PERSONAL_CREDENTIAL_PROVIDERS as readonly unknown[]).includes(id)
+  isPersonalCredentialProvider(id)
 
 // Card-local progress; `connected`, `available` and `choose` come from the live
 // selection. `available`: exactly one bound credential, so one click selects it.

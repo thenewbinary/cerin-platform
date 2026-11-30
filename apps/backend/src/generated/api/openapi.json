@@ -19,6 +19,1307 @@
     }
   },
   "paths": {
+    "/teams/{teamId}/connectors/catalog": {
+      "get": {
+        "operationId": "teams.businessConnectors.list",
+        "tags": [
+          "Connectors"
+        ],
+        "summary": "Search the business connector catalog",
+        "description": "Return one bounded page of Composio toolkit discovery and this member team connection state.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "business",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "social",
+                "finance",
+                "accounting",
+                "crm",
+                "files",
+                "productivity",
+                "commerce",
+                "support",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "business",
+                        "all"
+                      ]
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "providerId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 110
+                          },
+                          "toolkit": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "composio"
+                            ]
+                          },
+                          "ownership": {
+                            "type": "string",
+                            "enum": [
+                              "personal"
+                            ]
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "group": {
+                            "type": "string",
+                            "enum": [
+                              "social",
+                              "finance",
+                              "accounting",
+                              "crm",
+                              "files",
+                              "productivity",
+                              "commerce",
+                              "support",
+                              "other"
+                            ]
+                          },
+                          "groupLabelKey": {
+                            "type": "string",
+                            "enum": [
+                              "social",
+                              "finance",
+                              "accounting",
+                              "crm",
+                              "files",
+                              "productivity",
+                              "commerce",
+                              "support",
+                              "other"
+                            ]
+                          },
+                          "categories": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "connected",
+                              "available",
+                              "setup_required",
+                              "unavailable"
+                            ]
+                          },
+                          "statusReasonCode": {
+                            "type": "string",
+                            "enum": [
+                              "auth_config_ambiguous",
+                              "auth_config_missing",
+                              "auth_mode_unsupported",
+                              "dcr_not_smoke_tested",
+                              "catalog_stale",
+                              "source_unavailable"
+                            ],
+                            "nullable": true
+                          },
+                          "statusDetail": {
+                            "type": "string",
+                            "maxLength": 300,
+                            "nullable": true
+                          },
+                          "connect": {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "managed_oauth",
+                                  "hosted_api_key",
+                                  "dcr_oauth"
+                                ],
+                                "nullable": true
+                              },
+                              "action": {
+                                "type": "string",
+                                "enum": [
+                                  "connect",
+                                  "add_another",
+                                  "manage",
+                                  "details",
+                                  "none"
+                                ]
+                              },
+                              "conditional": {
+                                "type": "boolean"
+                              },
+                              "canAddAnother": {
+                                "type": "boolean"
+                              },
+                              "setupUrl": {
+                                "type": "string",
+                                "format": "uri",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "mode",
+                              "action",
+                              "conditional",
+                              "canAddAnother",
+                              "setupUrl"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "connectedAccounts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "active",
+                                    "needs_attention",
+                                    "unknown"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label",
+                                "status"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "capability": {
+                            "type": "object",
+                            "properties": {
+                              "tools": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "read": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "nullable": true
+                              },
+                              "approvalRequired": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "nullable": true
+                              },
+                              "serverDenied": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "nullable": true
+                              },
+                              "summary": {
+                                "type": "string",
+                                "enum": [
+                                  "data_access",
+                                  "writes_need_approval",
+                                  "limited",
+                                  "unavailable",
+                                  "unknown"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "tools",
+                              "read",
+                              "approvalRequired",
+                              "serverDenied",
+                              "summary"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "collision": {
+                            "type": "object",
+                            "properties": {
+                              "nativeServiceKey": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nativePersonalProvider": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "nativeServiceKey",
+                              "nativePersonalProvider"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "keywords": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "rank": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "iconKey": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "providerId",
+                          "toolkit",
+                          "source",
+                          "ownership",
+                          "displayName",
+                          "description",
+                          "group",
+                          "groupLabelKey",
+                          "categories",
+                          "status",
+                          "statusReasonCode",
+                          "statusDetail",
+                          "connect",
+                          "connectedAccounts",
+                          "capability",
+                          "collision",
+                          "keywords",
+                          "rank",
+                          "iconKey"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "enum": [
+                              "social",
+                              "finance",
+                              "accounting",
+                              "crm",
+                              "files",
+                              "productivity",
+                              "commerce",
+                              "support",
+                              "other"
+                            ]
+                          },
+                          "labelKey": {
+                            "type": "string",
+                            "enum": [
+                              "social",
+                              "finance",
+                              "accounting",
+                              "crm",
+                              "files",
+                              "productivity",
+                              "commerce",
+                              "support",
+                              "other"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "labelKey",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "scope",
+                    "entries",
+                    "groups",
+                    "nextCursor",
+                    "stale",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/connectors/catalog/{providerId}/tools": {
+      "get": {
+        "operationId": "teams.businessConnectors.tools.list",
+        "tags": [
+          "Connectors"
+        ],
+        "summary": "List a business connector toolkit tools",
+        "description": "Return a bounded tool page with server-owned availability and risk metadata.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 110
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "providerId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 110
+                    },
+                    "toolkit": {
+                      "type": "string"
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "riskClass": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write",
+                              "publish",
+                              "money",
+                              "destructive",
+                              "credential_export",
+                              "permission_change",
+                              "unknown"
+                            ]
+                          },
+                          "availability": {
+                            "type": "string",
+                            "enum": [
+                              "allowed",
+                              "approval_required",
+                              "server_denied"
+                            ]
+                          },
+                          "denyReasonCode": {
+                            "type": "string",
+                            "enum": [
+                              "money_movement",
+                              "destructive",
+                              "credential_export",
+                              "permission_change",
+                              "unknown_policy"
+                            ],
+                            "nullable": true
+                          },
+                          "toolkitVersion": {
+                            "type": "string"
+                          },
+                          "schemaDigest": {
+                            "type": "string"
+                          },
+                          "policyVersion": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "name",
+                          "description",
+                          "riskClass",
+                          "availability",
+                          "denyReasonCode",
+                          "toolkitVersion",
+                          "schemaDigest",
+                          "policyVersion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "tools": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "read": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "approvalRequired": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "serverDenied": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "tools",
+                        "read",
+                        "approvalRequired",
+                        "serverDenied"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "providerId",
+                    "toolkit",
+                    "entries",
+                    "counts",
+                    "nextCursor",
+                    "stale"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/personal-credentials": {
+      "get": {
+        "operationId": "personalCredentials.list",
+        "tags": [
+          "Personal credentials"
+        ],
+        "summary": "List own Personal Credentials",
+        "description": "List the signed-in member own native and business connections.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "credentials": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 110
+                          },
+                          "toolkit": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "login": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "workspaceName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "teamId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "connectedAt": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "needs_attention",
+                              "unknown"
+                            ]
+                          },
+                          "completed": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "toolkit",
+                          "login",
+                          "teamId",
+                          "connectedAt",
+                          "status",
+                          "completed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "credentials"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/personal-credentials/{providerId}/start": {
+      "post": {
+        "operationId": "personalCredentials.start",
+        "tags": [
+          "Personal credentials"
+        ],
+        "summary": "Start a Personal Credential authorization",
+        "description": "Return a hosted provider URL for the exact requested provider.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 110
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "teamId": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authorizeUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "authorizeUrl",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/personal-credentials/{providerId}/complete": {
+      "post": {
+        "operationId": "personalCredentials.complete",
+        "tags": [
+          "Personal credentials"
+        ],
+        "summary": "Complete a Personal Credential authorization",
+        "description": "Claim a staged grant with the one-time callback code.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 110
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "provider": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 110
+                    },
+                    "toolkit": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "login": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "workspaceName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "teamId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "connectedAt": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "needs_attention",
+                        "unknown"
+                      ]
+                    },
+                    "completed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "provider",
+                    "toolkit",
+                    "login",
+                    "teamId",
+                    "connectedAt",
+                    "status",
+                    "completed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/composio/tools": {
+      "get": {
+        "operationId": "agentSessions.composioTools.list",
+        "tags": [
+          "Composio"
+        ],
+        "summary": "Search selected Composio tools",
+        "description": "List tools for a selected Personal Credential provider.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "providerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 110
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "providerId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 110
+                    },
+                    "toolkit": {
+                      "type": "string"
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "description": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "riskClass": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write",
+                              "publish",
+                              "money",
+                              "destructive",
+                              "credential_export",
+                              "permission_change",
+                              "unknown"
+                            ]
+                          },
+                          "availability": {
+                            "type": "string",
+                            "enum": [
+                              "allowed",
+                              "approval_required",
+                              "server_denied"
+                            ]
+                          },
+                          "denyReasonCode": {
+                            "type": "string",
+                            "enum": [
+                              "money_movement",
+                              "destructive",
+                              "credential_export",
+                              "permission_change",
+                              "unknown_policy"
+                            ],
+                            "nullable": true
+                          },
+                          "toolkitVersion": {
+                            "type": "string"
+                          },
+                          "schemaDigest": {
+                            "type": "string"
+                          },
+                          "policyVersion": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "name",
+                          "description",
+                          "riskClass",
+                          "availability",
+                          "denyReasonCode",
+                          "toolkitVersion",
+                          "schemaDigest",
+                          "policyVersion"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "tools": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "read": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "approvalRequired": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "serverDenied": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "tools",
+                        "read",
+                        "approvalRequired",
+                        "serverDenied"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "providerId",
+                    "toolkit",
+                    "entries",
+                    "counts",
+                    "nextCursor",
+                    "stale"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/composio/execute": {
+      "post": {
+        "operationId": "teams.composio.execute",
+        "tags": [
+          "Composio"
+        ],
+        "summary": "Execute one selected Composio tool",
+        "description": "Reads execute immediately. Writes and publication require exact-action approval. Money, destruction, credential export, permission changes and unknown tools are denied.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "arguments": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "default": {}
+                  },
+                  "connectionId": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "tool"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "executed": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "result": {}
+                      },
+                      "required": [
+                        "executed"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "successful": {
+                          "type": "boolean"
+                        },
+                        "data": {},
+                        "error": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "successful",
+                        "error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/agent/credential-options": {
       "get": {
         "operationId": "agent.credentialOptions",
@@ -569,6 +1870,38 @@
                         "additionalProperties": false
                       }
                     },
+                    "personalCredentials": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "provider": {
+                            "type": "string"
+                          },
+                          "login": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "accountCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "login"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "devices": {
                       "type": "array",
                       "items": {
@@ -618,6 +1951,7 @@
                     "vantaIntegrations",
                     "secureframeIntegrations",
                     "resendIntegrations",
+                    "personalCredentials",
                     "devices"
                   ],
                   "additionalProperties": false
@@ -897,13 +2231,7 @@
                       "personalCredentialIds": {
                         "type": "array",
                         "items": {
-                          "type": "string",
-                          "enum": [
-                            "github",
-                            "gmail",
-                            "google-drive",
-                            "google-calendar"
-                          ]
+                          "type": "string"
                         }
                       },
                       "deviceIds": {
@@ -1145,13 +2473,7 @@
                         "personalCredentialIds": {
                           "type": "array",
                           "items": {
-                            "type": "string",
-                            "enum": [
-                              "github",
-                              "gmail",
-                              "google-drive",
-                              "google-calendar"
-                            ]
+                            "type": "string"
                           }
                         },
                         "deviceIds": {
@@ -1711,6 +3033,38 @@
                             "additionalProperties": false
                           }
                         },
+                        "personalCredentials": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "provider": {
+                                "type": "string"
+                              },
+                              "login": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "accountCount": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "provider",
+                              "login"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "devices": {
                           "type": "array",
                           "items": {
@@ -1760,6 +3114,7 @@
                         "vantaIntegrations",
                         "secureframeIntegrations",
                         "resendIntegrations",
+                        "personalCredentials",
                         "devices"
                       ],
                       "additionalProperties": false

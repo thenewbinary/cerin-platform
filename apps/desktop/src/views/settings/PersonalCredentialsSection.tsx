@@ -25,11 +25,12 @@ import { useAdminName } from './useAdminName'
 import type {
   AtlasTeam,
   PersonalCredential,
+  NativePersonalProvider,
   PersonalCredentialProvider,
   TeamGoogleClient,
 } from '../../types'
 
-const PROVIDERS: { provider: PersonalCredentialProvider; name: string; description: string }[] = [
+const PROVIDERS: { provider: NativePersonalProvider; name: string; description: string }[] = [
   {
     provider: 'github',
     name: 'GitHub',

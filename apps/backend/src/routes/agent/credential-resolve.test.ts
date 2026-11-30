@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { expandAllCredentialAccess } from './credential-access'
 import { emptyConnectorCredentialOptions } from './credential-options-connectors'
 import { availableCredentialAccess, withOmittedKeysFromStored } from './credential-resolve'
-import { normalizeCredentialSelection } from './team-scope'
 import { includeBoundOnpremCluster } from './credential-resolve-onprem'
+import { normalizeCredentialSelection } from './team-scope'
 
 import type { AgentCredentialOptions } from './types'
 import type { AgentCredentialAccess } from '@/lib/agent/db'
@@ -69,6 +69,19 @@ function credentialOptions(): AgentCredentialOptions {
 }
 
 describe('availableCredentialAccess', () => {
+  test('accepts composio provider ids and rejects the legacy unsupported linear id clearly', () => {
+    expect(
+      normalizeCredentialSelection({
+        personalCredentialIds: ['github', 'composio:quickbooks'],
+      }).personalCredentialIds,
+    ).toEqual(['github', 'composio:quickbooks'])
+    expect(() => normalizeCredentialSelection({ personalCredentialIds: ['linear'] })).toThrow(
+      expect.objectContaining({
+        code: 'unsupported_personal_credential_provider',
+      }),
+    )
+  })
+
   test('a deleted connector in the selection is dropped and the rest is kept', () => {
     const access = availableCredentialAccess(
       {

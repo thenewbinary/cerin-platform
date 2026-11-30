@@ -1,3 +1,6 @@
+/* ui-sdk components ship unstyled; its optional layer stays below the app's styles. */
+@layer ui-sdk;
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

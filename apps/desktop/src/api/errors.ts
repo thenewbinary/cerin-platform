@@ -71,6 +71,11 @@ function isRouteNotFound(parsed: AtlasError): boolean {
   return parsed.code === 'not_found' && ROUTE_NOT_FOUND_MESSAGE.test(parsed.message)
 }
 
+/** A route this backend does not have: an older server, not a failure of the request. */
+export function isRouteMissing(e: unknown): boolean {
+  return isRouteNotFound(parseAtlasError(e))
+}
+
 export function decideErrorToast(e: unknown): ErrorToastDecision {
   const parsed = parseAtlasError(e)
 

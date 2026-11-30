@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import electron from 'vite-plugin-electron/simple'
@@ -35,6 +37,15 @@ const keepModulesCached: Plugin = {
 
 export default defineConfig({
   base: './',
+  resolve: {
+    alias: {
+      // OpenUI's development bootstrap would load its inspector from a CDN; a local stub mounts
+      // nothing, in `bun run dev` and in release builds alike.
+      '@openuidev/devtools': fileURLToPath(
+        new URL('./src/components/agent/visual/devtoolsStub.ts', import.meta.url),
+      ),
+    },
+  },
   plugins: [
     react(),
     { name: 'sidebar-native-gestures', buildStart: buildSidebarGestures },

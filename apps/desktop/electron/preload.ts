@@ -16,6 +16,7 @@ import { deviceApi } from './preload-parts/api-device'
 import { githubCliApi } from './preload-parts/api-github-cli'
 import { instructionsApi } from './preload-parts/api-instructions'
 import { integrationsApi } from './preload-parts/api-integrations'
+import { connectorCatalogApi } from './preload-parts/api-connector-catalog'
 import { k8sAppApi } from './preload-parts/api-k8s-app'
 import { localTerminalApi } from './preload-parts/api-local-terminal'
 import { plaudApi } from './preload-parts/api-plaud'
@@ -34,6 +35,7 @@ const api = {
   ...appConfigApi,
   ...localTerminalApi,
   ...k8sAppApi,
+  ...connectorCatalogApi,
   ...teamApi,
   ...voiceApi,
   ...cloudflareApi,

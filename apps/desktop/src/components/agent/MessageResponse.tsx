@@ -1,10 +1,6 @@
-import { cjk as cjkPlugin } from '@streamdown/cjk'
-import { createCodePlugin } from '@streamdown/code'
-import { math as mathPlugin } from '@streamdown/math'
-import { mermaid as mermaidPlugin } from '@streamdown/mermaid'
 import clsx from 'clsx'
 import { ExternalLink, Link2, PanelRight } from 'lucide-react'
-import { isValidElement, memo, useContext, useMemo, useState } from 'react'
+import { memo, useContext, useMemo, useState } from 'react'
 import { Streamdown, defaultRemarkPlugins } from 'streamdown'
 import 'katex/dist/katex.min.css'
 import 'streamdown/styles.css'
@@ -20,7 +16,10 @@ import { INLINE_LINK } from '../ui/inline-link'
 
 import { ChatLinkMenuContext, isChatMenuLink } from './chatLinkMenuContext'
 import { standaloneLocalLink } from './localPreviewLink'
+import { MESSAGE_PLUGINS, VISUAL_MESSAGE_PLUGINS } from './messagePlugins'
+import { extractText } from './reactText'
 import { MarkdownImage, ReplyImage } from './ReplyImage'
+import { VisualHostContext, useVisualHost } from './visual/visualHost'
 
 import type { LinkRenderOptions } from './localPreviewLink'
 import type { ContextMenuItem } from '../ContextMenu'
@@ -30,19 +29,6 @@ type StreamdownComponents = ComponentProps<typeof Streamdown>['components']
 
 // Streamdown's defaults (GFM), then Codex directives, which need GFM's nodes.
 const messageRemarkPlugins = [...Object.values(defaultRemarkPlugins), remarkCodexDirectives]
-
-function extractText(node: ReactNode): string {
-  if (node == null || node === false || node === true) return ''
-  if (typeof node === 'string' || typeof node === 'number') return String(node)
-  if (Array.isArray(node)) return node.map(extractText).join('')
-  if (isValidElement(node)) {
-    const props = node.props as { children?: ReactNode } | undefined
-
-    return extractText(props?.children)
-  }
-
-  return ''
-}
 
 export function ChatLink({
   link,
@@ -227,8 +213,6 @@ function createComponents(
   }
 }
 
-const codePlugin = createCodePlugin({ themes: ['github-light', 'night-owl'] })
-
 type Props = {
   children: string
   className?: string
@@ -239,6 +223,10 @@ type Props = {
   onLinkClick?: (href: string, beside: boolean) => boolean
   /** Render a link as a custom node instead of the default anchor (return null to fall through). */
   renderLink?: (href: string, children: ReactNode, options?: LinkRenderOptions) => ReactNode | null
+  /** Render the text's one ```openui-lang block as an inline visual: a bot's reply only. */
+  structuredVisuals?: boolean
+  /** The bot's name, for a visual's accessible label. */
+  visualAuthor?: string
 }
 
 export const MessageResponse = memo(
@@ -250,11 +238,14 @@ export const MessageResponse = memo(
     teamId,
     onLinkClick,
     renderLink,
+    structuredVisuals = false,
+    visualAuthor,
   }: Props) => {
     const components = useMemo(
       () => createComponents(teamId, onLinkClick, renderLink),
       [teamId, onLinkClick, renderLink],
     )
+    const visualHost = useVisualHost(structuredVisuals, children, streaming, visualAuthor)
 
     return (
       <div
@@ -269,21 +260,22 @@ export const MessageResponse = memo(
           className,
         )}
       >
-        <Streamdown
-          mode={streaming ? 'streaming' : 'static'}
-          isAnimating={streaming}
-          controls={{ code: { copy: true, download: false }, table: false, mermaid: false }}
-          lineNumbers={false}
-          // cjk: ends an autolink at CJK punctuation. Without it `https://…/ec2，然後`
-          // swallows the rest of the sentence into the href.
-          plugins={{ code: codePlugin, cjk: cjkPlugin, math: mathPlugin, mermaid: mermaidPlugin }}
-          remarkPlugins={messageRemarkPlugins}
-          skipHtml={disableRawHtml}
-          rehypePlugins={disableRawHtml ? markdownOnlyRehypePlugins : messageRehypePlugins}
-          components={components}
-        >
-          {children}
-        </Streamdown>
+        <VisualHostContext.Provider value={visualHost}>
+          <Streamdown
+            mode={streaming ? 'streaming' : 'static'}
+            isAnimating={streaming}
+            controls={{ code: { copy: true, download: false }, table: false, mermaid: false }}
+            lineNumbers={false}
+            // A fresh object each render, as before: Streamdown's memo skips its other props.
+            plugins={{ ...(structuredVisuals ? VISUAL_MESSAGE_PLUGINS : MESSAGE_PLUGINS) }}
+            remarkPlugins={messageRemarkPlugins}
+            skipHtml={disableRawHtml}
+            rehypePlugins={disableRawHtml ? markdownOnlyRehypePlugins : messageRehypePlugins}
+            components={components}
+          >
+            {children}
+          </Streamdown>
+        </VisualHostContext.Provider>
       </div>
     )
   },
@@ -294,7 +286,9 @@ export const MessageResponse = memo(
     prev.streaming === next.streaming &&
     prev.disableRawHtml === next.disableRawHtml &&
     prev.onLinkClick === next.onLinkClick &&
-    prev.renderLink === next.renderLink,
+    prev.renderLink === next.renderLink &&
+    prev.structuredVisuals === next.structuredVisuals &&
+    prev.visualAuthor === next.visualAuthor,
 )
 
 MessageResponse.displayName = 'MessageResponse'

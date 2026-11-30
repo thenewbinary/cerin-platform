@@ -1,14 +1,10 @@
-import { db } from '@/lib/db'
-
+import type { PersonalCredentialProvider } from './personal-credential-providers'
 import type { EncryptedSecret } from '@/lib/byos/secrets/shared'
 import type { Collection, ObjectId } from 'mongodb'
 
-import type { PersonalCredentialProvider } from './personal-credential-providers'
+import { db } from '@/lib/db'
 
-export {
-  PERSONAL_CREDENTIAL_PROVIDERS,
-  type PersonalCredentialProvider,
-} from './personal-credential-providers'
+export * from './personal-credential-providers'
 
 /**
  * A member's own GitHub (user-to-server) or Google OAuth grant. The GitHub
@@ -20,7 +16,7 @@ export type PersonalCredential = {
   userId: string
   provider: PersonalCredentialProvider
   providerUserId: string
-  login: string
+  login: string | null
   /** Google grants may retain a display/workspace name from the issuing team. */
   workspaceName?: string
   /** Gmail / Google Drive only: the team whose OAuth client (or Composio) issued this grant. */
@@ -30,6 +26,13 @@ export type PersonalCredential = {
    * the Google grant. Such a credential has no tokens of its own.
    */
   composioAccountId?: string
+  /** Exact generic Composio identity, pinned when the connection was approved. */
+  toolkit?: string
+  /** Safe provider display name captured when a generic connection completed. */
+  name?: string
+  composioAuthConfigId?: string
+  composioAuthScheme?: string
+  providerIdentityVersion?: 2
   encryptedAccessToken?: EncryptedSecret
   encryptedRefreshToken: EncryptedSecret | null
   accessTokenExpiresAt: Date | null
@@ -49,6 +52,12 @@ export type PersonalCredentialPendingOAuth = {
   teamId?: string
   /** Composio: the connected account its Connect Link creates, known from the start. */
   composioAccountId?: string
+  /** Generic Composio: the exact toolkit, auth config and scheme accepted at start. */
+  toolkit?: string
+  name?: string
+  composioAuthConfigId?: string
+  composioAuthScheme?: string
+  providerIdentityVersion?: 2
   /** GitHub / Google PKCE verifier, sealed with the provider's key. */
   encryptedCodeVerifier?: EncryptedSecret
   /** After the callback: the exchanged grant, waiting for its starter to claim it with the code. */

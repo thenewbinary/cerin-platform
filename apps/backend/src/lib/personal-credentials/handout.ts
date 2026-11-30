@@ -1,6 +1,17 @@
 // The agent's GitHub handout falls back to the team token when the sender has
 // no personal grant. Gmail and Google Drive have no team token: their handout
 // returns personalGoogleToken or nothing. Refreshes rotate grants in place.
+
+import { accountRequired, chooseCredential } from './choose'
+import { providerName } from './exchange'
+import { githubUserInstallationIds, refreshGithubToken } from './github'
+import { refreshGoogleToken, teamGoogleClient } from './google'
+import { open, seal } from './seal'
+
+import type { ProviderTokens } from './github'
+import type { GoogleProvider } from './google'
+import type { PersonalCredential, PersonalCredentialProvider } from '@/models'
+
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
 import {
   personalCredentialSubject,
@@ -8,15 +19,6 @@ import {
 } from '@/lib/claude-code-preview/mcp-token'
 import { logError } from '@/lib/observability'
 import { personalCredentials } from '@/models'
-
-import { accountRequired, chooseCredential } from './choose'
-import { githubUserInstallationIds, refreshGithubToken } from './github'
-import { refreshGoogleToken, teamGoogleClient } from './google'
-import { open, seal } from './seal'
-
-import type { ProviderTokens } from './github'
-import type { GoogleProvider } from './google'
-import type { PersonalCredential } from '@/models'
 
 export type PersonalToken = { token: string; expiresAt: Date | null; login: string }
 
@@ -63,7 +65,7 @@ async function refresh(doc: PersonalCredential): Promise<PersonalToken | null> {
       return {
         token: open(latest.provider, latest.encryptedAccessToken),
         expiresAt: latest.accessTokenExpiresAt,
-        login: latest.login,
+        login: latest.login ?? providerName(latest.provider),
       }
     }
     logError('personal_credential.refresh_failed', error, { provider: doc.provider })
@@ -88,7 +90,11 @@ async function refresh(doc: PersonalCredential): Promise<PersonalToken | null> {
     },
   )
 
-  return { token: tokens.accessToken, expiresAt: tokens.expiresAt, login: doc.login }
+  return {
+    token: tokens.accessToken,
+    expiresAt: tokens.expiresAt,
+    login: doc.login ?? providerName(doc.provider),
+  }
 }
 
 async function currentToken(doc: PersonalCredential): Promise<PersonalToken | null> {
@@ -98,7 +104,7 @@ async function currentToken(doc: PersonalCredential): Promise<PersonalToken | nu
     return {
       token: open(doc.provider, doc.encryptedAccessToken),
       expiresAt: doc.accessTokenExpiresAt,
-      login: doc.login,
+      login: doc.login ?? providerName(doc.provider),
     }
   }
   const key = doc._id.toHexString()
@@ -176,10 +182,36 @@ export async function ownPersonalCredentialOptions(userId: string, teamId: strin
   const docs = await personalCredentials()
     .find({ userId }, { projection: { provider: 1, login: 1, teamId: 1 } })
     .toArray()
+  const byProvider = new Map<
+    string,
+    { provider: (typeof docs)[number]['provider']; login: string | null; accounts: number }
+  >()
 
-  return docs
-    .filter((doc) => !doc.teamId || doc.teamId === teamId)
-    .map((doc) => ({ id: doc._id.toHexString(), provider: doc.provider, login: doc.login }))
+  for (const doc of docs) {
+    if (doc.teamId && doc.teamId !== teamId) continue
+    const current = byProvider.get(doc.provider)
+
+    if (current) {
+      current.accounts++
+      if (current.login === null && doc.login) current.login = doc.login
+    } else {
+      byProvider.set(doc.provider, {
+        provider: doc.provider,
+        login: doc.login,
+        accounts: 1,
+      })
+    }
+  }
+
+  return [...byProvider.values()]
+    .map((entry) => ({
+      id: entry.provider,
+      provider: entry.provider,
+      login: entry.login,
+      name: providerName(entry.provider),
+      accountCount: entry.accounts,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /**
@@ -203,6 +235,18 @@ export async function googleCredentialFor(
       ...(viaComposio && { composioAccountId: { $exists: true } }),
     })
     .toArray()
+
+  return chooseCredential(docs, connectionId)
+}
+
+/** One of the member's own provider connections in this team. Ambiguity is never guessed. */
+export async function genericCredentialFor(
+  userId: string,
+  provider: PersonalCredentialProvider,
+  teamId: string,
+  connectionId?: string,
+): Promise<PersonalCredential | null> {
+  const docs = await personalCredentials().find({ userId, provider, teamId }).toArray()
 
   return chooseCredential(docs, connectionId)
 }

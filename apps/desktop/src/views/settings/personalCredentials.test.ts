@@ -16,6 +16,8 @@ let errors: [unknown, unknown][]
 let successes: [unknown, unknown][]
 let apiErrors: [unknown, unknown][]
 let changes: number
+let refreshed: (string | null | undefined)[]
+let stateCounter: number
 
 Object.assign(globalThis, { window: new EventTarget() })
 window.addEventListener('personal-credentials:changed', () => {
@@ -62,6 +64,14 @@ mock.module('../../i18n/index.ts', {
       ),
   },
 })
+mock.module('../../lib/query/personalAccessRefresh.ts', {
+  namedExports: {
+    refreshPersonalAccess: (teamId?: string | null) => {
+      refreshed.push(teamId)
+      changes += 1
+    },
+  },
+})
 mock.module('../../types.ts', {
   namedExports: {
     isGoogle: (provider: PersonalCredentialProvider) =>
@@ -69,11 +79,21 @@ mock.module('../../types.ts', {
   },
 })
 
-const { announcePersonalCredential, connectPersonalCredential } =
-  await import('./personalCredentials.ts')
+const {
+  announcePersonalCredential,
+  cancelPersonalCredential,
+  connectPersonalCredential,
+  isConnecting,
+  nameOf,
+} = await import('./personalCredentials.ts')
 
 function authorize(url: string): Start {
-  return () => Promise.resolve({ authorizeUrl: url, state: 'state' })
+  // Each start gets its own server state, as the backend issues one per attempt.
+  return () => {
+    stateCounter += 1
+
+    return Promise.resolve({ authorizeUrl: url, state: `state-${stateCounter}` })
+  }
 }
 
 function reset() {
@@ -83,29 +103,137 @@ function reset() {
   successes = []
   apiErrors = []
   changes = 0
+  refreshed = []
+  stateCounter = 0
   start = authorize('https://oauth.test/authorize')
   open = () => Promise.resolve()
 }
 
-test('one personal-credential attempt is shared until its deep link arrives', async (t) => {
+test('a second click waits on the attempt already running for that provider and team', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   reset()
   const first = connectPersonalCredential('google-calendar', 'team-one')
-  const second = connectPersonalCredential('google-calendar', 'team-two')
+  const second = connectPersonalCredential('google-calendar', 'team-one')
 
   await Promise.resolve()
   await Promise.resolve()
   assert.deepEqual(starts, [['google-calendar', 'team-one']])
   assert.deepEqual(opened, ['https://oauth.test/authorize'])
+  assert.equal(isConnecting('google-calendar', 'team-one'), true)
 
-  announcePersonalCredential({ provider: 'google-calendar', login: 'isaac' })
+  announcePersonalCredential({
+    provider: 'google-calendar',
+    completed: true,
+    login: 'isaac',
+    teamId: 'team-one',
+    state: 'state-1',
+  })
   await Promise.all([first, second])
   t.mock.timers.tick(10 * 60_000)
+  assert.equal(isConnecting('google-calendar', 'team-one'), false)
   assert.deepEqual(starts, [['google-calendar', 'team-one']])
-  assert.deepEqual(opened, ['https://oauth.test/authorize'])
   assert.deepEqual(successes, [['Connected Google Calendar as isaac', undefined]])
   assert.deepEqual(errors, [])
-  assert.equal(changes, 1)
+  assert.deepEqual(refreshed, ['team-one'])
+})
+
+test('the same provider in another team is its own attempt, settled by its own return', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  reset()
+  let oneDone = false
+  let twoDone = false
+  const one = connectPersonalCredential('composio:quickbooks', 'team-one', {
+    name: 'QuickBooks',
+  }).then(() => {
+    oneDone = true
+  })
+  const two = connectPersonalCredential('composio:quickbooks', 'team-two', {
+    name: 'QuickBooks',
+  }).then(() => {
+    twoDone = true
+  })
+
+  for (let i = 0; i < 4; i += 1) await Promise.resolve()
+  assert.deepEqual(starts, [
+    ['composio:quickbooks', 'team-one'],
+    ['composio:quickbooks', 'team-two'],
+  ])
+
+  // team-two's return names its own attempt; team-one keeps waiting.
+  announcePersonalCredential({
+    provider: 'composio:quickbooks',
+    completed: true,
+    login: null,
+    teamId: 'team-two',
+    state: 'state-2',
+  })
+  await two
+  await Promise.resolve()
+  assert.equal(twoDone, true)
+  assert.equal(oneDone, false)
+  assert.equal(isConnecting('composio:quickbooks', 'team-one'), true)
+  // Success without an account label is still success, and names no identity.
+  assert.deepEqual(successes, [['Connected QuickBooks', undefined]])
+  assert.deepEqual(refreshed, ['team-two'])
+
+  cancelPersonalCredential('composio:quickbooks', 'team-one')
+  await one
+  assert.equal(oneDone, true)
+  assert.equal(isConnecting('composio:quickbooks', 'team-one'), false)
+  assert.deepEqual(errors, [])
+})
+
+test('a late return for an attempt that already expired settles nothing else', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  reset()
+  const expired = connectPersonalCredential('composio:xero', 'team-x', { name: 'Xero' })
+
+  for (let i = 0; i < 4; i += 1) await Promise.resolve()
+  t.mock.timers.tick(10 * 60_000)
+  await expired
+  const fresh = connectPersonalCredential('composio:xero', 'team-x', { name: 'Xero' })
+
+  for (let i = 0; i < 4; i += 1) await Promise.resolve()
+  // The first attempt's return arrives late: it names state-1, the new attempt is state-2.
+  announcePersonalCredential({
+    provider: 'composio:xero',
+    error: 'access_denied',
+    state: 'state-1',
+  })
+  assert.equal(isConnecting('composio:xero', 'team-x'), true)
+  announcePersonalCredential({
+    provider: 'composio:xero',
+    completed: true,
+    login: 'books@example.com',
+    teamId: 'team-x',
+    state: 'state-2',
+  })
+  await fresh
+  assert.deepEqual(successes, [['Connected Xero as books@example.com', undefined]])
+})
+
+test('a failed return refreshes nothing; only a confirmed claim does', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  reset()
+  const connecting = connectPersonalCredential('composio:hubspot', 'team-h', { name: 'HubSpot' })
+
+  for (let i = 0; i < 4; i += 1) await Promise.resolve()
+  announcePersonalCredential({
+    provider: 'composio:hubspot',
+    error: 'complete_failed',
+    state: 'state-1',
+  })
+  await connecting
+  assert.deepEqual(refreshed, [])
+  assert.deepEqual(successes, [])
+  assert.deepEqual(errors, [['Couldn’t connect HubSpot', 'Please try again.']])
+})
+
+test('a catalog provider is never named by its id', () => {
+  assert.equal(nameOf('composio:quickbooks', 'QuickBooks'), 'QuickBooks')
+  assert.equal(nameOf('composio:quickbooks', '  '), 'Your personal account')
+  assert.equal(nameOf('composio:quickbooks'), 'Your personal account')
+  assert.equal(nameOf('github', 'ignored'), 'GitHub')
 })
 
 test('a lost personal-credential deep link times out once without restarting OAuth', async (t) => {
@@ -186,6 +314,7 @@ test('failure to open the browser clears pending state without waiting for expir
 
   await connectPersonalCredential('github', undefined)
   assert.deepEqual(apiErrors, [['Could not connect GitHub', failure]])
+  assert.equal(isConnecting('github', undefined), false)
 
   t.mock.timers.tick(10 * 60_000)
   assert.deepEqual(errors, [])

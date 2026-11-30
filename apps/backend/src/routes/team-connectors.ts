@@ -1,7 +1,15 @@
 import { Hono } from 'hono'
 
+import type { BusinessGroupId } from '@/lib/composio-catalog'
+import type { TeamAuthVariables } from '@/middleware/auth'
+
 import { syncZeaburProviderBindings } from '@/lib/byos/account'
 import { connectorSharing } from '@/lib/byos/connector-sharing'
+import {
+  BUSINESS_GROUP_ORDER,
+  getBusinessConnectorCatalog,
+  getComposioToolPage,
+} from '@/lib/composio-catalog'
 import { getDiscordConnection } from '@/lib/discord/connection'
 import { getLarkBindingForTeam, publicLarkInstallationView } from '@/lib/lark/installations'
 import { parseObjectId } from '@/lib/objectid'
@@ -46,9 +54,48 @@ import { publicView as vantaIntegrationView } from '@/routes/vanta-integrations'
 import { volcengineAccountsView } from '@/routes/volcengine-accounts'
 import { publicView as zeaburProviderView } from '@/routes/zeabur-providers'
 
-import type { TeamAuthVariables } from '@/middleware/auth'
-
 export const teamConnectorsRoutes = new Hono<{ Variables: TeamAuthVariables }>()
+
+teamConnectorsRoutes.get('/catalog', async (c) => {
+  const scope = c.req.query('scope')
+  const group = c.req.query('group')
+  const limit = c.req.query('limit') ? Number(c.req.query('limit')) : undefined
+
+  if (scope !== undefined && scope !== 'business' && scope !== 'all')
+    return c.json({ code: 'invalid_scope' }, 400)
+  if (group !== undefined && !BUSINESS_GROUP_ORDER.includes(group as BusinessGroupId))
+    return c.json({ code: 'invalid_group' }, 400)
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 50))
+    return c.json({ code: 'invalid_limit' }, 400)
+
+  return c.json(
+    await getBusinessConnectorCatalog({
+      userId: c.get('userId'),
+      teamId: c.get('teamId'),
+      q: c.req.query('q'),
+      scope,
+      group: group as BusinessGroupId | undefined,
+      limit,
+      cursor: c.req.query('cursor'),
+    }),
+  )
+})
+
+teamConnectorsRoutes.get('/catalog/:providerId/tools', async (c) => {
+  const limit = c.req.query('limit') ? Number(c.req.query('limit')) : undefined
+
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100))
+    return c.json({ code: 'invalid_limit' }, 400)
+
+  return c.json(
+    await getComposioToolPage({
+      providerId: c.req.param('providerId') ?? '',
+      q: c.req.query('q'),
+      limit,
+      cursor: c.req.query('cursor'),
+    }),
+  )
+})
 
 // One malformed binding (e.g. a document written before its connector's schema
 // changed) must not fail the whole connectors listing.

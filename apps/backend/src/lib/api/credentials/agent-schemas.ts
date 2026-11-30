@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-import { PERSONAL_CREDENTIAL_PROVIDERS } from '@/models/personal-credential-providers'
-
 import { objectIdStringSchema, zeaburIdStringSchema } from './paths'
+
+import { isPersonalCredentialProvider } from '@/models/personal-credential-providers'
 
 export const agentCredentialSelectionSchema = z.object({
   awsRoleIds: z.array(objectIdStringSchema).default([]),
@@ -35,7 +35,9 @@ export const agentCredentialSelectionSchema = z.object({
   cloudflareAccountIds: z.array(z.string().min(1)).optional(),
   instaboxAccountIds: z.array(objectIdStringSchema).optional(),
   teamIdentity: z.array(z.enum(['github'])).optional(),
-  personalCredentialIds: z.array(z.enum(PERSONAL_CREDENTIAL_PROVIDERS)).optional(),
+  personalCredentialIds: z
+    .array(z.string().refine(isPersonalCredentialProvider, 'Invalid Personal Credential provider'))
+    .optional(),
   deviceIds: z.array(z.string().min(1)).default([]),
   // Everything the owner can use when read, including what is added later.
   allCredentials: z.boolean().optional(),
@@ -71,7 +73,9 @@ const agentCredentialAccessSchema = z.object({
   cloudflareAccountIds: z.array(z.string().min(1)).optional(),
   instaboxAccountIds: z.array(objectIdStringSchema).optional(),
   teamIdentity: z.array(z.enum(['github'])).optional(),
-  personalCredentialIds: z.array(z.enum(PERSONAL_CREDENTIAL_PROVIDERS)).optional(),
+  personalCredentialIds: z
+    .array(z.string().refine(isPersonalCredentialProvider, 'Invalid Personal Credential provider'))
+    .optional(),
   deviceIds: z.array(z.string().min(1)).optional(),
   allCredentials: z.boolean().optional(),
   allDevices: z.boolean().optional(),
@@ -217,6 +221,17 @@ export const agentCredentialOptionsSchema = z.object({
       integrationId: objectIdStringSchema,
       label: z.string().min(1),
       permission: z.enum(['full_access', 'sending_access']),
+    }),
+  ),
+  personalCredentials: z.array(
+    z.object({
+      id: z.string().min(1),
+      provider: z
+        .string()
+        .refine(isPersonalCredentialProvider, 'Invalid Personal Credential provider'),
+      login: z.string().nullable(),
+      name: z.string().optional(),
+      accountCount: z.number().int().nonnegative().optional(),
     }),
   ),
   devices: z.array(

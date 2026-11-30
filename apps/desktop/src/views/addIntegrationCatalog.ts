@@ -58,6 +58,8 @@ export type CatalogItem = {
   name: string
   description: string
   haystack: string
+  /** Other names for the service, word by word; an exact one ranks like the name itself. */
+  aliases?: string[]
 }
 export type CatalogCategory = { id: ConnectorCategoryId; title: string; items: CatalogItem[] }
 
@@ -159,6 +161,7 @@ export const CATALOG: CatalogCategory[] = CONNECTOR_CATEGORIES.map((category) =>
   items: category.catalog.filter(isAddIntegrationKey).map((key) => ({
     key,
     ...ITEM_META[key],
+    aliases: (ALIASES[key] ?? '').split(/\s+/).filter(Boolean),
     // Everything a query is matched against, folded once at module load: the
     // category title is in here too, so "messaging" surfaces that whole group.
     haystack:

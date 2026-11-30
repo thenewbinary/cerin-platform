@@ -167,3 +167,50 @@ test('a person keeps a name the chat’s agent shares', () => {
   assert.match(markup, /href="#mention:u2"/)
   assert.doesNotMatch(markup, /agent%3A/)
 })
+
+// Synthetic visual program; renders only in an agent's post.
+const visualText = [
+  'Numbers for the week.',
+  '```openui-lang',
+  'root = Visual("Synthetic", "Fixture", [t])',
+  't = Table("Rows", ["A"], [["x"]])',
+  '```',
+].join('\n')
+const postBy = (sender: Record<string, unknown>) =>
+  renderToStaticMarkup(
+    <ChannelMessage
+      message={
+        {
+          ...botPost,
+          parts: [{ type: 'text', text: visualText }],
+          metadata:
+            sender.type === 'agent'
+              ? { ...botPost.metadata, sender }
+              : { version: 1, sender, source: 'cerin', sentAt: '2026-11-18T09:00:00Z' },
+        } as unknown as AgentPersistedMessage
+      }
+      at={0}
+      first
+      fresh={false}
+      ownAgent
+      viewerId="viewer"
+      teamId="t"
+      links={{ channelId: 'c', renderLink: (_, children) => children }}
+      onOpenSession={() => {}}
+    />,
+  )
+
+test("an agent's post renders its openui-lang block as a visual; a person's keeps it as code", () => {
+  const agent = postBy(botPost.metadata!.sender as unknown as Record<string, unknown>)
+  const person = postBy({ type: 'user', id: 'u1', displayName: 'Mei' })
+  const mine = postBy({ type: 'user', id: 'viewer', displayName: 'Me' })
+
+  // The visual loads lazily, so server markup holds its pending state in the fence's place.
+  assert.match(agent, /data-openui-pending/)
+  assert.doesNotMatch(agent, /root = Visual/)
+  assert.match(agent, /Numbers for the week\./)
+  for (const markup of [person, mine]) {
+    assert.doesNotMatch(markup, /data-openui-(pending|visual|fallback)/)
+    assert.match(markup, /root = Visual\(&quot;Synthetic&quot;/)
+  }
+})
