@@ -48,13 +48,19 @@ export async function pickInRow(page: Page, row: string, item: RegExp) {
 
   // The menu opens upward, so a computer that joins while it is open slides another row under
   // the pointer and opens that row's submenu instead: hover again until the menu takes the key.
+  // Once the key is sent, never replay it: taking the runtime replaces the trigger.
   await until(`${row}'s runtime to take the key`, async () => {
     await trigger.hover()
-    await runtime.press('Enter', { timeout: 2_000 })
-    await page.locator('[role="menu"][data-open]').waitFor({ state: 'hidden', timeout: 2_000 })
+    await runtime.focus({ timeout: 2_000 })
+    await page.keyboard.press('Enter')
 
     return true
   })
+  await page.waitForFunction(
+    () => document.querySelector('[role="menu"][data-open]') === null,
+    undefined,
+    { timeout: 2_000 },
+  )
 }
 
 /** Activates `item` in an open menu by key: a pointer that jumps onto a submenu lands on the

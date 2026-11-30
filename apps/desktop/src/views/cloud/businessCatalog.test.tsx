@@ -721,6 +721,9 @@ test('a group the first page carries nothing for previews its own first page, re
     )
   }
   const view = await mount(createElement(Groups))
+
+  // Each group's own page is read only once the global page has rendered its section.
+  await view.settle()
   const text = view.container.textContent ?? ''
 
   assert.match(text, /Instagram/)
@@ -755,6 +758,8 @@ test('a group whose own preview read failed offers Retry, not a bare heading', a
         )
   const view = await mount(createElement(Groups))
 
+  // The social group's own read starts only once the global page has rendered its section.
+  await view.settle()
   assert.ok(byText(view.container, 'Retry'))
   assert.deepEqual(
     [...view.container.querySelectorAll('h2')].map((h) => h.textContent),
