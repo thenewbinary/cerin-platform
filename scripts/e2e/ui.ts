@@ -51,7 +51,7 @@ export async function pickInRow(page: Page, row: string, item: RegExp) {
   await until(`${row}'s runtime to take the key`, async () => {
     await trigger.hover()
     await runtime.press('Enter', { timeout: 2_000 })
-    await page.getByRole('menu').first().waitFor({ state: 'hidden', timeout: 2_000 })
+    await page.locator('[role="menu"][data-open]').waitFor({ state: 'hidden', timeout: 2_000 })
 
     return true
   })
