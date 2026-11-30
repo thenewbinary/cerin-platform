@@ -107,7 +107,7 @@ const scenarios: Scenario[] = [
     // The connector's CLI (`aws`) has to be on the PATH for the dialog to offer the agent.
     name: 'set up a cloud connector with the agent from the Bots page, and the setup turn runs',
     run: async (page, stack) => {
-      await page.getByRole('button', { name: 'Connectors', exact: true }).click()
+      await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
       await page.getByRole('button', { name: 'Add AWS' }).click()
       await page.getByRole('button', { name: /Set up in a task/ }).click()
       await page.getByText('ACK E2E_DELIVERY:missing').waitFor()
