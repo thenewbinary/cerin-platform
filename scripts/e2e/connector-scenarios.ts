@@ -41,11 +41,11 @@ export const connectorScenarios: Scenario[] = [
       }, '/src/api.ts')
 
       try {
-        await page.getByRole('button', { name: 'Connectors' }).click()
+        await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
         const dialog = page.getByRole('dialog', { name: 'Connectors', exact: true })
         const route = page.url()
 
-        await dialog.getByRole('button', { name: 'Add GitHub', exact: true }).click()
+        await dialog.locator('[data-service-row="github"]').click()
         const service = page.getByRole('dialog', { name: 'GitHub', exact: true })
 
         await service.getByRole('button', { name: 'Connect', exact: true }).click()
@@ -82,8 +82,10 @@ export const connectorScenarios: Scenario[] = [
     name: 'Cloudflare rejecting the authorization shows its reason in the app',
     run: async (page, stack, desktop) => {
       assert(desktop)
-      await page.getByRole('button', { name: 'Connectors' }).click()
-      await page.getByLabel('Add Cloudflare').click()
+      await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Connectors', exact: true })
+
+      await dialog.locator('[data-service-row="cloudflare"]').click()
       const share = page.getByRole('button', { name: 'All members', exact: true })
       const connect = page.getByRole('button', { name: 'Connect with Cloudflare' })
       const action = await connect.elementHandle()

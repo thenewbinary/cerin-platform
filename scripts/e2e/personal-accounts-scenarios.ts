@@ -54,11 +54,10 @@ export const personalAccountScenarios: Scenario[] = [
       }
 
       try {
-        await page.getByRole('button', { name: 'Connectors', exact: true }).click()
+        await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
         await page
           .getByRole('dialog', { name: 'Connectors', exact: true })
-          .getByRole('button', { name: 'Open GitHub', exact: true })
-          .first()
+          .locator('[data-service-row="github"]')
           .click()
         // The member's accounts are listed on the service's own page.
         const connectors = page.getByRole('dialog', { name: 'GitHub', exact: true })
@@ -120,11 +119,10 @@ export const personalAccountScenarios: Scenario[] = [
       const connectors = page.getByRole('dialog', { name: 'Gmail', exact: true })
       const hint = connectors.getByText(/Needs a Google OAuth client/).first()
       const open = async () => {
-        await page.getByRole('button', { name: 'Connectors', exact: true }).click()
+        await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
         await page
           .getByRole('dialog', { name: 'Connectors', exact: true })
-          .getByRole('button', { name: 'Add Gmail', exact: true })
-          .first()
+          .locator('[data-service-row="gmail"]')
           .click()
         await hint.waitFor()
       }

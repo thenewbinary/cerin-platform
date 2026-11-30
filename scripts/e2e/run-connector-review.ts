@@ -20,10 +20,10 @@ try {
   await page.getByRole('tab', { name: 'Bots' }).click()
   await page.getByText('Start with your first Bot').waitFor({ state: 'visible' })
   await connectorScenarios[0]!.run(page, stack)
-  await page.getByRole('button', { name: 'Connectors', exact: true }).click()
-  const dialog = page.getByRole('dialog')
+  await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connectors', exact: true })
 
-  await dialog.getByRole('button', { name: 'Open SonarQube', exact: true }).waitFor()
+  await dialog.locator('[data-service-row="sonarqube"]').waitFor()
   await page.waitForTimeout(1000)
   await page.screenshot({ path: `${artifacts}/real-catalog.png` })
   await dialog.getByRole('button', { name: 'Manage connections', exact: true }).click()
@@ -33,7 +33,7 @@ try {
   await page.waitForTimeout(800)
   await page.screenshot({ path: `${artifacts}/real-shared-connections.png` })
   await dialog.getByRole('button', { name: 'Back', exact: true }).click()
-  await dialog.getByRole('button', { name: /^(Open|Add) GitHub$/ }).click()
+  await dialog.locator('[data-service-row="github"]').click()
   await page
     .getByText('Commits, PRs', { exact: false })
     .waitFor({ timeout: 1000 })

@@ -241,8 +241,11 @@ export const stepUpScenarios: Scenario[] = [
       // The newest Cloudflare authorization the backend has started.
       const started = stack.cloudflareState()
 
-      await page.getByRole('button', { name: 'Connectors' }).click()
-      await page.getByLabel('Add Cloudflare').click()
+      await page.locator('aside').getByRole('button', { name: 'Connectors', exact: true }).click()
+      await page
+        .getByRole('dialog', { name: 'Connectors', exact: true })
+        .locator('[data-service-row="cloudflare"]')
+        .click()
       await page.getByRole('button', { name: 'Connect with Cloudflare' }).click()
       const prompt = page.getByRole('dialog', { name: 'Confirm it’s you' })
 
