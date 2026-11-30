@@ -28,6 +28,12 @@ async function openChip(page: Page) {
     .getByRole('button', { name: /^Model settings/ })
     .last()
     .click()
+  // ModelSelector highlights the checked row only after the menu finishes opening.
+  await page
+    .locator('[role="menu"][data-open]')
+    .getByRole('menuitemcheckbox', { checked: true })
+    .and(page.locator('[data-highlighted]'))
+    .waitFor()
 }
 
 /** Both themes, at the window's width and at a narrow one. */
@@ -102,9 +108,13 @@ export const settingsHistoryScenarios: Scenario[] = [
         await page.keyboard.press('Escape')
         await page.getByRole('button', { name: /^Model settings: fixture-large/ }).waitFor()
         await openChip(page)
-        await page.getByRole('slider').press('End')
-        await page.waitForTimeout(500)
+        const effort = page.getByRole('slider')
+
+        await effort.focus()
+        await page.keyboard.press('End')
+        await effort.and(page.locator('[aria-valuetext="High"]')).waitFor({ state: 'attached' })
         await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: /^Model settings: fixture-large High/ }).waitFor()
         await line(page, /changed the model to\s*fixture-large\s*and effort to\s*High/).waitFor()
 
         await send(page, 'Next, fast mode E2E_DELIVERY:retune-fast')
