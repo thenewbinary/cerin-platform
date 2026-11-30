@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import { composeReleaseMetadata, validateManifest } from '../apps/desktop/scripts/release-macos.mjs'
+
 const read = (name) =>
   readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8')
 
@@ -115,4 +117,77 @@ test('Desktop keeps its macOS feed isolated from the other-platform workflow', (
   assert.match(workflow, /BASE='https:\/\/cerin-releases\.s3\.amazonaws\.com\/desktop'/u)
   for (const asset of ['x64.exe', 'arm64.exe', 'x86_64.AppImage', 'arm64.AppImage'])
     assert.match(workflow, new RegExp(`Cerin-\\$VERSION-${asset.replace('.', '\\.')}`, 'u'))
+})
+
+test('release metadata uses manifest paths and exact checksum/provenance contents', () => {
+  const version = '0.137.4'
+  const sourceCommit = 'a'.repeat(40)
+  const zipName = `Cerin-${version}-arm64.zip`
+  const zipSha512 = 'zip-sha512'
+  const normalized = validateManifest({
+    manifest: {
+      version,
+      files: [{ url: zipName, sha512: zipSha512, size: 123 }],
+      path: zipName,
+      sha512: zipSha512,
+      minimumSystemVersion: '21.0.0',
+    },
+    manifestPath: '/release/latest-mac.yml',
+    version,
+    zipName,
+    sha512: zipSha512,
+    size: 123,
+  })
+
+  assert.deepEqual(normalized, { sha512: zipSha512, size: 123, zipName })
+
+  const paths = {
+    zip: `/release/${zipName}`,
+    blockmap: `/release/${zipName}.blockmap`,
+    dmg: `/release/Cerin-${version}-arm64.dmg`,
+    manifest: '/release/latest-mac.yml',
+    checksums: '/release/SHA256SUMS.txt',
+    provenance: '/release/provenance.json',
+  }
+  const validated = { ...paths, ...normalized }
+  const hashes = new Map([
+    [paths.zip, '1'.repeat(64)],
+    [paths.blockmap, '2'.repeat(64)],
+    [paths.dmg, '3'.repeat(64)],
+    [paths.manifest, '4'.repeat(64)],
+  ])
+  const metadata = composeReleaseMetadata({
+    files: [validated.zip, validated.blockmap, validated.dmg, validated.manifest],
+    hashes,
+    checksumsPath: paths.checksums,
+    version,
+    sourceCommit,
+    updaterSha512: normalized.sha512,
+    updaterSize: normalized.size,
+  })
+
+  assert.equal(validated.manifest, paths.manifest, 'manifest validation keeps the path')
+  assert.equal(
+    metadata.checksums,
+    [
+      `${'1'.repeat(64)}  ${zipName}`,
+      `${'2'.repeat(64)}  ${zipName}.blockmap`,
+      `${'3'.repeat(64)}  Cerin-${version}-arm64.dmg`,
+      `${'4'.repeat(64)}  latest-mac.yml`,
+      '',
+    ].join('\n'),
+  )
+  assert.deepEqual(JSON.parse(metadata.provenance), {
+    sourceRepository: 'thenewbinary/cerin-platform',
+    sourceCommit,
+    sourceTag: 'v0.137.4',
+    version,
+    architecture: 'arm64',
+    minimumSystemVersion: '21.0.0',
+    updaterManifest: 'latest-mac.yml',
+    updaterFile: zipName,
+    updaterSha512: zipSha512,
+    updaterSize: 123,
+    checksums: 'SHA256SUMS.txt',
+  })
 })

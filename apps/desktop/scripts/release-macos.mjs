@@ -10,10 +10,9 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-
-import { dump, load } from 'js-yaml'
 
 import { bundleState, stagedStamp } from '../local-runtime/bundle-stamp.mjs'
 
@@ -30,9 +29,18 @@ const ARCH = 'arm64'
 const scriptFile = fileURLToPath(import.meta.url)
 const desktopDir = dirname(dirname(scriptFile))
 const repoRoot = resolve(desktopDir, '../..')
+const loadModule = createRequire(import.meta.url)
 
 function fail(message) {
   throw new Error(message)
+}
+
+function load(source) {
+  return loadModule('js-yaml').load(source)
+}
+
+function dump(value, options) {
+  return loadModule('js-yaml').dump(value, options)
 }
 
 function commandText(command, args) {
@@ -235,9 +243,7 @@ function requireFile(file, description) {
   if (!existsSync(file)) fail(`${description} is missing: ${file}`)
 }
 
-function checkManifest(manifestPath, version, zip) {
-  const manifest = load(readFileSync(manifestPath, 'utf8'))
-
+export function validateManifest({ manifest, manifestPath, version, zipName, sha512, size }) {
   if (!manifest || typeof manifest !== 'object') fail(`Invalid update manifest: ${manifestPath}`)
   if (manifest.version !== version)
     fail(`Manifest version ${manifest.version} does not match ${version}`)
@@ -245,9 +251,6 @@ function checkManifest(manifestPath, version, zip) {
     fail('Mac update manifest must contain exactly one file')
 
   const file = manifest.files[0]
-  const zipName = basename(zip)
-  const sha512 = sha512Base64(zip)
-  const size = statSync(zip).size
 
   if (file.url !== zipName) fail(`Manifest file must be ${zipName}, found ${String(file.url)}`)
   if (file.sha512 !== sha512) fail('Manifest SHA-512 does not match the final ZIP')
@@ -259,7 +262,20 @@ function checkManifest(manifestPath, version, zip) {
   if (manifest.minimumSystemVersion !== MINIMUM_SYSTEM_VERSION)
     fail(`Manifest minimumSystemVersion must be ${MINIMUM_SYSTEM_VERSION}`)
 
-  return { manifest, sha512, size, zipName }
+  return { sha512, size, zipName }
+}
+
+function checkManifest(manifestPath, version, zip) {
+  const manifest = load(readFileSync(manifestPath, 'utf8'))
+
+  return validateManifest({
+    manifest,
+    manifestPath,
+    version,
+    zipName: basename(zip),
+    sha512: sha512Base64(zip),
+    size: statSync(zip).size,
+  })
 }
 
 function setManifestMinimumSystemVersion(manifestPath) {
@@ -384,36 +400,56 @@ function notarizeDmg(dmg, env) {
   run('xcrun', ['stapler', 'staple', '-v', dmg], repoRoot, env)
 }
 
+export function composeReleaseMetadata({
+  files,
+  hashes,
+  checksumsPath,
+  version,
+  sourceCommit,
+  updaterSha512,
+  updaterSize,
+}) {
+  const checksums = `${files
+    .map((file) => `${hashes.get(file)}  ${basename(file)}`)
+    .sort()
+    .join('\n')}\n`
+  const provenance = `${JSON.stringify(
+    {
+      sourceRepository: SOURCE_REPOSITORY,
+      sourceCommit,
+      sourceTag: `v${version}`,
+      version,
+      architecture: ARCH,
+      minimumSystemVersion: MINIMUM_SYSTEM_VERSION,
+      updaterManifest: 'latest-mac.yml',
+      updaterFile: basename(files[0]),
+      updaterSha512,
+      updaterSize,
+      checksums: basename(checksumsPath),
+    },
+    null,
+    2,
+  )}\n`
+
+  return { checksums, provenance }
+}
+
 function writeReleaseMetadata(paths, version, sourceCommit) {
   const files = [paths.zip, paths.blockmap, paths.dmg, paths.manifest]
-  const sums = files
-    .map((file) => `${sha256Hex(file)}  ${basename(file)}`)
-    .sort()
-    .join('\n')
+  const metadata = composeReleaseMetadata({
+    files,
+    hashes: new Map(files.map((file) => [file, sha256Hex(file)])),
+    checksumsPath: paths.checksums,
+    version,
+    sourceCommit,
+    updaterSha512: sha512Base64(paths.zip),
+    updaterSize: statSync(paths.zip).size,
+  })
 
-  writeFileSync(paths.checksums, `${sums}\n`)
-  writeFileSync(
-    paths.provenance,
-    `${JSON.stringify(
-      {
-        sourceRepository: SOURCE_REPOSITORY,
-        sourceCommit,
-        sourceTag: `v${version}`,
-        version,
-        architecture: ARCH,
-        minimumSystemVersion: MINIMUM_SYSTEM_VERSION,
-        updaterManifest: 'latest-mac.yml',
-        updaterFile: basename(paths.zip),
-        updaterSha512: sha512Base64(paths.zip),
-        updaterSize: statSync(paths.zip).size,
-        checksums: 'SHA256SUMS.txt',
-      },
-      null,
-      2,
-    )}\n`,
-  )
+  writeFileSync(paths.checksums, metadata.checksums)
+  writeFileSync(paths.provenance, metadata.provenance)
 
-  return [paths.zip, paths.blockmap, paths.dmg, paths.manifest, paths.checksums, paths.provenance]
+  return [...files, paths.checksums, paths.provenance]
 }
 
 function downloadRelease(tag, directory, env) {
