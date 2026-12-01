@@ -15,6 +15,8 @@ const windows: Window[] = []
 let runBrowserCall: typeof RunBrowserCall
 
 let nextId = 1
+let requestedProfile: string | undefined
+const workProfileId = '11111111-1111-4111-8111-111111111111'
 
 /** A tab's page, which loads whatever it is asked to and finishes when a test says so. */
 class Page extends EventEmitter {
@@ -24,6 +26,8 @@ class Page extends EventEmitter {
   throttled = true
   /** Whether the page was painting freely when it was captured. */
   throttledAtCapture: boolean | undefined
+  captureCalls = 0
+  executeCalls = 0
   /** What the page's script resolves to; never settles unless a test says so. */
   script = new Promise<unknown>(() => {})
   readonly session: unknown
@@ -35,12 +39,17 @@ class Page extends EventEmitter {
   getURL = () => this.url
   getTitle = () => ''
   isLoading = () => this.loading
-  executeJavaScript = () => this.script
+  executeJavaScript = () => {
+    this.executeCalls += 1
+
+    return this.script
+  }
   getBackgroundThrottling = () => this.throttled
   setBackgroundThrottling = (throttled: boolean) => {
     this.throttled = throttled
   }
   capturePage = () => {
+    this.captureCalls += 1
     this.throttledAtCapture = this.throttled
 
     return Promise.resolve({ isEmpty: () => false, toJPEG: () => Buffer.from('jpeg') })
@@ -120,8 +129,29 @@ before(async () => {
     },
   })
   mock.module('../browser-extensions/host.ts', { namedExports: { extensionHost: () => null } })
-  mock.module('../browser-extensions/manage.ts', {
-    namedExports: { browserSession: () => browserSession },
+  mock.module('../browser-profiles/runtime.ts', {
+    namedExports: {
+      browserRuntime: (id: string) => {
+        requestedProfile = id
+
+        return {
+          profile: {
+            id,
+            name: id,
+            state: 'active',
+            createdAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString(),
+          },
+          session: browserSession,
+          profileRoot: '/browser/default',
+          extensionRoot: '/browser/extensions',
+          importRoot: '/browser/imports',
+          downloadDir: '/browser/downloads',
+        }
+      },
+      browserRuntimeForSession: () => null,
+      defaultBrowserProfileId: () => 'default',
+    },
   })
   mock.module('../window-session.ts', { namedExports: { isAppQuitting: () => appQuitting } })
   mock.module('./download-notice.ts', { namedExports: { showDownloadNotice: () => {} } })
@@ -147,8 +177,14 @@ function textOf(result: Awaited<ReturnType<typeof RunBrowserCall>>): string {
 }
 
 /** A tab `session` opened through `open`, loaded and idle, with its window. */
-async function opened(session = 's1', url = 'https://example.com/start') {
-  const result = runBrowserCall({ action: 'open', team: 't1', session, url })
+async function opened(session = 's1', url = 'https://example.com/start', profileId?: string) {
+  const result = runBrowserCall({
+    action: 'open',
+    team: 't1',
+    session,
+    url,
+    ...(profileId === undefined ? {} : { profileId }),
+  })
   const window = windows.at(-1)
   const page = window?.webContents
 
@@ -194,6 +230,97 @@ test("open loads the page in a hidden desktop-sized window on the user's browser
 
   window.webContents.finish()
   assert.equal((JSON.parse(textOf(await result)) as { tab: number }).tab, window.webContents.id)
+})
+
+test('an explicit profile id selects that profile, while omission uses the stable default', async () => {
+  requestedProfile = undefined
+  const explicit = '11111111-1111-4111-8111-111111111111'
+
+  await opened('profile-explicit', 'https://example.com/profile', explicit)
+
+  assert.equal(requestedProfile, explicit)
+  requestedProfile = undefined
+  await opened('profile-default', 'https://example.com/default')
+  assert.equal(requestedProfile, 'default')
+})
+
+test('a supplied profile scopes tab lists and refuses an existing tab from another profile', async () => {
+  const session = 'profile-scope'
+  const own = await opened(session, 'https://example.com/default')
+  const work = await opened(session, 'https://example.com/work', workProfileId)
+
+  assert.deepEqual(await listed(session), [own.page.id, work.page.id])
+  const filtered = await runBrowserCall({
+    action: 'tabs',
+    team: 't1',
+    session,
+    profileId: workProfileId,
+  })
+
+  assert.deepEqual(
+    (JSON.parse(textOf(filtered)) as { tab: number }[]).map((tab) => tab.tab),
+    [work.page.id],
+  )
+
+  const mismatch = await runBrowserCall({
+    action: 'show',
+    team: 't1',
+    session,
+    tab: own.page.id,
+    profileId: workProfileId,
+  })
+
+  assert.equal(mismatch.isError, true)
+  assert.equal(own.window.visible, false)
+
+  await runBrowserCall({
+    action: 'show',
+    team: 't1',
+    session,
+    tab: work.page.id,
+    profileId: workProfileId,
+  })
+  assert.equal(work.window.visible, true)
+})
+
+test('a raw present nonstring profile is refused before any action', async () => {
+  for (const profileId of [null, false, true, 0, 1, [], {}, '', 'work', 'persist:browser']) {
+    const result = await runBrowserCall({
+      action: 'tabs',
+      team: 't1',
+      session: 'invalid-profile',
+      profileId,
+    } as unknown as BrowserCall)
+
+    assert.equal(result.isError, true)
+  }
+})
+
+test('every existing-tab action refuses a profile mismatch before changing the tab', async () => {
+  const session = 'profile-all-existing-actions'
+  const own = await opened(session, 'https://example.com/default')
+  const actions: BrowserCall[] = [
+    { action: 'navigate', team: 't1', session, tab: own.page.id, url: 'https://example.com/next' },
+    { action: 'eval', team: 't1', session, tab: own.page.id, script: 'document.title' },
+    { action: 'screenshot', team: 't1', session, tab: own.page.id },
+    { action: 'show', team: 't1', session, tab: own.page.id },
+    { action: 'close', team: 't1', session, tab: own.page.id },
+    { action: 'record_start', team: 't1', session, tab: own.page.id },
+    { action: 'record_stop', team: 't1', session, tab: own.page.id },
+  ]
+
+  for (const action of actions) {
+    const result = await runBrowserCall({ ...action, profileId: workProfileId })
+
+    assert.equal(result.isError, true, action.action)
+  }
+  assert.equal(own.page.url, 'https://example.com/default')
+  assert.equal(own.page.executeCalls, 0)
+  assert.equal(own.page.captureCalls, 0)
+  assert.equal(own.page.throttled, true)
+  assert.equal(own.window.visible, false)
+  assert.equal(own.window.destroyed, false)
+  assert.deepEqual(await listed(session), [own.page.id])
 })
 
 test('a conversation sees and drives only the tabs it opened', async () => {

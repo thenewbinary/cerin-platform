@@ -2,11 +2,18 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
 import { emptyNavigation } from '../../../lib/app-routes/parseShared.ts'
-import { serializeWorkspace } from '../../workspacePersistence.ts'
-import { createWorkspaceTab, createWorkspaceTabFromNavigation } from '../../workspaceTabFactory.ts'
+import { restorePersistedTab, serializeWorkspace } from '../../workspacePersistence.ts'
+import {
+  createWorkspaceTab,
+  createWorkspaceTabFromNavigation,
+  navigationSnapshot,
+  retargetWorkspaceTabToNavigation,
+  withBrowserProfile,
+} from '../../workspaceTabFactory.ts'
 import {
   LEGACY_WORKSPACE_TABS_STORAGE_KEY,
   NO_SESSION_TAB_BUCKET_KEY,
+  WORKSPACE_PROFILE_TABS_STORAGE_KEY,
   WORKSPACE_TABS_STORAGE_KEY,
 } from '../../workspaceTabState.ts'
 
@@ -235,4 +242,149 @@ test('a targetless desktop in a tab’s history is dropped and the current page 
   assert.equal(restored.filter, 'box-device-1')
   assert.equal(restored.navHistory.length, 1)
   assert.equal(restored.navHistoryIndex, 0)
+})
+
+const browserTab = (url: string, browserProfileId?: string) => ({
+  ...createWorkspaceTabFromNavigation(
+    emptyNavigation({ kind: 'team', teamId: TEAM }, 'team.browser', { browserUrl: url }),
+  ),
+  ...(browserProfileId && { browserProfileId }),
+})
+
+test('profile tabs keep their place and profile; the v2 key stays Default-only', () => {
+  const tabs = [
+    browserTab('https://a.example/'),
+    browserTab('https://b.example/', 'work'),
+    browserTab('https://c.example/'),
+  ]
+  const persisted = serializeWorkspace(tabs, tabs[1].id)
+
+  assert.ok(persisted)
+  persistWorkspaceStore(createWorkspaceStore(hydrateWorkspaceState({ 'session-a': persisted })))()
+  const v2 = JSON.parse(
+    storage.get(WORKSPACE_TABS_STORAGE_KEY) ?? '{}',
+  ) as PersistedWorkspaceBySession
+
+  // A build before profiles reads only v2, so it never sees the Work tab to open it in Default.
+  assert.deepEqual(
+    v2['session-a'].tabs.map((tab) => tab.browserProfileId ?? 'default'),
+    ['default', 'default'],
+  )
+  assert.equal(v2['session-a'].activeIndex, 0)
+  const bucket = hydrateWorkspaceState().buckets['session-a']
+
+  assert.deepEqual(
+    bucket.tabs.map((tab) => [tab.browserUrl, tab.browserProfileId]),
+    [
+      ['https://a.example/', undefined],
+      ['https://b.example/', 'work'],
+      ['https://c.example/', undefined],
+    ],
+  )
+  assert.equal(bucket.activeTabId, bucket.tabs[1].id)
+})
+
+test('a strip of only profile tabs is left out of v2 and still restores', () => {
+  const tabs = [browserTab('https://b.example/', 'work')]
+  const persisted = serializeWorkspace(tabs, tabs[0].id)
+
+  assert.ok(persisted)
+  persistWorkspaceStore(createWorkspaceStore(hydrateWorkspaceState({ 'session-a': persisted })))()
+  assert.deepEqual(JSON.parse(storage.get(WORKSPACE_TABS_STORAGE_KEY) ?? ''), {})
+  assert.equal(hydrateWorkspaceState().buckets['session-a'].tabs[0].browserProfileId, 'work')
+})
+
+test('a malformed profile entry is dropped, never reopened in Default', () => {
+  const persisted = serializeWorkspace([browserTab('https://a.example/')], null)
+
+  assert.ok(persisted)
+  storage.set(WORKSPACE_TABS_STORAGE_KEY, JSON.stringify({ 'session-a': persisted }))
+  const [entry] = persisted.tabs
+  const bad = [
+    { index: 0, tab: { ...entry } },
+    { index: 0, tab: { ...entry, browserProfileId: '' } },
+    { index: -1, tab: { ...entry, browserProfileId: 'work' } },
+    { index: 0, tab: null },
+    null,
+  ]
+
+  for (const raw of [
+    'not json',
+    JSON.stringify({ version: 2, buckets: { 'session-a': { activeIndex: 0, tabs: [] } } }),
+    JSON.stringify({ version: 1, buckets: { 'session-a': null, 'session-b': { tabs: bad } } }),
+  ]) {
+    storage.set(WORKSPACE_PROFILE_TABS_STORAGE_KEY, raw)
+    const state = hydrateWorkspaceState()
+
+    assert.deepEqual(Object.keys(state.buckets), ['session-a'])
+    assert.deepEqual(
+      state.buckets['session-a'].tabs.map((tab) => tab.browserProfileId),
+      [undefined],
+    )
+  }
+})
+
+test('a restored tab keeps a profile that may no longer exist; Default is stored as absent', () => {
+  const [entry] = serializeWorkspace([browserTab('https://a.example/')], null)?.tabs ?? []
+
+  assert.equal(
+    restorePersistedTab({ ...entry, browserProfileId: 'gone' })?.browserProfileId,
+    'gone',
+  )
+  assert.equal(
+    restorePersistedTab({ ...entry, browserProfileId: 'default' })?.browserProfileId,
+    undefined,
+  )
+})
+
+/** v2 as an older build reads it: every address any tab, or its Back, can reopen in Default. */
+function v2Addresses(): (string | undefined)[] {
+  const v2 = JSON.parse(
+    storage.get(WORKSPACE_TABS_STORAGE_KEY) ?? '{}',
+  ) as PersistedWorkspaceBySession
+
+  return Object.values(v2).flatMap((bucket) =>
+    bucket.tabs.flatMap((tab) => tab.navHistory.map((entry) => entry.browserUrl)),
+  )
+}
+
+test('a Work tab gone to a non-browser page keeps its Work Back out of v2, and restores it', () => {
+  const work = browserTab('http://localhost:3000/work', 'work')
+  const files = retargetWorkspaceTabToNavigation(
+    work,
+    emptyNavigation({ kind: 'team', teamId: TEAM }, 'team.files'),
+  )
+  const tab = {
+    ...files,
+    navHistory: [navigationSnapshot(work), navigationSnapshot(files)],
+    navHistoryIndex: 1,
+  }
+  const persisted = serializeWorkspace([tab], tab.id)
+
+  assert.ok(persisted)
+  persistWorkspaceStore(createWorkspaceStore(hydrateWorkspaceState({ 'session-a': persisted })))()
+  assert.ok(!v2Addresses().includes('http://localhost:3000/work'))
+  const [restored] = hydrateWorkspaceState().buckets['session-a'].tabs
+
+  assert.equal(restored.browserProfileId, 'work')
+  assert.equal(restored.active, 'team.files')
+  assert.equal(restored.navHistory[0]?.browserUrl, 'http://localhost:3000/work')
+})
+
+test('a tab moved from Work to Default brings none of its Work Back into v2', () => {
+  const first = browserTab('http://localhost:3000/work', 'work')
+  const second = browserTab('http://localhost:3000/shared', 'work')
+  const tab = withBrowserProfile(
+    {
+      ...second,
+      navHistory: [navigationSnapshot(first), navigationSnapshot(second)],
+      navHistoryIndex: 1,
+    },
+    'default',
+  )
+  const persisted = serializeWorkspace([tab], tab.id)
+
+  assert.ok(persisted)
+  persistWorkspaceStore(createWorkspaceStore(hydrateWorkspaceState({ 'session-a': persisted })))()
+  assert.deepEqual(v2Addresses(), ['http://localhost:3000/shared'])
 })

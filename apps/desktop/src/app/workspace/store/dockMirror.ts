@@ -1,3 +1,4 @@
+import { DEFAULT_BROWSER_PROFILE_ID } from '../../../lib/browserProfiles.ts'
 import { searchDockHistory } from '../../../lib/dockHistory.ts'
 import { teamOverviewNavItemFor } from '../../../lib/teamOverviewNav.ts'
 import { pageLocationForTab } from '../../workspaceTabFactory.ts'
@@ -17,13 +18,19 @@ export type DockTabEntry = {
   href: string
   /** A browser tab's web address. */
   url?: string
+  /** A browser tab's profile; other pages have none. */
+  profileId?: string
 }
 
 /** A page from the Mac's dock history, as New Tab's Recent and its search list it. */
 export type DockRecentEntry = { href: string; title: string; url?: string }
 
+/** Tells main that every browser tab names its profile, so an absent one is never read as Default. */
+const DOCK_PROFILE_CONTRACT = 'profile-v1'
+
 /** What the iPhone mirrors of a conversation's dock: its tabs, the one in front, and Recent. */
 export type DockMirror = {
+  contract: typeof DOCK_PROFILE_CONTRACT
   tabs: DockTabEntry[]
   activeTabId: string | null
   recent: DockRecentEntry[]
@@ -59,7 +66,12 @@ export function dockMirror(
         kind: tab.active,
         title,
         href: pageLocationForTab(tab).href,
-        ...(tab.active === 'team.browser' && tab.browserUrl ? { url: tab.browserUrl } : {}),
+        ...(tab.active === 'team.browser'
+          ? {
+              ...(tab.browserUrl ? { url: tab.browserUrl } : {}),
+              profileId: tab.browserProfileId ?? DEFAULT_BROWSER_PROFILE_ID,
+            }
+          : {}),
       }
     })
   const recent = searchDockHistory(history, '', now)
@@ -70,5 +82,5 @@ export function dockMirror(
       return { href: entry.href, title: entry.title, ...(url ? { url } : {}) }
     })
 
-  return { tabs, activeTabId: bucket?.activeTabId ?? null, recent }
+  return { contract: DOCK_PROFILE_CONTRACT, tabs, activeTabId: bucket?.activeTabId ?? null, recent }
 }

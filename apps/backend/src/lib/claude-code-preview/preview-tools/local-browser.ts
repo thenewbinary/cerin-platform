@@ -7,6 +7,7 @@ import { getLocalActiveAgentRun, runChannels } from '@/lib/agent/run-admission'
 import { getActiveAgentRunForSession } from '@/lib/agent/run-store'
 import { toolError } from '@/lib/mcp/protocol'
 
+import { isBrowserProfileId } from '../browser-profile-id'
 import { createDeviceToolHandler } from './device-tool'
 import { fillProblem, FillRefused, fillScriptFor, readSecret } from './local-browser-fill'
 
@@ -35,6 +36,7 @@ type Args = {
   fields?: FillField[]
   video?: boolean
   device?: string
+  profileId?: string
 }
 
 /** The channels the conversation's running turn answers. */
@@ -55,6 +57,8 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
     const args = raw as Args
 
     if (!ACTIONS.includes(args.action)) return `action must be one of: ${ACTIONS.join(', ')}.`
+    if (args.profileId !== undefined && !isBrowserProfileId(args.profileId))
+      return 'profileId is not a browser profile id.'
     if ((args.action === 'open' || args.action === 'navigate') && !args.url)
       return 'url is required.'
     if (args.action === 'eval' && !args.script?.trim()) return 'script is required.'
@@ -71,8 +75,10 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
     const asked = args.action === 'open' ? await channels(ctx) : []
 
     // The values travel in this page script only, after the call was shown and audited by its paths.
+    const profile = args.profileId === undefined ? {} : { profileId: args.profileId }
+
     if (args.action === 'fill')
-      return { action: 'eval', team: ctx.teamId, tab: args.tab, script: fill ?? '' }
+      return { action: 'eval', team: ctx.teamId, tab: args.tab, script: fill ?? '', ...profile }
 
     return {
       action: args.action,
@@ -80,6 +86,7 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
       team: ctx.teamId,
       ...(args.tab !== undefined ? { tab: args.tab } : {}),
       ...(args.url ? { url: args.url } : {}),
+      ...profile,
       ...(args.script ? { script: args.script } : {}),
       ...(args.action === 'record_start' && args.video ? { video: true } : {}),
     }
@@ -88,18 +95,20 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
     const args = raw as Args
 
     const tab = args.tab === undefined ? [] : [`tab=${String(args.tab)}`]
+    const profile = args.profileId === undefined ? [] : [`profile=${args.profileId}`]
 
     // A fill is recorded by where it wrote and which file it read, never by what.
     if (args.action === 'fill')
       return [
         '[browser] fill',
         ...tab,
+        ...profile,
         ...(args.fields ?? []).map((field) => `${field.selector} <- ${field.path}`),
       ].join(' ')
 
     const video = args.action === 'record_start' && args.video ? ['video'] : []
 
-    return ['[browser]', args.action, ...tab, ...video, args.url ?? args.script ?? '']
+    return ['[browser]', args.action, ...tab, ...profile, ...video, args.url ?? args.script ?? '']
       .join(' ')
       .trim()
   },
@@ -166,6 +175,7 @@ const definition = {
         description:
           "deviceId to run on. Omit it to use the user's own screen (their one selected device that is not a Cerin computer); otherwise the error lists the current device ids.",
       },
+      profileId: { type: 'string' },
     },
     required: ['action'],
     additionalProperties: false,

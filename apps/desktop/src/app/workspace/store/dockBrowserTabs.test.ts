@@ -46,7 +46,7 @@ test("lists a tab the user opened, and only the conversation's browser tabs", ()
   })
 
   assert.deepEqual(dockBrowserTabs(state, 'mine'), [
-    { id: 'b1', url: 'https://user.test/', title: 'Opened by hand' },
+    { id: 'b1', url: 'https://user.test/', title: 'Opened by hand', profileId: 'default' },
   ])
   assert.deepEqual(dockBrowserTabs(state, 'missing'), [])
 })
@@ -62,4 +62,17 @@ test('lists a tab restored after a restart, from the persisted dock', () => {
 
   assert.equal(tab?.url, 'https://restored.test/a')
   assert.equal(tab?.title, 'Restored page')
+})
+
+test('a restored tab keeps its browser profile in the listing', () => {
+  const persisted = serializeWorkspace(
+    [{ ...browserTab('b1', 'http://localhost:3000/', 'Work page'), browserProfileId: 'work' }],
+    'b1',
+  )
+
+  assert.ok(persisted)
+  assert.equal(
+    dockBrowserTabs(hydrateWorkspaceState({ mine: persisted }), 'mine')[0]?.profileId,
+    'work',
+  )
 })

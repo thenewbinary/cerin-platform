@@ -29,6 +29,12 @@ export const BOT_AVATARS = [
   '27-the-astronomer.svg',
   '28-the-sleeping-gypsy.svg',
   '29-amelia-earhart.svg',
+  '30-ops.png',
+  '31-finance.png',
+  '32-marketing.png',
+  '33-product.png',
+  '34-assistant.png',
+  '35-research.png',
 ] as const
 
 /** Only the first 28 are derived from an ID, so appending a character never changes an Agent's face. */
@@ -36,9 +42,20 @@ export const DEFAULT_BOT_AVATAR_COUNT = 28
 
 export type BotAvatarFile = (typeof BOT_AVATARS)[number]
 
-/** The name an Agent stores when someone picks a character: the file without `.svg`. */
+/** The picker's order: the six roles first, then every character in catalog order. */
+export const BOT_AVATAR_CHOICES: readonly BotAvatarFile[] = [
+  ...BOT_AVATARS.slice(29),
+  ...BOT_AVATARS.slice(0, 29),
+]
+
+/** The name an Agent stores when someone picks a character: the file without its extension. */
 export function botAvatarName(file: BotAvatarFile): string {
   return file.slice(0, -4)
+}
+
+/** Only the vector characters carry the marked body and eyes the idle loop moves. */
+export function botAvatarMoves(file: BotAvatarFile): boolean {
+  return file.endsWith('.svg')
 }
 
 // Sentence case would lowercase a person's surname ("Van gogh").

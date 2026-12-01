@@ -66,7 +66,39 @@ test("mirrors every page in the conversation's dock except New Tab, with the tab
   )
   assert.ok(mirror.tabs[1]?.href.startsWith(`/teams/${TEAM}/terminal`))
   assert.equal(mirror.activeTabId, 't1')
-  assert.deepEqual(dockMirror(state, 'other', []), { tabs: [], activeTabId: null, recent: [] })
+  assert.deepEqual(dockMirror(state, 'other', []), {
+    contract: 'profile-v1',
+    tabs: [],
+    activeTabId: null,
+    recent: [],
+  })
+})
+
+test('every browser tab names its profile, Default included; other pages name none', () => {
+  const state = createWorkspaceState({
+    chat: bucket(
+      [
+        pageTab('w', 'team.browser', {
+          browserUrl: 'http://localhost:3000/',
+          browserProfileId: 'work',
+        }),
+        pageTab('d', 'team.browser', { browserUrl: 'http://localhost:3000/' }),
+        pageTab('f', 'team.files', { browserProfileId: 'work' }),
+      ],
+      'w',
+    ),
+  })
+  const mirror = dockMirror(state, 'chat', [])
+
+  assert.equal(mirror.contract, 'profile-v1')
+  assert.deepEqual(
+    mirror.tabs.map(({ id, profileId }) => [id, profileId]),
+    [
+      ['w', 'work'],
+      ['d', 'default'],
+      ['f', undefined],
+    ],
+  )
 })
 
 test("Recent is the Mac's dock history, most frecent first, with a browser page's address", () => {
@@ -115,5 +147,37 @@ test("the phone opens and closes pages only in this team and this conversation's
   assert.equal(window.cerinCloseDockTab?.('chat', 'not-here'), false)
   assert.equal(window.cerinCloseDockTab?.('chat', 't1'), true)
   assert.deepEqual(closed, ['t1'])
+  unexpose()
+})
+
+test("the phone's browser page opens in the profile main validated; Default and other pages carry none", () => {
+  const opened: WorkspaceTabState[] = []
+  const globals = globalThis as unknown as { window?: Window }
+
+  globals.window ??= {} as Window
+  const unexpose = exposeDockBrowserTabs({
+    userId: 'u1',
+    getState: () => createWorkspaceState({ chat: bucket([], '') }),
+    actions: {
+      mountTab: () => {},
+      closeTab: () => {},
+      openTabInSession: (_, tab) => opened.push(tab),
+    },
+  })
+  const browser = `/teams/${TEAM}/browser?url=${encodeURIComponent('http://localhost:3000/')}`
+
+  window.cerinOpenDockTab?.('chat', TEAM, { href: browser, profileId: 'work' })
+  window.cerinOpenDockTab?.('chat', TEAM, { href: browser, profileId: 'default' })
+  window.cerinOpenDockTab?.('chat', TEAM, { href: browser })
+  window.cerinOpenDockTab?.('chat', TEAM, { href: `/teams/${TEAM}/files`, profileId: 'work' })
+  assert.deepEqual(
+    opened.map((tab) => [tab.active, tab.browserProfileId]),
+    [
+      ['team.browser', 'work'],
+      ['team.browser', undefined],
+      ['team.browser', undefined],
+      ['team.files', undefined],
+    ],
+  )
   unexpose()
 })

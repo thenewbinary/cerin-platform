@@ -19,12 +19,14 @@ const browserSession = {
   getUserAgent: () =>
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Cerin/0.98.0 Chrome/146.0.7680.65 Electron/43.8.3 Safari/537.36',
   setUserAgent: mock.fn<(userAgent: string) => void>(),
+  setDownloadPath: mock.fn<(downloadPath: string) => void>(),
   registerPreloadScript: mock.fn<(script: Record<string, unknown>) => string>(),
   on: mock.fn<(event: string, listener: (...args: unknown[]) => void) => void>(),
 }
 const externalUrls: string[] = []
 /** The window a popup's opener lives in. */
 let opener: { isVisible: () => boolean } | null = null
+let initGuard: typeof import('./webview-guard.ts').initWebviewGuard
 
 before(async () => {
   mock.module('electron', {
@@ -32,6 +34,7 @@ before(async () => {
       app,
       BrowserWindow: { fromWebContents: () => opener },
       session: { fromPartition: () => browserSession },
+      webContents: { getAllWebContents: () => [] },
       shell: {
         openExternal: async (url: string) => {
           externalUrls.push(url)
@@ -39,9 +42,50 @@ before(async () => {
       },
     },
   })
-  const { initWebviewGuard } = await import('./webview-guard.ts')
+  const { initWebviewGuard, registerWebviewGuardProfile } = await import('./webview-guard.ts')
+  const { installBrowserRuntime, setBrowserProfileCatalog } =
+    await import('./browser-profiles/runtime.ts')
+  const profile = {
+    id: 'default',
+    name: 'Default',
+    state: 'active' as const,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  }
+  const workId = '11111111-1111-4111-8111-111111111111'
+  const work = {
+    ...profile,
+    id: workId,
+    name: 'Work',
+  }
 
-  initWebviewGuard()
+  setBrowserProfileCatalog({
+    format: 'cerin-browser-profiles',
+    version: 1,
+    defaultProfileId: 'default',
+    profiles: [profile, work],
+  })
+  const defaultRuntime = {
+    profile,
+    session: browserSession as never,
+    profileRoot: '/browser/default',
+    extensionRoot: '/browser/extensions',
+    importRoot: '/browser/imports',
+    downloadDir: '/browser/downloads',
+  }
+
+  installBrowserRuntime(defaultRuntime)
+  installBrowserRuntime({
+    profile: work,
+    session: browserSession as never,
+    profileRoot: `/browser/${workId}`,
+    extensionRoot: `/browser/${workId}/extensions`,
+    importRoot: `/browser/${workId}/imports`,
+    downloadDir: `/browser/${workId}/downloads`,
+  })
+  registerWebviewGuardProfile(defaultRuntime)
+  initGuard = initWebviewGuard
+  initGuard()
 })
 
 function host() {
@@ -90,12 +134,20 @@ function guest(browser: boolean, type = 'webview') {
   }
 }
 
-test('only the browser partition accepts arbitrary HTTP pages and every guest is hardened', () => {
+test('global guard initialization never re-registers a profile session', () => {
+  assert.equal(browserSession.registerPreloadScript.mock.callCount(), 1)
+  initGuard()
+  assert.equal(browserSession.registerPreloadScript.mock.callCount(), 1)
+})
+
+test('only registered browser partitions accept arbitrary HTTP pages and every guest is hardened', () => {
   const contents = host()
 
   for (const [src, partition, allowed] of [
     ['https://example.com', 'persist:browser', true],
     ['http://localhost:3000', 'persist:browser', true],
+    ['https://example.com', 'persist:cerin-browser-11111111-1111-4111-8111-111111111111', true],
+    ['https://example.com', 'persist:cerin-browser-22222222-2222-4222-8222-222222222222', false],
     ['file:///etc/passwd', 'persist:browser', false],
     ['https://example.com', '', false],
     ['https://platform.cerin.ai/changelog/entry', '', true],

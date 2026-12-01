@@ -1,5 +1,7 @@
 import { readLocalStorage, writeLocalStorage } from '../app/localStorage.ts'
 
+import type { WorkspaceTabState } from '../app/workspaceTabState'
+
 /** A page a dock tab has shown: a dashboard, a repo, a web page, anything. */
 export type DockHistoryEntry = { href: string; title: string; count: number; openedAt: number }
 
@@ -46,6 +48,19 @@ export function parseDockHistory(raw: string | null): DockHistoryEntry[] {
   } catch {
     return []
   }
+}
+
+/**
+ * The page a dock tab shows, as Recent keeps it. Recent is shared by every
+ * profile (and read by older builds), so a page seen in a non-default browser
+ * profile is never recorded there to reopen in Default.
+ */
+export function dockVisitHref(
+  tab: Pick<WorkspaceTabState, 'pageMeta' | 'browserProfileId'>,
+): string | undefined {
+  const meta = tab.pageMeta
+
+  return meta?.key === 'team.new-tab' || tab.browserProfileId ? undefined : meta?.location.href
 }
 
 /**

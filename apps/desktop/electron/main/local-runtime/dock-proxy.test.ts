@@ -5,30 +5,55 @@ import { before, mock, test } from 'node:test'
 import type { BrowserCall } from './browser-stream.ts'
 import type { isLocalHost as IsLocalHost, proxyFetch as ProxyFetch } from './dock-proxy.ts'
 
-/** The conversation's dock in the one window: a local dev page and a public one. */
-const tabs = [
-  {
-    id: 'dev',
-    kind: 'team.browser',
-    title: 'Preview app',
-    href: '/teams/t/browser',
-    url: 'http://localhost:3000/',
-  },
-  {
-    id: 'pub',
-    kind: 'team.browser',
-    title: 'Example',
-    href: '/teams/t/browser',
-    url: 'https://example.com/',
-  },
-]
+const defaultSession = { id: 'default-session' }
+const workSession = { id: 'work-session' }
+const workProfileId = '11111111-1111-4111-8111-111111111111'
+const profileRuntime = (id: string) => {
+  if (id !== 'default' && id !== workProfileId) throw new Error('profile-not-found')
+
+  return {
+    profile: { id, name: id, state: 'active' },
+    session: id === workProfileId ? workSession : defaultSession,
+  }
+}
+
+/** The conversation's dock, with the same local origin in two profiles. */
+const mirror = {
+  contract: 'profile-v1',
+  tabs: [
+    {
+      id: 'dev',
+      kind: 'team.browser',
+      title: 'Preview app',
+      href: '/teams/t/browser',
+      url: 'http://localhost:3000/',
+      profileId: 'default',
+    },
+    {
+      id: 'work',
+      kind: 'team.browser',
+      title: 'Work preview',
+      href: '/teams/t/browser',
+      url: 'http://localhost:3000/work',
+      profileId: workProfileId,
+    },
+    {
+      id: 'pub',
+      kind: 'team.browser',
+      title: 'Example',
+      href: '/teams/t/browser',
+      url: 'https://example.com/',
+      profileId: 'default',
+    },
+  ],
+  activeTabId: 'dev',
+  recent: [],
+}
 const window = {
   isDestroyed: () => false,
   webContents: {
     executeJavaScript: async (script: string) =>
-      script.includes('"mine"')
-        ? { tabs, activeTabId: 'dev', recent: [] }
-        : { tabs: [], activeTabId: null, recent: [] },
+      script.includes('"mine"') ? mirror : { tabs: [], activeTabId: null, recent: [] },
   },
 }
 
@@ -41,7 +66,13 @@ type Answer = {
 }
 
 /** Every request the Mac's browser session sent, hop by hop, as `net.request` would. */
-const sent: { url: string; method: string; headers: Record<string, string>; body: string }[] = []
+const sent: {
+  url: string
+  method: string
+  headers: Record<string, string>
+  body: string
+  session: unknown
+}[] = []
 let server: (url: string) => Answer = (_url) => ({
   status: 200,
   headers: { 'content-type': 'text/html', 'set-cookie': ['sid=secret'] },
@@ -51,7 +82,7 @@ let server: (url: string) => Answer = (_url) => ({
 let streamed = 0
 
 /** `net.request` as Electron behaves under `redirect: 'manual'`: each hop waits for followRedirect. */
-function fakeRequest(options: { url: string; method: string; redirect: string }) {
+function fakeRequest(options: { url: string; method: string; redirect: string; session: unknown }) {
   const request = new EventEmitter() as EventEmitter & Record<string, unknown>
   const headers: Record<string, string> = {}
   let url = options.url
@@ -60,7 +91,7 @@ function fakeRequest(options: { url: string; method: string; redirect: string })
   const hop = () => {
     const answer = server(url)
 
-    sent.push({ url, method: options.method, headers, body })
+    sent.push({ url, method: options.method, headers, body, session: options.session })
     if (answer.location) {
       request.emit('redirect', answer.status, options.method, new URL(answer.location, url).href)
 
@@ -112,7 +143,13 @@ before(async () => {
       session: { fromPartition: () => ({}) },
     },
   })
-  mock.module('../browser-extensions/manage.ts', { namedExports: { browserSession: () => ({}) } })
+  mock.module('../browser-profiles/runtime.ts', {
+    namedExports: {
+      browserRuntime: (id: string) => profileRuntime(id),
+      browserRuntimeForSession: () => null,
+      defaultBrowserProfileId: () => 'default',
+    },
+  })
   ;({ proxyFetch, isLocalHost } = await import('./dock-proxy.ts'))
 })
 
@@ -149,6 +186,7 @@ test("fetches a page at a dock tab's local address, without the Mac's cookies", 
   assert.equal(result.isError, undefined)
   assert.equal(sent[0]?.url, 'http://localhost:3000/api?x=1')
   assert.equal(sent[0]?.method, 'POST')
+  assert.equal(sent[0]?.session, defaultSession)
   // Only headers a page needs pass; the Mac's own session brings its cookies, which never come back.
   assert.deepEqual(sent[0]?.headers, { 'Content-Type': 'application/json' })
   assert.equal(sent[0]?.body, '{"a":1}')
@@ -168,6 +206,42 @@ test("refuses a public host, another port, a local host no tab is on, and anothe
     call({ url: 'file:///etc/hosts' }),
   ])
     assert.equal((await proxyFetch(refused)).isError, true, refused.url)
+  assert.deepEqual(sent, [])
+})
+
+test('each profile uses its own session, and a non-default origin is never inferred from an omitted profile', async () => {
+  sent.length = 0
+  const work = read(
+    await proxyFetch(call({ url: 'http://localhost:3000/work', profileId: workProfileId })),
+  )
+
+  assert.equal(work.status, 200)
+  assert.equal(sent[0]?.session, workSession)
+  assert.equal(work.url, 'http://localhost:3000/work')
+
+  sent.length = 0
+  const onlyNonDefault = {
+    ...mirror,
+    tabs: mirror.tabs.map((tab) =>
+      tab.id === 'dev' ? { ...tab, url: 'http://localhost:4000/' } : tab,
+    ),
+  }
+  const original = window.webContents.executeJavaScript
+
+  window.webContents.executeJavaScript = async (script: string) =>
+    script.includes('"mine"') ? onlyNonDefault : { tabs: [], activeTabId: null, recent: [] }
+  try {
+    assert.equal(
+      (await proxyFetch(call({ url: 'http://localhost:3000/work', profileId: undefined }))).isError,
+      true,
+    )
+  } finally {
+    window.webContents.executeJavaScript = original
+  }
+  assert.equal(
+    (await proxyFetch(call({ url: 'http://localhost:3000/work', profileId: 'missing' }))).isError,
+    true,
+  )
   assert.deepEqual(sent, [])
 })
 

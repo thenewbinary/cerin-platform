@@ -1,5 +1,10 @@
 import type { DownloadItem, Session, WebContents } from 'electron'
 
+export type DownloadProfileLease = {
+  /** Binds the lease to the profile that owns this session; no renderer path can choose it. */
+  acquire: () => () => void
+}
+
 /**
  * Whether a download should be dropped as a repeat of one already asked about.
  *
@@ -35,16 +40,27 @@ export function isRepeatTabDownload(
 export function guardBrowserDownloads(
   browserSession: Pick<Session, 'on'>,
   save: (item: DownloadItem, contents: WebContents) => boolean = () => false,
+  lease?: DownloadProfileLease,
 ) {
   const asked = new Set<string>()
   const navigating = new WeakMap<WebContents, string>()
 
   browserSession.on('will-download', (event, item, contents) => {
     const url = navigating.get(contents)
+    const release = lease?.acquire()
 
     navigating.delete(contents)
-    if (save(item, contents)) return
-    if (isRepeatTabDownload(asked, item, contents, url)) event.preventDefault()
+    if (release) item.once('done', release)
+    try {
+      if (save(item, contents)) return
+      if (isRepeatTabDownload(asked, item, contents, url)) {
+        event.preventDefault()
+        release?.()
+      }
+    } catch (error) {
+      release?.()
+      throw error
+    }
   })
 
   return (contents: WebContents) => {

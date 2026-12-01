@@ -1,38 +1,16 @@
-import { BrowserWindow } from 'electron'
-
 import { acceptDockTerminal } from '../agent/dock-terminal'
 import { localTerminals } from '../local-terminal'
 import { runtimeDesktops } from '../runtime-desktop'
 import { runtimeTerminals } from '../runtime-terminal'
 
 import { sshHosts, sshJoin, sshJoinCancel } from './ssh-join'
+import { appWindowOwner } from './app-window-owner.ts'
 
 import type { DesktopTarget, TerminalTarget } from '../../src/api/local-terminal-types'
 import type { IpcMainInvokeEvent } from 'electron'
 
-function owner(event: IpcMainInvokeEvent) {
-  const contents = event.sender
-  const expected = process.env.VITE_DEV_SERVER_URL || 'app://./index.html'
-  const expectedUrl = new URL(expected)
-  const frame = event.senderFrame
-  const actual = frame ? new URL(frame.url) : null
-
-  if (
-    contents.getType() !== 'window' ||
-    !BrowserWindow.fromWebContents(contents) ||
-    frame !== contents.mainFrame ||
-    actual?.protocol !== expectedUrl.protocol ||
-    actual.host !== expectedUrl.host ||
-    (actual.protocol === 'app:' && actual.pathname !== expectedUrl.pathname)
-  ) {
-    throw new Error('Only the desktop app can run local processes.')
-  }
-
-  return contents
-}
-
 const terminals = (event: IpcMainInvokeEvent, id: string) =>
-  runtimeTerminals.describe(owner(event), id) ? runtimeTerminals : localTerminals
+  runtimeTerminals.describe(appWindowOwner(event), id) ? runtimeTerminals : localTerminals
 
 const string = (value: unknown) => {
   if (typeof value !== 'string') throw new TypeError('Expected a string')
@@ -43,19 +21,20 @@ const string = (value: unknown) => {
 export const localTerminalChannels = {
   // Connecting your own computer over SSH runs the local ssh, so it is guarded like a terminal.
   'ssh:hosts': (event: IpcMainInvokeEvent) => {
-    owner(event)
+    appWindowOwner(event)
 
     return sshHosts()
   },
   'ssh:join': (event: IpcMainInvokeEvent, id: unknown, target: unknown) =>
-    sshJoin(owner(event), string(id), string(target)),
+    sshJoin(appWindowOwner(event), string(id), string(target)),
   'ssh:cancel': (event: IpcMainInvokeEvent, id: unknown) => {
-    owner(event)
+    appWindowOwner(event)
     sshJoinCancel(string(id))
   },
   'local-terminal:accept-dock': (event: IpcMainInvokeEvent, id: string) =>
-    acceptDockTerminal(owner(event), id),
-  'local-terminal:processes': (event: IpcMainInvokeEvent) => localTerminals.processes(owner(event)),
+    acceptDockTerminal(appWindowOwner(event), id),
+  'local-terminal:processes': (event: IpcMainInvokeEvent) =>
+    localTerminals.processes(appWindowOwner(event)),
   'local-terminal:start': (
     event: IpcMainInvokeEvent,
     id: string,
@@ -65,22 +44,22 @@ export const localTerminalChannels = {
     conversationId?: string,
   ) =>
     target
-      ? runtimeTerminals.start(owner(event), id, target, cols, rows)
-      : localTerminals.start(owner(event), id, cols, rows, undefined, conversationId),
+      ? runtimeTerminals.start(appWindowOwner(event), id, target, cols, rows)
+      : localTerminals.start(appWindowOwner(event), id, cols, rows, undefined, conversationId),
   'local-terminal:replay': (event: IpcMainInvokeEvent, id: string) =>
-    terminals(event, id).replay(owner(event), id),
+    terminals(event, id).replay(appWindowOwner(event), id),
   'local-terminal:input': (event: IpcMainInvokeEvent, id: string, data: string) =>
-    runtimeTerminals.describe(owner(event), id)
-      ? runtimeTerminals.input(owner(event), id, data)
-      : localTerminals.input(owner(event), id, data),
+    runtimeTerminals.describe(appWindowOwner(event), id)
+      ? runtimeTerminals.input(appWindowOwner(event), id, data)
+      : localTerminals.input(appWindowOwner(event), id, data),
   'local-terminal:resize': (event: IpcMainInvokeEvent, id: string, cols: number, rows: number) =>
-    terminals(event, id).resize(owner(event), id, cols, rows),
+    terminals(event, id).resize(appWindowOwner(event), id, cols, rows),
   'local-terminal:close': (event: IpcMainInvokeEvent, id: string) =>
-    terminals(event, id).close(owner(event), id),
+    terminals(event, id).close(appWindowOwner(event), id),
   'runtime-desktop:start': (event: IpcMainInvokeEvent, id: string, target: DesktopTarget) =>
-    runtimeDesktops.start(owner(event), id, target),
+    runtimeDesktops.start(appWindowOwner(event), id, target),
   'runtime-desktop:input': (event: IpcMainInvokeEvent, id: string, data: string) =>
-    runtimeDesktops.input(owner(event), id, data),
+    runtimeDesktops.input(appWindowOwner(event), id, data),
   'runtime-desktop:close': (event: IpcMainInvokeEvent, id: string) =>
-    runtimeDesktops.close(owner(event), id),
+    runtimeDesktops.close(appWindowOwner(event), id),
 }

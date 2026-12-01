@@ -1,4 +1,4 @@
-import { BOT_AVATARS } from './botAvatars.ts'
+import { BOT_AVATARS, botAvatarMoves } from './botAvatars.ts'
 
 import type { BotAvatarFile } from './botAvatars.ts'
 
@@ -50,8 +50,9 @@ export const BOT_AVATAR_LOOP_MS = PERIOD_S * 1000
 const sources = new Map<BotAvatarFile, Promise<string | false>>()
 const looping = new Map<BotAvatarFile, string>()
 
-/** The still SVG text of a character, fetched once. False if it could not load. */
+/** The still SVG text of a character, fetched once. False if it could not load or is a still image. */
 export function loadBotAvatarSvg(file: BotAvatarFile): Promise<string | false> {
+  if (!botAvatarMoves(file)) return Promise.resolve(false)
   const pending =
     sources.get(file) ??
     fetch(`/bot-avatars/${file}`)

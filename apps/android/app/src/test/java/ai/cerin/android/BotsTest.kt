@@ -187,5 +187,13 @@ class BotsTest {
     @Test fun aFaceThisBuildDoesNotShipIsNotNamed() {
         assertEquals("05-rembrandt.svg", BotAvatars.named("05-rembrandt"))
         assertNull(BotAvatars.named("99-unknown"))
+        assertNull(BotAvatars.named("05-rembrandt.svg"))
+    }
+    @Test fun theSixRolesAreAppendedStillsThatNeverBecomeADerivedFace() {
+        val roles = listOf("30-ops", "31-finance", "32-marketing", "33-product", "34-assistant", "35-research")
+        assertEquals(35, BotAvatars.files.size)
+        assertEquals(roles.map { "$it.png" }, BotAvatars.files.drop(29))
+        for (role in roles) assertEquals("$role.png", BotAvatars.named(role))
+        for (i in 0 until 1000) assertTrue(BotAvatars.files.indexOf(BotAvatars.file("agent-$i")) < BotAvatars.DEFAULT_COUNT)
     }
 }

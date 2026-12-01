@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test'
 
 import {
   dockHistoryKey,
+  dockVisitHref,
   frecency,
   parseDockHistory,
   readDockHistorySnapshot,
@@ -108,6 +109,14 @@ test('subscribers update for their own history and unsubscribe cleanly', () => {
   unsubscribe()
   recordDockVisit('watcher', 'team', { href: '/b', title: 'B', opened: true })
   assert.equal(updates, 1)
+})
+
+test("Recent keeps Default pages and never a non-default profile's, which it would reopen in Default", () => {
+  const pageMeta = { key: 'team.browser', title: 'App', location: { href: '/teams/t/browser' } }
+
+  assert.equal(dockVisitHref({ pageMeta }), '/teams/t/browser')
+  assert.equal(dockVisitHref({ pageMeta, browserProfileId: 'work' }), undefined)
+  assert.equal(dockVisitHref({ pageMeta: { ...pageMeta, key: 'team.new-tab' } }), undefined)
 })
 
 test('history keeps at most 500 pages', () => {

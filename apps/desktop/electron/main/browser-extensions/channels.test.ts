@@ -5,7 +5,25 @@ const install = mock.fn(async () => true)
 let channels: typeof import('./channels.ts').browserExtensionChannels
 
 before(async () => {
-  mock.module('electron', { namedExports: { nativeImage: {}, webContents: {} } })
+  mock.module('electron', {
+    namedExports: {
+      BrowserWindow: { fromWebContents: () => ({}) },
+      nativeImage: {},
+      webContents: {},
+    },
+  })
+  mock.module('../app-window-owner.ts', {
+    namedExports: { appWindowOwner: () => ({}) },
+  })
+  const runtime = { profile: { id: 'default', name: 'Default' }, session: {} }
+
+  mock.module('../browser-profiles/runtime.ts', {
+    namedExports: {
+      browserRuntime: () => runtime,
+      browserRuntimeForSession: () => runtime,
+      defaultBrowserProfileId: () => 'default',
+    },
+  })
   mock.module('./store.ts', {
     namedExports: {
       isExtensionId: (id: unknown) => typeof id === 'string' && /^[a-p]{32}$/.test(id),
@@ -15,10 +33,8 @@ before(async () => {
   mock.module('./log.ts', { namedExports: { logError: () => null } })
   mock.module('./manage.ts', {
     namedExports: {
-      browserSession: () => ({}),
-      failed: new Map(),
+      extensionState: () => ({ failed: new Map(), pinned: new Set() }),
       install,
-      pinned: new Set(),
       remove: async () => true,
       setPinned: async () => {},
     },

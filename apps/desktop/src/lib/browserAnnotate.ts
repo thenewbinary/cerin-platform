@@ -161,6 +161,51 @@ export function captureArea(rect: PickedElement['rect']) {
   }
 }
 
+/**
+ * The element's own box for a grab, unpadded and clipped to the visible page,
+ * or null when nothing of it is on screen to capture.
+ */
+export function grabArea(
+  rect: PickedElement['rect'],
+  viewport: { width: number; height: number },
+): PickedElement['rect'] | null {
+  const left = Math.max(0, Math.floor(rect.x))
+  const top = Math.max(0, Math.floor(rect.y))
+  const right = Math.min(Math.floor(viewport.width), Math.ceil(rect.x + rect.width))
+  const bottom = Math.min(Math.floor(viewport.height), Math.ceil(rect.y + rect.height))
+
+  if (![left, top, right, bottom].every(Number.isFinite)) return null
+  if (right <= left || bottom <= top) return null
+
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+/**
+ * Where the element sits inside the capture of its `grabArea`, in the
+ * capture's own pixels. The area takes in every page pixel the box touches,
+ * but Chromium paints the box with its edges rounded to device pixels, so the
+ * part of a touched pixel outside those edges is page background. `scale` is
+ * capture pixels per page pixel.
+ */
+export function elementCrop(
+  rect: PickedElement['rect'],
+  area: PickedElement['rect'],
+  scale: number,
+  image: { width: number; height: number },
+): PickedElement['rect'] | null {
+  const edge = (value: number, origin: number, size: number) =>
+    Math.min(size, Math.max(0, Math.round(value * scale) - Math.floor(origin * scale)))
+  const left = edge(rect.x, area.x, image.width)
+  const top = edge(rect.y, area.y, image.height)
+  const right = edge(rect.x + rect.width, area.x, image.width)
+  const bottom = edge(rect.y + rect.height, area.y, image.height)
+
+  if (![left, top, right, bottom].every(Number.isFinite)) return null
+  if (right <= left || bottom <= top) return null
+
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
 function oneLine(text: string, limit: number): string {
   const line = text.replace(/\s+/g, ' ').trim()
 

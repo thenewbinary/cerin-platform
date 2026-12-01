@@ -78,7 +78,7 @@ export async function assertMeetingBudget(teamId: string, limit: number, now = D
     )
 }
 
-/** The face the apps show for `agent`, as the JPEG in ./faces (rendered from their SVGs). */
+/** The face the apps show for `agent`, as the prepared JPEG in ./faces. */
 export async function faceJpeg(agent: Pick<AgentConversation, 'sessionId' | 'avatar'>) {
   const face = BOT_AVATARS.find((name) => name === agent.avatar) ?? derivedAvatar(agent.sessionId)
 

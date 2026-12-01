@@ -1,5 +1,6 @@
 import { upgradeWebSocket } from 'hono/bun'
 
+import { isBrowserProfileId } from '@/lib/claude-code-preview/browser-profile-id'
 import { runtimeDesktopEvents } from '@/lib/claude-code-preview/runtime-desktop'
 import {
   browserTabsOf,
@@ -38,12 +39,21 @@ export function registerBrowserTabRoutes(teamScoped: Hono<{ Variables: TeamAuthV
 
   // Opens a page in the dock on the Mac: `{ href }`, an app path of this team, or `{ page }`, a workspace page key.
   teamScoped.post('/browser-tabs/:sessionId', async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { href?: unknown; page?: unknown } | null
+    const body = (await c.req.json().catch(() => null)) as {
+      href?: unknown
+      page?: unknown
+      profileId?: unknown
+    } | null
+
+    const profileId = body?.profileId
+
+    if (profileId !== undefined && !isBrowserProfileId(profileId))
+      throw new AppError(400, 'invalid_profile', 'profileId must be a browser profile id')
     const target =
       typeof body?.href === 'string'
-        ? { href: body.href }
+        ? { href: body.href, ...(profileId === undefined ? {} : { profileId }) }
         : typeof body?.page === 'string'
-          ? { page: body.page }
+          ? { page: body.page, ...(profileId === undefined ? {} : { profileId }) }
           : null
 
     if (!target) throw new AppError(400, 'invalid_body', 'href or page is required')
@@ -60,12 +70,17 @@ export function registerBrowserTabRoutes(teamScoped: Hono<{ Variables: TeamAuthV
   // One request of a Mac-only page open on the phone, fetched on the Mac (a dev server on localhost).
   teamScoped.post('/browser-tabs/:sessionId/fetch', async (c) => {
     const body = (await c.req.json().catch(() => null)) as Partial<DockFetchRequest> | null
+    const profileId = body?.profileId
+
+    if (profileId !== undefined && !isBrowserProfileId(profileId))
+      throw new AppError(400, 'invalid_profile', 'profileId must be a browser profile id')
     const request = {
       url: body?.url,
       method: body?.method ?? 'GET',
       headers: body?.headers ?? {},
       body: body?.body,
       document: body?.document === true,
+      ...(profileId === undefined ? {} : { profileId }),
     }
     const invalid = invalidDockFetch(request)
 

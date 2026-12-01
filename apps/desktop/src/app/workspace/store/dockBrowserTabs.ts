@@ -3,6 +3,7 @@ import {
   parseDockHistory,
   readDockHistorySnapshot,
 } from '../../../lib/dockHistory.ts'
+import { DEFAULT_BROWSER_PROFILE_ID } from '../../../lib/browserProfiles.ts'
 import { emptyNavigation } from '../../../lib/app-routes/parseShared.ts'
 import { navigationFromAppPath } from '../../../lib/appRoutes.ts'
 import { createWorkspaceTabFromNavigation } from '../../workspaceTabFactory.ts'
@@ -16,7 +17,7 @@ import type { WorkspaceState } from './workspaceState'
 import type { WorkspaceActions } from './workspaceStore'
 
 /** One browser tab in a conversation's dock, as the iPhone's Dock panel lists it. */
-export type DockBrowserTab = { id: string; url: string; title: string }
+export type DockBrowserTab = { id: string; url: string; title: string; profileId: string }
 
 /**
  * The conversation's browser tabs as its dock holds them: whoever opened them
@@ -30,6 +31,7 @@ export function dockBrowserTabs(state: WorkspaceState, sessionId: string): DockB
       id: tab.id,
       url: tab.browserUrl ?? '',
       title: tab.pageMeta?.title ?? tab.restoredTitle ?? '',
+      profileId: tab.browserProfileId ?? DEFAULT_BROWSER_PROFILE_ID,
     }))
 }
 
@@ -42,8 +44,11 @@ type PaneStore = {
   actions: Pick<WorkspaceActions, 'mountTab' | 'closeTab' | 'openTabInSession'>
 }
 
-/** A page the phone opens in a dock: an app path from New Tab or history, or a workspace page key. */
-type OpenTarget = { href: string } | { page: string }
+/**
+ * A page the phone opens in a dock: an app path from New Tab or history, or a workspace page key.
+ * Main validates `profileId` and sends it only with a browser page.
+ */
+type OpenTarget = ({ href: string } | { page: string }) & { profileId?: string }
 
 /** Every split pane's store; a conversation's dock lives in whichever pane holds it. */
 const stores = new Set<PaneStore>()
@@ -104,7 +109,14 @@ function openDockTab(sessionId: string, teamId: string, target: OpenTarget): str
       : emptyNavigation({ kind: 'team', teamId }, target.page)
 
   if (!store || navigation?.scope.teamId !== teamId) return null
-  const tab = createWorkspaceTabFromNavigation(navigation)
+  const profileId =
+    navigation.active === 'team.browser' && target.profileId !== DEFAULT_BROWSER_PROFILE_ID
+      ? target.profileId
+      : undefined
+  const tab = {
+    ...createWorkspaceTabFromNavigation(navigation),
+    ...(profileId && { browserProfileId: profileId }),
+  }
 
   store.actions.openTabInSession(sessionId, tab)
 
@@ -126,6 +138,27 @@ async function watchDockTab(sessionId: string, tabId: string, width: number, hei
   if (id === null) setWatchedDockTab(tabId, null)
 
   return id
+}
+
+/** IDs of the open tabs bound to a profile, in every pane and conversation. */
+export function profileTabIds(profileId: string): string[] {
+  return [...stores].flatMap((store) =>
+    Object.values(store.getState().buckets)
+      .flatMap((bucket) => bucket.tabs)
+      .filter((tab) => tab.browserProfileId === profileId)
+      .map((tab) => tab.id),
+  )
+}
+
+/** Closes a tab in whichever pane holds it. */
+export function closeWorkspaceTab(tabId: string): void {
+  const store = [...stores].find((candidate) =>
+    Object.values(candidate.getState().buckets).some((bucket) =>
+      bucket.tabs.some((tab) => tab.id === tabId),
+    ),
+  )
+
+  store?.actions.closeTab(tabId)
 }
 
 /** Mirrors a pane's docks to the main process, and lets the phone change and watch them, while it is mounted. */

@@ -7,6 +7,7 @@ enum DockDestinationTests {
         macOnlyAddressesAreLocal()
         typedTextReadsAsTheMacDoes()
         decodesTheDockAndAnOlderBackend()
+        browserTabsKeepTheirProfile()
         print("Dock destinations passed")
     }
 
@@ -64,6 +65,18 @@ enum DockDestinationTests {
         let dock = try! JSONDecoder().decode(DockState.self, from: Data(json.utf8))
         precondition(dock.tabs.first?.destination == .onMac(page: "team.terminal", href: "/teams/t1/terminal"))
         precondition(dock.recent.first?.destination == .runtimes)
+    }
+
+    private static func browserTabsKeepTheirProfile() {
+        let json = #"{"contract":"profile-v1","tabs":[{"id":"w","kind":"team.browser","title":"Work","href":"/teams/t1/browser","url":"http://localhost:3000/","profileId":"work"},{"id":"t","kind":"team.terminal","title":"Local terminal","href":"/teams/t1/terminal"}],"activeTabId":"w","recent":[]}"#
+        let dock = try! JSONDecoder().decode(DockState.self, from: Data(json.utf8))
+        precondition(dock.tabs.map(\.profileId) == ["work", nil])
+        let request = DockFetchRequest(url: "http://localhost:3000/", method: "GET", headers: [:], body: nil, document: true, profileId: "work")
+        let sent = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as! [String: Any]
+        precondition(sent["profileId"] as? String == "work")
+        // A page from a Mac without profiles sends none, which that Mac reads as Default.
+        let legacy = DockFetchRequest(url: "http://localhost:3000/", method: "GET", headers: [:], body: nil, document: true)
+        precondition((try! JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as! [String: Any])["profileId"] == nil)
     }
 }
 

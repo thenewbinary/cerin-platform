@@ -2,9 +2,12 @@ import type { AnchorRect } from './browser-extension-types.ts'
 
 export const browserExtensionsApi = {
   browserExtensions: (tabId: number) => window.api.browserExtensions(tabId),
-  browserExtensionAdd: (id: string) => window.api.browserExtensionAdd(id),
-  browserExtensionRemove: (id: string) => window.api.browserExtensionRemove(id),
-  browserExtensionPin: (id: string, pinned: boolean) => window.api.browserExtensionPin(id, pinned),
+  browserExtensionAdd: (id: string, profileId?: string) =>
+    window.api.browserExtensionAdd(id, profileId),
+  browserExtensionRemove: (id: string, profileId?: string) =>
+    window.api.browserExtensionRemove(id, profileId),
+  browserExtensionPin: (id: string, pinned: boolean, profileId?: string) =>
+    window.api.browserExtensionPin(id, pinned, profileId),
   browserExtensionActivate: (id: string, tabId: number, anchor: AnchorRect) =>
     window.api.browserExtensionActivate(id, tabId, anchor),
   browserExtensionSelectTab: (tabId: number) => window.api.browserExtensionSelectTab(tabId),

@@ -1,147 +1,145 @@
 import assert from 'node:assert/strict'
 import { before, mock, test } from 'node:test'
 
-import type { runBrowserCall as RunBrowserCall } from './browser-tabs.ts'
-import type { BrowserCall } from './browser-stream.ts'
+import type * as DockMirror from './dock-mirror.ts'
 
-type Tab = { id: string; kind: string; title: string; href: string; url?: string }
+const scripts: string[] = []
+const workProfileId = '11111111-1111-4111-8111-111111111111'
+let openedTab = false
+const window = {
+  isDestroyed: () => false,
+  webContents: {
+    session: { id: 'app' },
+    executeJavaScript: async (script: string) => {
+      scripts.push(script)
 
-/** One app window; its renderer answers as the workspace store would, and records what it was asked. */
-function appWindow(docks: Record<string, Tab[]>) {
-  const asked: string[] = []
-  const window = {
-    asked,
-    sent: [] as unknown[][],
-    isDestroyed: () => false,
-    isMinimized: () => false,
-    restore: () => {},
-    isVisible: () => true,
-    show: () => {},
-    focus: () => {},
-    webContents: {
-      send: (...args: unknown[]) => window.sent.push(args),
-      executeJavaScript: async (script: string) => {
-        const [, fn = '', rawArgs = ''] =
-          /^window\.(\w+)\?\.\((.*)\) \?\? null$/s.exec(script) ?? []
-        const args = JSON.parse(`[${rawArgs}]`) as unknown[]
-        const session = String(args[0])
+      if (script.includes('cerinOpenDockTab')) {
+        openedTab = true
 
-        asked.push(fn)
-        if (fn === 'cerinDockMirror')
-          return {
-            tabs: docks[session] ?? [],
-            activeTabId: docks[session]?.[0]?.id ?? null,
-            recent: [{ href: '/teams/t/runtimes', title: 'Runtimes' }],
-          }
-        if (fn === 'cerinCloseDockTab') {
-          const before = docks[session]?.length ?? 0
-
-          docks[session] = (docks[session] ?? []).filter((tab) => tab.id !== args[1])
-
-          return docks[session].length < before
+        return 'new-tab'
+      }
+      if (script.includes('cerinDockMirror'))
+        return {
+          contract: 'profile-v1',
+          tabs: openedTab
+            ? [
+                {
+                  id: 'new-tab',
+                  kind: 'team.browser',
+                  title: '',
+                  href: '/teams/t/browser',
+                  profileId: workProfileId,
+                },
+              ]
+            : [],
+          activeTabId: openedTab ? 'new-tab' : null,
+          recent: [],
         }
-        if (fn === 'cerinOpenDockTab') return 'new-tab'
 
-        return null
-      },
+      return true
     },
-  }
-
-  return window
+    send: () => {},
+  },
 }
-
-const browser: Tab = {
-  id: 'b1',
-  kind: 'team.browser',
-  title: 'Create your account',
-  href: '/teams/t/browser?url=https%3A%2F%2Fexample.com%2Fsignup',
-  url: 'https://example.com/signup',
-}
-const terminal: Tab = {
-  id: 'term',
-  kind: 'team.terminal',
-  title: 'Local terminal',
-  href: '/teams/t/terminal',
-}
-let window = appWindow({})
-let runBrowserCall: typeof RunBrowserCall
+let mirror: typeof DockMirror
 
 before(async () => {
   mock.module('electron', {
     namedExports: {
-      app: { on: () => {}, off: () => {} },
-      BrowserWindow: { getAllWindows: () => [window] },
-      ipcMain: { on: () => {} },
-      net: { request: () => ({}) },
-      session: { fromPartition: () => ({}) },
-      webContents: { getAllWebContents: () => [] },
+      BrowserWindow: {
+        getAllWindows: () => [window],
+        fromWebContents: () => window,
+      },
     },
   })
-  mock.module('../browser-extensions/host.ts', { namedExports: { extensionHost: () => null } })
-  mock.module('../browser-extensions/manage.ts', { namedExports: { browserSession: () => ({}) } })
-  mock.module('../window-session.ts', { namedExports: { isAppQuitting: () => false } })
-  mock.module('./download-notice.ts', { namedExports: { showDownloadNotice: () => {} } })
-  ;({ runBrowserCall } = await import('./browser-tabs.ts'))
-})
+  mock.module('../../window-raise.ts', { namedExports: { raiseWindow: () => true } })
+  mock.module('../browser-profiles/runtime.ts', {
+    namedExports: {
+      browserRuntime: (id: string) => {
+        if (id !== 'default' && id !== workProfileId) throw new Error('profile-not-found')
 
-const call = (fields: Partial<BrowserCall>): BrowserCall => ({
-  action: 'dock',
-  team: 't',
-  session: 'mine',
-  ...fields,
-})
-const answer = async (fields: Partial<BrowserCall>) => {
-  const result = await runBrowserCall(call(fields))
-  const text = (result.content as { text: string }[])[0]?.text ?? 'null'
-
-  return { result, value: result.isError ? text : (JSON.parse(text) as unknown) }
-}
-
-test("dock mirrors the conversation's whole dock, any page, with the front tab and Recent", async () => {
-  window = appWindow({ mine: [browser, terminal], other: [{ ...terminal, id: 'x' }] })
-
-  assert.deepEqual((await answer({})).value, {
-    tabs: [browser, terminal],
-    activeTabId: 'b1',
-    recent: [{ href: '/teams/t/runtimes', title: 'Runtimes' }],
+        return { profile: { id, name: id, state: 'active' }, session: {} }
+      },
+      browserRuntimeForSession: () => null,
+      defaultBrowserProfileId: () => 'default',
+    },
   })
+  mirror = await import('./dock-mirror.ts')
 })
 
-test('focus shows any kind of dock tab, only one in this conversation', async () => {
-  window = appWindow({ mine: [browser, terminal] })
+test('profile-v1 mirrors require valid explicit browser ownership; legacy omission is Default only', () => {
+  const modern = mirror.normalizeDockMirror({
+    contract: 'profile-v1',
+    tabs: [
+      {
+        id: 'work',
+        kind: 'team.browser',
+        title: 'Work',
+        href: '',
+        profileId: workProfileId,
+      },
+      { id: 'term', kind: 'team.terminal', title: 'Terminal', href: '' },
+    ],
+    activeTabId: 'work',
+    recent: [],
+  })
 
+  assert.equal(modern?.tabs[0]?.profileId, workProfileId)
+  assert.equal(modern?.tabs[1]?.profileId, undefined)
   assert.equal(
-    (await answer({ action: 'focus', session: 'other', dockTab: 'term' })).result.isError,
-    true,
+    mirror.normalizeDockMirror({
+      tabs: [{ id: 'old', kind: 'team.browser', title: 'Old', href: '', url: 'http://old/' }],
+      activeTabId: 'old',
+      recent: [],
+    })?.tabs[0]?.profileId,
+    'default',
   )
-  assert.deepEqual(window.sent, [])
-  assert.equal((await answer({ action: 'focus', dockTab: 'term' })).result.isError, undefined)
-  assert.deepEqual(window.sent, [
-    ['agent:focus-session', { sessionId: 'mine', teamId: 't', dockTab: 'term' }],
+  for (const invalid of [
+    {
+      contract: 'profile-v1',
+      tabs: [{ id: 'missing', kind: 'team.browser', title: '', href: '' }],
+      activeTabId: 'missing',
+      recent: [],
+    },
+    {
+      contract: 'profile-v1',
+      tabs: [{ id: 'bad', kind: 'team.browser', title: '', href: '', profileId: 'unknown' }],
+      activeTabId: 'bad',
+      recent: [],
+    },
+    { contract: 'future', tabs: [], activeTabId: null, recent: [] },
   ])
+    assert.equal(mirror.normalizeDockMirror(invalid), null)
 })
 
-test("close closes the conversation's own dock tab and nothing else", async () => {
-  const docks = { mine: [browser, terminal], other: [{ ...terminal, id: 'theirs' }] }
-
-  window = appWindow(docks)
-  assert.equal((await answer({ action: 'close', dockTab: 'theirs' })).result.isError, true)
-  assert.deepEqual((await answer({ action: 'close', dockTab: 'b1' })).value, { closed: 'b1' })
-  assert.deepEqual(
-    docks.mine.map((tab) => tab.id),
-    ['term'],
-  )
-  assert.equal(docks.other.length, 1)
-})
-
-test('dock_open opens an app path or a workspace page, and needs one of them', async () => {
-  window = appWindow({ mine: [] })
-
-  assert.deepEqual((await answer({ action: 'dock_open', href: '/teams/t/files' })).value, {
-    id: 'new-tab',
+test('dock open validates the profile before passing it to the renderer', async () => {
+  scripts.length = 0
+  openedTab = false
+  const opened = await mirror.openDockTab({
+    action: 'dock_open',
+    team: 't',
+    session: 's',
+    profileId: workProfileId,
+    href: '/teams/t/browser?url=https%3A%2F%2Fexample.com',
   })
-  assert.deepEqual((await answer({ action: 'dock_open', page: 'team.plans' })).value, {
+
+  assert.deepEqual(JSON.parse((opened.content[0] as { text?: string }).text ?? 'null'), {
     id: 'new-tab',
+    profileId: workProfileId,
   })
-  assert.equal((await answer({ action: 'dock_open' })).result.isError, true)
+  const openCall = scripts.find((script) => script.includes('cerinOpenDockTab')) ?? ''
+
+  assert.match(openCall, new RegExp(`"profileId":"${workProfileId}"`, 'u'))
+
+  scripts.length = 0
+  const refused = await mirror.openDockTab({
+    action: 'dock_open',
+    team: 't',
+    session: 's',
+    profileId: 'unknown',
+    page: 'team.browser',
+  })
+
+  assert.equal(refused.isError, true)
+  assert.deepEqual(scripts, [])
 })

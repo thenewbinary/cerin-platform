@@ -181,9 +181,9 @@ struct ConversationView: View {
             } openTerminal: {
                 dockOpen = false
                 pane = session.makeTerminal()
-            } openWeb: { url, tab in
+            } openWeb: { url, tab, profile in
                 dockOpen = false
-                web = DockWeb(url: url, tabId: tab)
+                web = DockWeb(url: url, tabId: tab, profileId: profile)
             } openScreen: { screen in
                 dockScreen = screen
             } close: {
@@ -191,7 +191,7 @@ struct ConversationView: View {
             }
         }
         .fullScreenCover(item: $web) { page in
-            NativeBrowser(session: session, url: page.url, tabId: page.tabId) { tab in
+            NativeBrowser(session: session, url: page.url, tabId: page.tabId, profileId: page.profileId) { tab in
                 web = nil
                 // The Mac's own page, live: only when asked for, from the browser's menu.
                 pane = session.makeLiveView(tab: tab, size: Self.screenSize)

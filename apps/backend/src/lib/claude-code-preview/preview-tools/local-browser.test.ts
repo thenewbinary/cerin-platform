@@ -31,6 +31,7 @@ const ctx: PreviewToolContext = {
   turnKey: 'turn-1',
   locale: 'en',
 }
+const workProfileId = '11111111-1111-4111-8111-111111111111'
 
 /** A device that answers every call with `result`, recording the purpose and frames. */
 function device(result: unknown) {
@@ -128,6 +129,62 @@ describe('local_browser', () => {
 
     expect(fake.opened[0]?.sent[0]).toMatchObject({ action: 'record_start', tab: 7, video: true })
     expect(audits[0]).toBe('[browser] record_start tab=7 video')
+  })
+
+  test('passes the typed browser profile on open and records its machine id', async () => {
+    const fake = device({ content: [{ type: 'text' as const, text: '{"tab":8}' }] })
+    const audits: string[] = []
+
+    await createLocalBrowserHandler(
+      ctx,
+      deps({
+        connect: fake.connect,
+        audit: async (entry) => {
+          audits.push(entry.command)
+        },
+      }),
+    )({ action: 'open', url: 'https://example.com', profileId: workProfileId })
+
+    expect(fake.opened[0]?.sent[0]).toMatchObject({
+      action: 'open',
+      url: 'https://example.com',
+      profileId: workProfileId,
+    })
+    expect(audits[0]).toBe(`[browser] open profile=${workProfileId} https://example.com`)
+  })
+
+  test('rejects every malformed supplied profile before touching the device', async () => {
+    const fake = device(null)
+    const handler = createLocalBrowserHandler(ctx, deps({ connect: fake.connect }))
+
+    for (const profileId of ['', 'work', 'persist:browser', null, false, true, 0, 1, [], {}])
+      expect(
+        (await handler({ action: 'open', url: 'https://example.com', profileId })).isError,
+      ).toBe(true)
+    expect(fake.opened).toHaveLength(0)
+  })
+
+  test('preserves a canonical profile on every browser action', async () => {
+    const fake = device({ content: [{ type: 'text' as const, text: '{}' }] })
+    const handler = createLocalBrowserHandler(ctx, deps({ connect: fake.connect }))
+    const actions = [
+      { action: 'tabs' },
+      { action: 'open', url: 'https://example.com' },
+      { action: 'navigate', tab: 7, url: 'https://example.com/next' },
+      { action: 'eval', tab: 7, script: '1' },
+      { action: 'screenshot', tab: 7 },
+      { action: 'show', tab: 7 },
+      { action: 'close', tab: 7 },
+      { action: 'record_start', tab: 7 },
+      { action: 'record_stop', tab: 7 },
+    ] as const
+
+    for (const action of actions) await handler({ ...action, profileId: workProfileId })
+
+    expect(fake.opened).toHaveLength(actions.length)
+    expect(fake.opened.map(({ sent }) => sent[0]?.profileId)).toEqual(
+      actions.map(() => workProfileId),
+    )
   })
 
   test('rejects an incomplete call before touching the device', async () => {
@@ -279,6 +336,35 @@ describe('local_browser fill', () => {
   }
   const saved = () => Promise.resolve({ value: VALUE, site: SITE })
 
+  test('a malformed profile is refused before reading a saved value or touching the device', async () => {
+    const fake = device(filled)
+    const read: string[] = []
+    const handler = createLocalBrowserHandler(
+      ctx,
+      deps({ connect: fake.connect }),
+      undefined,
+      () => {
+        read.push('called')
+
+        return saved()
+      },
+    )
+
+    for (const profileId of ['', 'work', 'persist:browser', null, false, true, 0, 1, [], {}])
+      expect(
+        (
+          await handler({
+            action: 'fill',
+            tab: 7,
+            profileId,
+            fields: [{ selector: '#id', path }],
+          })
+        ).isError,
+      ).toBe(true)
+    expect(read).toEqual([])
+    expect(fake.opened).toHaveLength(0)
+  })
+
   test('the value reaches only the page: never the transcript, the audit log or the result', async () => {
     const fake = device(filled)
     const frames: unknown[] = []
@@ -306,28 +392,39 @@ describe('local_browser fill', () => {
 
         return saved()
       },
-    )({ action: 'fill', tab: 7, fields: [{ selector: '#id', path }] })
+    )({ action: 'fill', tab: 7, profileId: workProfileId, fields: [{ selector: '#id', path }] })
 
     expect(read).toEqual([path])
     // The device runs it as an ordinary eval, so every Desktop that has local_browser can fill.
-    const sent = fake.opened[0]?.sent[0] as { action: string; tab: number; script: string }
+    const sent = fake.opened[0]?.sent[0] as {
+      action: string
+      tab: number
+      script: string
+      profileId?: string
+    }
 
     expect(sent.action).toBe('eval')
     expect(sent.tab).toBe(7)
     expect(sent.script).toContain(JSON.stringify(VALUE))
+    expect(sent.profileId).toBe(workProfileId)
     expect(sent).not.toHaveProperty('fields')
 
     // What the conversation stores (the call's input and output) names the file, not its content.
     expect(frames).toHaveLength(2)
     expect(frames[0]).toMatchObject({
       type: 'tool-input-available',
-      input: { action: 'fill', tab: 7, fields: [{ selector: '#id', path }] },
+      input: {
+        action: 'fill',
+        tab: 7,
+        profileId: workProfileId,
+        fields: [{ selector: '#id', path }],
+      },
     })
     expect(JSON.stringify(frames)).not.toContain(VALUE)
     expect(JSON.stringify(audits)).not.toContain(VALUE)
     expect((audits as { command: string }[]).map((entry) => entry.command)).toEqual([
-      `[browser] fill tab=7 #id <- ${path}`,
-      `[browser] fill tab=7 #id <- ${path}`,
+      `[browser] fill tab=7 profile=${workProfileId} #id <- ${path}`,
+      `[browser] fill tab=7 profile=${workProfileId} #id <- ${path}`,
     ])
     expect(result).toEqual(filled)
     expect(JSON.stringify(result)).not.toContain(VALUE)

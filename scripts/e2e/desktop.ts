@@ -81,6 +81,10 @@ export async function startDesktop(
       .find((candidate) => candidate.url().includes(`:${String(vitePort)}`))
 
     return page
+  }).catch(async (error: unknown) => {
+    // An app that opened no window still holds the profile's single-instance lock.
+    await stop(child)
+    throw error
   })
 
   const tracing = page!.context().tracing

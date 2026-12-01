@@ -57,7 +57,7 @@ internal fun NewBotSheet(
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onDismiss, enabled = !creating) { Text(stringResource(R.string.cancel)) }
             Text(stringResource(R.string.chats_new_bot), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            TextButton(onClick = { onCreate(name.trim(), face.removeSuffix(".svg")) }, enabled = valid && !creating && creationAllowed) {
+            TextButton(onClick = { onCreate(name.trim(), BotAvatars.name(face)) }, enabled = valid && !creating && creationAllowed) {
                 if (creating) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.chats_new_bot_create))
             }
         }
@@ -79,7 +79,7 @@ internal fun NewBotSheet(
                     Box(Modifier.size(48.dp).clip(CircleShape)
                         .border(2.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
                         .clickable(enabled = !botExists && !creating, role = Role.RadioButton) { face = option }
-                        .testTag("new-bot-face:${option.removeSuffix(".svg")}")
+                        .testTag("new-bot-face:${BotAvatars.name(option)}")
                         .semantics { contentDescription = faceName(option); this.selected = selected },
                         contentAlignment = Alignment.Center) { BotFace(option, 40.dp) }
                 }
@@ -89,8 +89,8 @@ internal fun NewBotSheet(
     }
 }
 
-/** `05-rembrandt.svg` as a screen reader should say it. */
-private fun faceName(file: String) = file.removeSuffix(".svg").substringAfter('-').replace('-', ' ')
+/** `05-rembrandt.svg` or `30-ops.png` as a screen reader should say it. */
+private fun faceName(file: String) = BotAvatars.name(file).substringAfter('-').replace('-', ' ')
     .replaceFirstChar { it.uppercase() }
 
 @Composable

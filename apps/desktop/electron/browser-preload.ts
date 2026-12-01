@@ -1,4 +1,4 @@
-// Preload for web pages in the Dock browser session (`persist:browser`), registered by
+// Preload for web pages in every Dock browser profile session, registered by
 // `initWebviewGuard`. It exposes nothing to the page; it only fills in Chrome's own globals.
 import { contextBridge } from 'electron'
 

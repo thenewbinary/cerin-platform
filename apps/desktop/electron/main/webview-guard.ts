@@ -1,19 +1,30 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { app, BrowserWindow, session } from 'electron'
+import { app, BrowserWindow } from 'electron'
 
 import { guardBrowserDownloads } from './browser-downloads.ts'
+import {
+  acquireBrowserProfileActivity,
+  browserPartitionProfile,
+  browserRuntimeForSession,
+} from './browser-profiles/runtime.ts'
 import { CHANGELOG_PAGE_PREFIX } from './changelog-feed.ts'
 import { saveAgentDownload } from './local-runtime/agent-downloads.ts'
 import { openExternal } from './open-external.ts'
+
+import type { BrowserProfileRuntime } from './browser-profiles/runtime.ts'
 
 function isHttp(url: string) {
   return /^https?:\/\//i.test(url)
 }
 
 /** Sign-in pages that report back to their opener even when opened without window features. */
-const SIGN_IN_HOSTS = ['accounts.google.com', 'appleid.apple.com', 'login.microsoftonline.com']
+const SIGN_IN_HOSTS = new Set([
+  'accounts.google.com',
+  'appleid.apple.com',
+  'login.microsoftonline.com',
+])
 
 /**
  * A popup the page needs as a real window: one asked for with window features
@@ -24,9 +35,7 @@ function isPopup(url: string, disposition: string) {
   if (disposition === 'new-window') return true
   const { hostname, pathname } = new URL(url)
 
-  return (
-    SIGN_IN_HOSTS.includes(hostname) || (hostname === 'github.com' && pathname.startsWith('/login'))
-  )
+  return SIGN_IN_HOSTS.has(hostname) || (hostname === 'github.com' && pathname.startsWith('/login'))
 }
 
 /**
@@ -51,17 +60,10 @@ const CLIPBOARD_WRITE = 'clipboard-sanitized-write'
 
 const isExtensionPage = (url: string) => url.startsWith('chrome-extension://')
 
-/**
- * Browser guests use one isolated persistent session, shared by the user's tabs
- * and the ones agents open. The reader stays restricted.
- */
-export function initWebviewGuard() {
-  const browserSession = session.fromPartition('persist:browser')
+function configureBrowserSession(profile: BrowserProfileRuntime) {
+  const browserSession = profile.session
 
-  // Remote pages cannot gain device, clipboard-read, or other permissions implicitly.
-  // Keep both paths denied until the browser has an explicit permission UI. The one
-  // exception is writing to the clipboard, which Chrome grants every page so a
-  // "Copy" button works: it needs a click and never reveals what is on the clipboard.
+  browserSession.setDownloadPath(profile.downloadDir)
   browserSession.setPermissionCheckHandler(
     (_contents, permission) => permission === CLIPBOARD_WRITE,
   )
@@ -69,10 +71,6 @@ export function initWebviewGuard() {
     callback(permission === CLIPBOARD_WRITE),
   )
   browserSession.setDevicePermissionHandler(() => false)
-  const trackDownloads = guardBrowserDownloads(browserSession, saveAgentDownload)
-
-  // Sites that remember a trusted browser (Apple ID) bind it to the user agent, so drop the
-  // app and Electron tokens that change with every release and present plain Chrome.
   browserSession.setUserAgent(
     browserSession
       .getUserAgent()
@@ -80,83 +78,99 @@ export function initWebviewGuard() {
         ['AppleWebKit', 'Chrome', 'Safari'].includes(product) ? token : '',
       ),
   )
-  // Google sign-in also rejects a page whose `window.chrome` lacks Chrome's own members.
   browserSession.registerPreloadScript({
     id: 'cerin-browser-chrome-object',
     type: 'frame',
-    // Built next to the app's own preload in dist-electron.
     filePath: path.join(path.dirname(fileURLToPath(import.meta.url)), 'browser-preload.cjs'),
     matches: ['http://*/*', 'https://*/*'],
   })
+}
 
-  app.on('web-contents-created', (_event, contents) => {
-    contents.on('will-attach-webview', (event, webPreferences, params) => {
-      const allowed =
-        params.partition === 'persist:browser'
-          ? isHttp(params.src)
-          : params.src.startsWith(CHANGELOG_PAGE_PREFIX)
+/** Installs the one global WebContents guard after each profile's session has been configured. */
+export function initWebviewGuard() {
+  if (app.listenerCount('web-contents-created', guardWebContents) === 0)
+    app.on('web-contents-created', guardWebContents)
+}
 
-      if (!allowed) {
-        event.preventDefault()
+const tracks = new Map<BrowserProfileRuntime['session'], ReturnType<typeof guardBrowserDownloads>>()
 
-        return
-      }
-      delete webPreferences.preload
-      webPreferences.nodeIntegration = false
-      webPreferences.nodeIntegrationInSubFrames = false
-      webPreferences.contextIsolation = true
-      webPreferences.sandbox = true
-      webPreferences.webSecurity = true
-    })
+export function registerWebviewGuardProfile(profile: BrowserProfileRuntime) {
+  configureBrowserSession(profile)
+  tracks.set(
+    profile.session,
+    guardBrowserDownloads(profile.session, saveAgentDownload, {
+      acquire: () => acquireBrowserProfileActivity(profile.profile.id),
+    }),
+  )
+}
 
-    // Session identity remains stable during redirects and failed navigation.
-    const browser = contents.session === browserSession
+export function unregisterWebviewGuardProfile(profile: BrowserProfileRuntime) {
+  tracks.delete(profile.session)
+}
 
-    if (browser) trackDownloads(contents)
-    // Extension popups and pages are windows of their own in the user's session; Dock tabs never
-    // show extension pages.
-    const extensionHost = contents.session === browserSession && contents.getType() !== 'webview'
+function guardWebContents(_event: Electron.Event, contents: Electron.WebContents) {
+  contents.on('will-attach-webview', (event, webPreferences, params) => {
+    const profile = params.partition ? browserPartitionProfile(params.partition) : null
+    const allowed = profile ? isHttp(params.src) : params.src.startsWith(CHANGELOG_PAGE_PREFIX)
 
-    // Browser popups are windows in the browser session and get the same guard.
-    if (contents.getType() !== 'webview' && !browser) return
-    const guardNavigation = (event: Electron.Event, url: string) => {
-      if (extensionHost && isExtensionPage(url)) return
-      if (browser ? isHttp(url) : url.startsWith(CHANGELOG_PAGE_PREFIX)) return
+    if (!allowed) {
       event.preventDefault()
-      if (!browser) openExternally(url)
+
+      return
     }
-
-    contents.setWindowOpenHandler(({ url, disposition }) => {
-      // A link in an extension's page opens in a new window, as in Chrome, not over the page.
-      if (
-        (browser && isHttp(url) && isPopup(url, disposition)) ||
-        (extensionHost &&
-          isExtensionPage(contents.getURL()) &&
-          (isHttp(url) || isExtensionPage(url)))
-      )
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: {
-            ...popupPlacement(BrowserWindow.fromWebContents(contents.hostWebContents ?? contents)),
-            autoHideMenuBar: true,
-            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-          },
-        }
-      if (browser && isHttp(url))
-        void contents.loadURL(url).catch(() => {
-          // The guest's did-fail-load event displays navigation failures.
-        })
-      else if (!browser) openExternally(url)
-
-      return { action: 'deny' }
-    })
-    // A popup outliving its tab has no page left to sign in.
-    contents.on('did-create-window', (popup) => {
-      contents.once('destroyed', () => {
-        if (!popup.isDestroyed()) popup.close()
-      })
-    })
-    contents.on('will-navigate', guardNavigation)
-    contents.on('will-redirect', guardNavigation)
+    delete webPreferences.preload
+    webPreferences.nodeIntegration = false
+    webPreferences.nodeIntegrationInSubFrames = false
+    webPreferences.contextIsolation = true
+    webPreferences.sandbox = true
+    webPreferences.webSecurity = true
   })
+
+  // Session identity remains stable during redirects and failed navigation.
+  const browser = browserRuntimeForSession(contents.session)
+
+  if (browser) tracks.get(browser.session)?.(contents)
+  // Extension popups and pages are windows of their own in the user's session; Dock tabs never
+  // show extension pages.
+  const extensionHost = browser !== null && contents.getType() !== 'webview'
+
+  // Browser popups are windows in the browser session and get the same guard.
+  if (contents.getType() !== 'webview' && !browser) return
+  const guardNavigation = (event: Electron.Event, url: string) => {
+    if (extensionHost && isExtensionPage(url)) return
+    if (browser ? isHttp(url) : url.startsWith(CHANGELOG_PAGE_PREFIX)) return
+    event.preventDefault()
+    if (!browser) openExternally(url)
+  }
+
+  contents.setWindowOpenHandler(({ url, disposition }) => {
+    // A link in an extension's page opens in a new window, as in Chrome, not over the page.
+    if (
+      (browser && isHttp(url) && isPopup(url, disposition)) ||
+      (extensionHost && isExtensionPage(contents.getURL()) && (isHttp(url) || isExtensionPage(url)))
+    )
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          ...popupPlacement(BrowserWindow.fromWebContents(contents.hostWebContents ?? contents)),
+          autoHideMenuBar: true,
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+        },
+      }
+    if (browser && isHttp(url))
+      void contents.loadURL(url).catch(() => {
+        // The guest's did-fail-load event displays navigation failures.
+      })
+    else if (!browser) openExternally(url)
+
+    return { action: 'deny' }
+  })
+  // A popup outliving its tab has no page left to sign in.
+  contents.on('did-create-window', (popup) => {
+    contents.once('destroyed', () => {
+      if (!popup.isDestroyed()) popup.close()
+    })
+  })
+  contents.on('will-navigate', guardNavigation)
+  contents.on('will-redirect', guardNavigation)
 }

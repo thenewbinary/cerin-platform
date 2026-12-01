@@ -111,6 +111,8 @@ export function renderTeamToolPages(ctx: ScopeRenderContext): React.ReactNode | 
         teamId={scope.teamId}
         url={ctx.browserUrl}
         onNavigate={ctx.onBrowserNavigate}
+        profileId={ctx.browserProfileId}
+        onProfileChange={ctx.onBrowserProfileChange}
         onComment={(text, filePaths) => ctx.openInChat(text, { mode: 'text', filePaths })}
       />
     )

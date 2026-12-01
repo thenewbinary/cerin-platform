@@ -9,14 +9,14 @@ struct NewBotSheet: View {
     let create: (_ title: String, _ avatar: String) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var face = BotAvatars.files.randomElement()!.replacingOccurrences(of: ".svg", with: "")
+    @State private var face = BotAvatars.name(BotAvatars.files.randomElement()!)
     @State private var creating = false
     @State private var failure: String?
     @State private var choosingRuntime = false
     @FocusState private var nameFocused: Bool
 
     private var title: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private let faces = BotAvatars.files.map { $0.replacingOccurrences(of: ".svg", with: "") }
+    private let faces = BotAvatars.files.map(BotAvatars.name)
 
     var body: some View {
         NavigationStack {

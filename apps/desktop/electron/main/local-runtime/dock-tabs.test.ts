@@ -8,7 +8,7 @@ import type {
 } from './dock-tabs.ts'
 
 const ipc = new EventEmitter()
-const page = { id: 7 }
+const page = { id: 7, session: null as unknown }
 /** What the renderer answered, and what it was asked to do. */
 const asked: string[] = []
 const window = {
@@ -22,6 +22,9 @@ const window = {
   },
 }
 const browserSession = {}
+
+page.session = browserSession
+const runtime = { profile: { id: 'default' } }
 /** A site's page in a window of its own (an agent's tab), which answers anything it is asked. */
 const site = {
   isDestroyed: () => false,
@@ -47,8 +50,11 @@ before(async () => {
       webContents: { fromId: (id: number) => (id === page.id ? page : undefined) },
     },
   })
-  mock.module('../browser-extensions/manage.ts', {
-    namedExports: { browserSession: () => browserSession },
+  mock.module('../browser-profiles/runtime.ts', {
+    namedExports: {
+      browserRuntimeForSession: (value: unknown) => (value === browserSession ? runtime : null),
+      acquireBrowserProfileActivity: () => () => {},
+    },
   })
   ;({ watchDockTab, stopDockTabWatch } = await import('./dock-tabs.ts'))
 })

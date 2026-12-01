@@ -144,6 +144,12 @@ export type WorkspaceTabState = {
   active: string
   filter: string
   browserUrl?: string
+  /**
+   * The browser profile this tab is bound to; absent means Default. It lives
+   * on the tab, never in its address, and restores as saved: a profile that no
+   * longer exists blocks the tab rather than reopening it in another profile.
+   */
+  browserProfileId?: string
   refreshKey: number
   /**
    * Background poll signal: bumped every 5 s for the active tab while the
@@ -260,6 +266,10 @@ export const WORKSPACE_TABS_STORAGE_KEY = 'cerin.workspace.tabs.bySession.v2'
  *  chat session. Read once, on first launch after upgrade, to seed
  *  `NO_SESSION_TAB_BUCKET_KEY` — see `readPersistedWorkspaceBySession`. */
 export const LEGACY_WORKSPACE_TABS_STORAGE_KEY = 'cerin.workspace.tabs.v1'
+/** Tabs bound to a browser profile other than Default. Builds before profiles
+ *  read only `WORKSPACE_TABS_STORAGE_KEY`, so those tabs stay out of it and an
+ *  older build never opens one in the Default profile. */
+export const WORKSPACE_PROFILE_TABS_STORAGE_KEY = 'cerin.workspace.browserProfileTabs.v1'
 // One frozen empty array for every "no rows yet" prop. A fresh `[]` per render
 // is a new identity, which alone is enough to defeat the memo below.
 export const EMPTY_LIST: never[] = []

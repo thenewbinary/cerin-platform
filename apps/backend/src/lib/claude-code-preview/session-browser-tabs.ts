@@ -8,6 +8,7 @@
 import { getReadableConversation } from '@/lib/agent/db'
 import { AppError } from '@/lib/errors'
 
+import { isBrowserProfileId } from './browser-profile-id'
 import {
   createDeviceToolHandler,
   defaultDeviceToolDeps,
@@ -21,40 +22,62 @@ import type { ToolResult } from '@/lib/mcp/protocol'
 /** A phone waits for this, so it fails fast instead of the agent's four minutes. */
 const PHONE_TIMEOUT_MS = 15_000
 
+export const DOCK_PROFILE_CONTRACT = 'profile-v1'
+
 /** A tab in the conversation's dock: opened by the agent or the user, live or restored. */
-export type SessionBrowserTab = { id: string; url: string; title: string }
+export type SessionBrowserTab = { id: string; url: string; title: string; profileId?: string }
 
 /** Any tab in the dock: its page key (`team.browser`, `team.terminal`, …), title, app path. */
-export type SessionDockTab = { id: string; kind: string; title: string; href: string; url?: string }
+export type SessionDockTab = {
+  id: string
+  kind: string
+  title: string
+  href: string
+  url?: string
+  /** A browser tab's browser profile; never present for a non-browser page. */
+  profileId?: string
+}
 
 /** The dock as the phone mirrors it: its tabs, the one in front, and the Mac's New Tab Recent. */
 export type SessionDock = {
+  /** Present when the Desktop mirrors explicit browser-profile ownership. */
+  contract?: typeof DOCK_PROFILE_CONTRACT
   tabs: SessionDockTab[]
   activeTabId: string | null
   recent: { href: string; title: string; url?: string }[]
 }
 
 /** A page the phone opens in the dock: an app path of this team, or a workspace page key. */
-export type DockOpenTarget = { href: string } | { page: string }
+export type DockOpenTarget = ({ href: string } | { page: string }) & {
+  /** Omitted only by a legacy client; a browser target then means Default. */
+  profileId?: string
+}
 
 type Call =
-  | { action: 'dock' }
-  | { action: 'focus'; dockTab: string }
-  | { action: 'close'; dockTab: string }
+  | { action: 'dock'; profileId?: string }
+  | { action: 'focus'; dockTab: string; profileId?: string }
+  | { action: 'close'; dockTab: string; profileId?: string }
   | ({ action: 'dock_open' } & DockOpenTarget)
 
 const TAB_ID = /^[\w-]{1,128}$/
 const PAGE_KEY = /^team\.[\w.-]{1,64}$/
 const MAX_HREF = 4096
-
 const dockTool: DeviceTool = {
   name: 'local_browser',
   label: 'The dock',
   purpose: 'browser',
   invalid: (raw) => {
-    const args = raw as { action?: unknown; dockTab?: unknown; href?: unknown; page?: unknown }
+    const args = raw as {
+      action?: unknown
+      dockTab?: unknown
+      href?: unknown
+      page?: unknown
+      profileId?: unknown
+    }
     const tab = typeof args.dockTab === 'string' && TAB_ID.test(args.dockTab)
+    const profile = args.profileId === undefined || isBrowserProfileId(args.profileId)
 
+    if (!profile) return 'profileId is not a browser profile id.'
     if (args.action === 'dock') return undefined
     if ((args.action === 'focus' || args.action === 'close') && tab) return undefined
     if (
@@ -76,6 +99,7 @@ const dockTool: DeviceTool = {
       '[browser] phone',
       args.action,
       ...('dockTab' in args ? [`tab=${args.dockTab}`] : []),
+      ...('profileId' in args && args.profileId ? [`profile=${args.profileId}`] : []),
       ...('href' in args ? [args.href] : 'page' in args ? [args.page] : []),
     ].join(' ')
   },
@@ -137,7 +161,12 @@ export async function sessionDock(
   if (!Array.isArray(value)) return value
 
   return {
-    tabs: value.map((tab) => ({ ...tab, kind: 'team.browser', href: '' })),
+    tabs: value.map((tab) => ({
+      ...tab,
+      kind: 'team.browser',
+      href: '',
+      profileId: tab.profileId ?? 'default',
+    })),
     activeTabId: null,
     recent: [],
   }
@@ -146,7 +175,16 @@ export async function sessionDock(
 /** The dock's browser tabs, in the shape iPhone builds before the mirrored dock read. */
 export function browserTabsOf(dock: SessionDock): SessionBrowserTab[] {
   return dock.tabs.flatMap((tab) =>
-    tab.kind === 'team.browser' && tab.url ? [{ id: tab.id, url: tab.url, title: tab.title }] : [],
+    tab.kind === 'team.browser' && tab.url
+      ? [
+          {
+            id: tab.id,
+            url: tab.url,
+            title: tab.title,
+            ...(tab.profileId ? { profileId: tab.profileId } : {}),
+          },
+        ]
+      : [],
   )
 }
 
