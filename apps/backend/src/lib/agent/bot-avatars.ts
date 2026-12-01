@@ -1,4 +1,4 @@
-// The bot-avatar catalog, by name (the file in each client without `.svg`).
+// The bot-avatar catalog, by name (the file in each client without its extension).
 // Keep in step with apps/desktop/src/lib/botAvatars.ts: same order, append only.
 export const BOT_AVATARS = [
   '01-vermeer-girl',
@@ -30,6 +30,12 @@ export const BOT_AVATARS = [
   '27-the-astronomer',
   '28-the-sleeping-gypsy',
   '29-amelia-earhart',
+  '30-ops',
+  '31-finance',
+  '32-marketing',
+  '33-product',
+  '34-assistant',
+  '35-research',
 ] as const
 
 export type BotAvatar = (typeof BOT_AVATARS)[number]

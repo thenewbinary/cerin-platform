@@ -9,8 +9,9 @@ struct DockPanel: View {
     var openDesktop: () -> Void
     /// A shell on the conversation's computer, as the Mac's Runtime terminal.
     var openTerminal: () -> Void
-    /// A web page in the phone's browser: its address (nil for a blank one) and its dock tab.
-    var openWeb: (URL?, String?) -> Void
+    /// A web page in the phone's browser: its address (nil for a blank one), its dock tab and
+    /// that tab's browser profile.
+    var openWeb: (URL?, String?, String?) -> Void
     /// A screen the iPhone has: Runtimes or Connectors.
     var openScreen: (DockDestination) -> Void
     var close: () -> Void
@@ -85,7 +86,7 @@ struct DockPanel: View {
     private func chip(_ tab: DockTab) -> some View {
         let front = tab.id == dock?.activeTabId
         return HStack(spacing: 6) {
-            Button { open(tab.destination, tab: tab.id, title: tab.title) } label: {
+            Button { open(tab.destination, tab: tab.id, title: tab.title, profileId: tab.profileId) } label: {
                 HStack(spacing: 6) {
                     icon(tab.destination, kind: tab.kind)
                     Text(tab.title.isEmpty ? String(localized: "Untitled") : tab.title)
@@ -258,12 +259,13 @@ struct DockPanel: View {
         if let connectors, connectors.inventory == nil { await connectors.load(teamId: session.teamId) }
     }
 
-    private func open(_ destination: DockDestination, tab: String?, title: String) {
+    /// `profileId` is the open tab's own; a page opened from New Tab, Recent or Workspace opens in Default.
+    private func open(_ destination: DockDestination, tab: String?, title: String, profileId: String? = nil) {
         notice = nil
         switch destination {
         case .web(let url):
-            if tab != nil { openWeb(url, tab) } else { openAddress(url) }
-        case .newBrowser: openWeb(nil, nil)
+            if tab != nil { openWeb(url, tab, profileId) } else { openAddress(url) }
+        case .newBrowser: openWeb(nil, nil, tab == nil ? DockTab.defaultProfileId : profileId)
         case .desktop: openDesktop()
         case .terminal: openTerminal()
         case .runtimes, .connectors: openScreen(destination)
@@ -277,8 +279,8 @@ struct DockPanel: View {
     /// A web address from New Tab: a new tab in the Mac's dock too, so both strips show it.
     private func openAddress(_ url: URL) {
         Task {
-            let id = try? await session.openDockTab(url: url)
-            openWeb(url, id)
+            let id = try? await session.openDockTab(url: url, profileId: DockTab.defaultProfileId)
+            openWeb(url, id, DockTab.defaultProfileId)
             await load()
         }
     }
@@ -313,6 +315,7 @@ struct DockWeb: Identifiable {
     let id = UUID()
     let url: URL?
     let tabId: String?
+    let profileId: String?
 }
 
 extension DockDestination: Identifiable {

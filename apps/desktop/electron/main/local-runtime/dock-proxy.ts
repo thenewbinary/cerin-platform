@@ -3,13 +3,16 @@
 // this Mac, as its in-app browser would. Only hosts that one of the
 // conversation's dock tabs is on, and only local ones: this is a way to reach
 // the Mac's own dev servers, not a general proxy.
-import { net, session } from 'electron'
+import { net } from 'electron'
+
+import { browserRuntime, defaultBrowserProfileId } from '../browser-profiles/runtime.ts'
 
 import { failed } from './cua-host.ts'
-import { dockTabUrls } from './dock-mirror.ts'
+import { dockBrowserTargets } from './dock-mirror.ts'
 
 import type { BrowserCall } from './browser-stream.ts'
 import type { CuaToolResult } from './cua-host.ts'
+import type { BrowserProfileRuntime } from '../browser-profiles/runtime.ts'
 
 /** The largest body either way; its base64 still fits one tunnel frame. */
 export const PROXY_MAX_BYTES = 4 * 1024 * 1024
@@ -74,14 +77,19 @@ const MAX_REDIRECTS = 5
  * the conversation's dock tabs. Not other ports: a page fetched this way skips
  * CORS, so a wider rule would let its scripts reach any service on that host.
  */
-async function allowedOrigins(call: BrowserCall): Promise<Set<string>> {
-  return new Set(
-    (await dockTabUrls(call))
-      .filter((tab) => URL.canParse(tab))
-      .map((tab) => new URL(tab))
+async function allowedOrigins(
+  call: BrowserCall,
+): Promise<{ origins: Set<string>; profile: BrowserProfileRuntime }> {
+  const profile = browserRuntime(call.profileId ?? defaultBrowserProfileId())
+  const origins = new Set(
+    (await dockBrowserTargets(call, profile.profile.id))
+      .filter((tab) => URL.canParse(tab.url))
+      .map((tab) => new URL(tab.url))
       .filter((tab) => isLocalHost(tab.hostname))
       .map((tab) => tab.origin),
   )
+
+  return { origins, profile }
 }
 
 function refusal(url: URL, origins: Set<string>): string | undefined {
@@ -104,6 +112,7 @@ function sessionRequest(
   url: URL,
   init: { method: string; headers: Record<string, string>; body?: Buffer },
   origins: Set<string>,
+  profile: BrowserProfileRuntime,
 ): Promise<Fetched | { refused: string }> {
   return new Promise((resolve) => {
     let current = url
@@ -118,7 +127,7 @@ function sessionRequest(
     const request = net.request({
       url: url.href,
       method: init.method,
-      session: session.fromPartition('persist:browser'),
+      session: profile.session,
       useSessionCookies: true,
       redirect: 'manual',
     })
@@ -177,7 +186,14 @@ function sessionRequest(
 export async function proxyFetch(call: BrowserCall): Promise<CuaToolResult> {
   if (!call.url || !URL.canParse(call.url)) return failed('url must be an http(s) URL.')
   const url = new URL(call.url)
-  const origins = await allowedOrigins(call)
+  let owned: Awaited<ReturnType<typeof allowedOrigins>>
+
+  try {
+    owned = await allowedOrigins(call)
+  } catch {
+    return failed('Browser profile is unavailable.')
+  }
+  const { origins, profile } = owned
   const refused = refusal(url, origins)
 
   if (refused) return failed(refused)
@@ -192,6 +208,7 @@ export async function proxyFetch(call: BrowserCall): Promise<CuaToolResult> {
     url,
     { method, headers, ...(body && method !== 'GET' && method !== 'HEAD' ? { body } : {}) },
     origins,
+    profile,
   )
 
   if ('refused' in fetched) return failed(fetched.refused)

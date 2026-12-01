@@ -65,6 +65,7 @@ function pushClosedTabSnapshot(
     navHistory: closing.navHistory,
     navHistoryIndex: closing.navHistoryIndex,
     title: closing.pageMeta?.title ?? closing.restoredTitle,
+    browserProfileId: closing.browserProfileId,
   })
   if (stack.length > 10) stack.shift()
 }
@@ -130,6 +131,7 @@ export function useWorkspaceTabLifecycle(a: Args) {
         navHistory: src.navHistory,
         navHistoryIndex: src.navHistoryIndex,
         title: src.pageMeta?.title ?? src.restoredTitle,
+        browserProfileId: src.browserProfileId,
       })
 
       if (clone) workspaceActions.openTab(clone, { afterTabId: tabId })

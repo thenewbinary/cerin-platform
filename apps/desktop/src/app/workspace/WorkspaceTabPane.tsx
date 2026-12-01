@@ -10,7 +10,7 @@ import { WorkspaceRowLinkProvider } from '../../lib/WorkspaceRowLinkProvider'
 import { DEFAULT_GITLAB_NAV } from '../../views/gitlabNav'
 import { PageMetaContext } from '../pageMetaContext'
 import { ScopeContent } from '../scopeContent/ScopeContent'
-import { pageLocationForTab } from '../workspaceTabFactory'
+import { pageLocationForTab, withBrowserProfile } from '../workspaceTabFactory'
 
 import { PaneAgentPage } from './PaneAgentPage'
 import { useTabClusterPickers } from './useTabClusterPickers'
@@ -82,6 +82,14 @@ export const WorkspaceTabPane = memo(
           (current) => (current.browserUrl === url ? current : { ...current, browserUrl: url }),
           { history: 'replace' },
         )
+      },
+      [tabId, updateTab],
+    )
+    const onBrowserProfileChange = useCallback(
+      (profileId: string) => {
+        updateTab(tabId, (current) => withBrowserProfile(current, profileId), {
+          history: 'replace',
+        })
       },
       [tabId, updateTab],
     )
@@ -182,6 +190,8 @@ export const WorkspaceTabPane = memo(
                             filter={tab.filter}
                             browserUrl={tab.browserUrl}
                             onBrowserNavigate={onBrowserNavigate}
+                            browserProfileId={tab.browserProfileId}
+                            onBrowserProfileChange={onBrowserProfileChange}
                             onFilterChange={onFilterChange}
                             refreshKey={tab.refreshKey}
                             kubeconfigContext={tab.kubeconfigContext}

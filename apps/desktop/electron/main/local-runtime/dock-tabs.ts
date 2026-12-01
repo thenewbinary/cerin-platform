@@ -2,7 +2,10 @@
 // dock's listing and the phone's changes to it are in dock-mirror.ts.
 import { BrowserWindow, ipcMain, webContents } from 'electron'
 
-import { browserSession } from '../browser-extensions/manage.ts'
+import {
+  acquireBrowserProfileActivity,
+  browserRuntimeForSession,
+} from '../browser-profiles/runtime.ts'
 
 import type { WatchTab } from './browser-view.ts'
 
@@ -37,7 +40,7 @@ export const watchDockTab: WatchTab = async (session, tab, width, height, end) =
   if (viewing.has(tab)) return { refused: 'This tab is already open on another phone.' }
   for (const window of BrowserWindow.getAllWindows()) {
     // An agent's tab and an extension's page are windows on the browser session; only the app's own answer.
-    if (window.isDestroyed() || window.webContents.session === browserSession()) continue
+    if (window.isDestroyed() || browserRuntimeForSession(window.webContents.session)) continue
     const call = `window.cerinWatchDockTab?.(${[session, tab, width, height].map((v) => JSON.stringify(v)).join(', ')}) ?? null`
     const unwatch = () => {
       if (!window.isDestroyed())
@@ -64,6 +67,15 @@ export const watchDockTab: WatchTab = async (session, tab, width, height, end) =
     const page = typeof answer.id === 'number' ? webContents.fromId(answer.id) : undefined
 
     if (page) {
+      const runtime = browserRuntimeForSession(page.session)
+
+      if (!runtime) {
+        unwatch()
+
+        return null
+      }
+      const release = acquireBrowserProfileActivity(runtime.profile.id)
+
       viewing.set(tab, end)
 
       return {
@@ -71,6 +83,7 @@ export const watchDockTab: WatchTab = async (session, tab, width, height, end) =
         stop: () => {
           viewing.delete(tab)
           unwatch()
+          release()
         },
       }
     }

@@ -68,6 +68,12 @@ enum BotAvatars {
         "27-the-astronomer.svg",
         "28-the-sleeping-gypsy.svg",
         "29-amelia-earhart.svg",
+        "30-ops.png",
+        "31-finance.png",
+        "32-marketing.png",
+        "33-product.png",
+        "34-assistant.png",
+        "35-research.png",
     ]
     /// Only the first 28 are derived from an ID, so appending a character never changes an Agent's face.
     static let defaultCount = 28
@@ -82,13 +88,18 @@ enum BotAvatars {
         return files[Int(hash % UInt32(defaultCount))]
     }
 
+    /// The name a Bot stores for a face: its file without the extension.
+    static func name(_ file: String) -> String {
+        (file as NSString).deletingPathExtension
+    }
+
     /// The image for a picked face, when this build ships it.
     static func asset(named avatar: String) -> String? {
-        files.contains("\(avatar).svg") ? "bot-avatar-" + avatar : nil
+        files.contains { name($0) == avatar } ? "bot-avatar-" + avatar : nil
     }
 
     static func asset(for id: String) -> String {
-        "bot-avatar-" + file(for: id).replacingOccurrences(of: ".svg", with: "")
+        "bot-avatar-" + name(file(for: id))
     }
 
     /// Canonical runtime asset mapping shared by the app and notification extension.

@@ -122,16 +122,17 @@ final class ChatSession {
     func closeDockTab(_ id: String) async throws {
         try await AgentChatAPI.closeDockTab(token: token, teamId: teamId, sessionId: sessionId, tab: id)
     }
-    /// Opens a page in the owner's dock: a web address as a Browser tab, or a page by app path or key.
+    /// Opens a page in the owner's dock: a web address as a Browser tab in `profileId`'s profile,
+    /// or a page by app path or key.
     @discardableResult
-    func openDockTab(url: URL? = nil, href: String? = nil, page: String? = nil) async throws -> String {
+    func openDockTab(url: URL? = nil, href: String? = nil, page: String? = nil, profileId: String? = nil) async throws -> String {
         let team = teamId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamId
         var path = href
         if let url, var browser = URLComponents(string: "/teams/\(team)/browser") {
             browser.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
             path = browser.string
         }
-        return try await AgentChatAPI.openDockTab(token: token, teamId: teamId, sessionId: sessionId, href: path, page: page)
+        return try await AgentChatAPI.openDockTab(token: token, teamId: teamId, sessionId: sessionId, href: path, page: page, profileId: profileId)
     }
     /// One request of a page on the owner's Mac or its network, fetched there for the phone.
     func dockFetch(_ request: DockFetchRequest) async throws -> DockFetchResponse {

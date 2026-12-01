@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import {
   dockHistoryKey,
+  dockVisitHref,
   parseDockHistory,
   readDockHistorySnapshot,
   recordDockVisit,
@@ -28,9 +29,8 @@ const countedHrefByTab = new Map<string, string>()
 
 /** Records every page a dock tab shows, so New Tab can offer it again. */
 export function useRecordDockVisit(userId: string, tab: WorkspaceTabState) {
-  const meta = tab.pageMeta
-  const href = meta?.key === 'team.new-tab' ? undefined : meta?.location.href
-  const title = meta?.title
+  const href = dockVisitHref(tab)
+  const title = tab.pageMeta?.title
 
   useEffect(() => {
     if (!href || !title) return

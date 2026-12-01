@@ -7,18 +7,20 @@ export const browserExtensionsApi = {
   browserExtensions: (tabId: number): Promise<BrowserExtensionItem[] | null> =>
     ipcRenderer.invoke('browser-extensions:list', tabId),
   /** Asks the user first; resolves false when they say no. */
-  browserExtensionAdd: (id: string): Promise<boolean> =>
-    ipcRenderer.invoke('browser-extensions:add', id),
-  browserExtensionRemove: (id: string): Promise<boolean> =>
-    ipcRenderer.invoke('browser-extensions:remove', id),
-  browserExtensionPin: (id: string, pinned: boolean): Promise<void> =>
-    ipcRenderer.invoke('browser-extensions:pin', id, pinned),
+  browserExtensionAdd: (id: string, profileId?: string): Promise<boolean> =>
+    ipcRenderer.invoke('browser-extensions:add', id, profileId),
+  browserExtensionRemove: (id: string, profileId?: string): Promise<boolean> =>
+    ipcRenderer.invoke('browser-extensions:remove', id, profileId),
+  browserExtensionPin: (id: string, pinned: boolean, profileId?: string): Promise<void> =>
+    ipcRenderer.invoke('browser-extensions:pin', id, pinned, profileId),
   browserExtensionActivate: (id: string, tabId: number, anchor: AnchorRect): Promise<void> =>
     ipcRenderer.invoke('browser-extensions:activate', id, tabId, anchor),
   browserExtensionSelectTab: (tabId: number): Promise<void> =>
     ipcRenderer.invoke('browser-extensions:select-tab', tabId),
-  onBrowserExtensionsChanged: (callback: () => void) => {
-    const handler = () => callback()
+  onBrowserExtensionsChanged: (callback: (profileId: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: { profileId?: unknown }) => {
+      if (typeof value?.profileId === 'string') callback(value.profileId)
+    }
 
     ipcRenderer.on('browser-extensions:changed', handler)
 

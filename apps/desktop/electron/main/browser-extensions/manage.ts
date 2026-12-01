@@ -1,18 +1,18 @@
-// Installing, loading, updating and removing the user's extensions, each step
+// Installing, loading, updating and removing a profile's extensions, each step
 // that adds access or deletes data asked first.
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { BrowserWindow, session } from 'electron'
+import { BrowserWindow } from 'electron'
 
 import { showAppDialog } from '../../app-dialog.ts'
+import { browserRuntimeForSession } from '../browser-profiles/runtime.ts'
 
 import { logError } from './log.ts'
 import {
   checkInstalled,
   compareVersions,
   downloadExtension,
-  extensionsRoot,
   installedVersions,
   isExtensionId,
   latestVersion,
@@ -22,23 +22,49 @@ import {
 import { addedAccess, extensionName, installWarnings } from './warnings.ts'
 
 import type { ExtensionManifest } from './warnings.ts'
+import type { BrowserProfileRuntime } from '../browser-profiles/runtime.ts'
 
-export const BROWSER_PARTITION = 'persist:browser'
+export type ProfileExtensionState = {
+  failed: Map<string, { name: string; error: string }>
+  pinned: Set<string>
+  declinedUpdates: Set<string>
+  installing: Set<string>
+}
 
-export const browserSession = () => session.fromPartition(BROWSER_PARTITION)
+const states = new Map<string, ProfileExtensionState>()
 
-/** Extensions not loaded because their files differ from the Web Store's, with the reason. */
-export const failed = new Map<string, { name: string; error: string }>()
-export const pinned = new Set<string>()
-const declinedUpdates = new Set<string>()
+function state(profileId: string): ProfileExtensionState {
+  let found = states.get(profileId)
 
-const pinsFile = () => path.join(extensionsRoot(), 'pinned.json')
+  if (!found) {
+    found = {
+      failed: new Map(),
+      pinned: new Set(),
+      declinedUpdates: new Set(),
+      installing: new Set(),
+    }
+    states.set(profileId, found)
+  }
 
-/** Tells the app's windows (not extension windows) to reload the toolbar. */
-export function notifyChanged() {
-  for (const { webContents } of BrowserWindow.getAllWindows())
-    if (!webContents.isDestroyed() && webContents.session !== browserSession())
-      webContents.send('browser-extensions:changed')
+  return found
+}
+
+export function extensionState(profileId: string): ProfileExtensionState {
+  return state(profileId)
+}
+
+export function clearBrowserExtensionState(profileId: string): void {
+  states.delete(profileId)
+}
+
+const pinsFile = (runtime: BrowserProfileRuntime) => path.join(runtime.extensionRoot, 'pinned.json')
+
+/** Tells trusted app windows about a profile change, never an extension or browser guest. */
+export function notifyChanged(profileId: string) {
+  for (const { webContents } of BrowserWindow.getAllWindows()) {
+    if (webContents.isDestroyed() || browserRuntimeForSession(webContents.session)) continue
+    webContents.send('browser-extensions:changed', { profileId })
+  }
 }
 
 /** A question from the main process, so no page or renderer can answer it. */
@@ -54,19 +80,21 @@ export function confirm(title: string, message: string, lines: string[], confirm
   )
 }
 
-export async function setPinned(id: string, pin: boolean) {
-  if (pin) pinned.add(id)
-  else pinned.delete(id)
-  await writeFile(pinsFile(), JSON.stringify([...pinned])).catch(() => {
+export async function setPinned(runtime: BrowserProfileRuntime, id: string, pin: boolean) {
+  const profile = state(runtime.profile.id)
+
+  if (pin) profile.pinned.add(id)
+  else profile.pinned.delete(id)
+  await writeFile(pinsFile(runtime), JSON.stringify([...profile.pinned])).catch(() => {
     // Pins are a preference; the toolbar still shows the change until restart.
   })
-  notifyChanged()
+  notifyChanged(runtime.profile.id)
 }
 
-async function installedName(id: string, version: string) {
+async function installedName(runtime: BrowserProfileRuntime, id: string, version: string) {
   try {
     const record = JSON.parse(
-      await readFile(path.join(extensionsRoot(), id, `${version}.json`), 'utf8'),
+      await readFile(path.join(runtime.extensionRoot, id, `${version}.json`), 'utf8'),
     ) as { manifest: string }
     const manifest = JSON.parse(
       Buffer.from(record.manifest, 'base64').toString('utf8'),
@@ -78,20 +106,23 @@ async function installedName(id: string, version: string) {
   }
 }
 
-/** Loads the newest version of each extension that passes its check, and the pins. */
-export async function loadInstalled() {
-  const saved = await readFile(pinsFile(), 'utf8')
+/** Loads the newest version of each extension in this profile that passes its check. */
+export async function loadInstalled(runtime: BrowserProfileRuntime) {
+  const profile = state(runtime.profile.id)
+  const saved = await readFile(pinsFile(runtime), 'utf8')
     .then((text) => (JSON.parse(text) as unknown[]).filter(isExtensionId))
     .catch((): string[] => [])
 
-  for (const id of saved) pinned.add(id)
-  for (const [id, versions] of await installedVersions()) {
+  for (const id of saved) profile.pinned.add(id)
+  for (const [id, versions] of await installedVersions(runtime.extensionRoot)) {
     let error = ''
 
     for (const version of versions) {
       try {
-        await browserSession().extensions.loadExtension(await checkInstalled(id, version))
-        await pruneVersions(id, version)
+        await runtime.session.extensions.loadExtension(
+          await checkInstalled(runtime.extensionRoot, id, version),
+        )
+        await pruneVersions(runtime.extensionRoot, id, version)
         error = ''
         break
       } catch (caught) {
@@ -100,20 +131,22 @@ export async function loadInstalled() {
     }
     if (error) {
       logError(`${id} not loaded:`, error)
-      failed.set(id, { name: await installedName(id, versions[0]), error })
+      profile.failed.set(id, {
+        name: await installedName(runtime, id, versions[0]),
+        error,
+      })
     }
   }
-  notifyChanged()
+  notifyChanged(runtime.profile.id)
 }
 
-/** Extensions with an install under way; a second request for one waits for nothing and says no. */
-const installing = new Set<string>()
+/** Asks with Chrome's warnings, then installs and loads the Web Store's latest version. */
+export async function install(runtime: BrowserProfileRuntime, id: string): Promise<boolean> {
+  const profile = state(runtime.profile.id)
 
-/** Asks with Chrome's warnings, then installs and loads the Web Store's latest version of `id`. */
-export async function install(id: string): Promise<boolean> {
-  if (browserSession().extensions.getExtension(id)) return true
-  if (installing.has(id)) return false
-  installing.add(id)
+  if (runtime.session.extensions.getExtension(id)) return true
+  if (profile.installing.has(id)) return false
+  profile.installing.add(id)
   try {
     const download = await downloadExtension(id)
     const allowed = await confirm(
@@ -124,21 +157,24 @@ export async function install(id: string): Promise<boolean> {
     )
 
     if (!allowed) return false
-    await pruneVersions(id)
-    failed.delete(id)
-    await writeExtension(download)
-    await browserSession().extensions.loadExtension(await checkInstalled(id, download.version))
-    notifyChanged()
+    await pruneVersions(runtime.extensionRoot, id)
+    profile.failed.delete(id)
+    await writeExtension(runtime.extensionRoot, download)
+    await runtime.session.extensions.loadExtension(
+      await checkInstalled(runtime.extensionRoot, id, download.version),
+    )
+    notifyChanged(runtime.profile.id)
 
     return true
   } finally {
-    installing.delete(id)
+    profile.installing.delete(id)
   }
 }
 
-export async function remove(id: string): Promise<boolean> {
-  const extensions = browserSession().extensions
-  const name = extensions.getExtension(id)?.name ?? failed.get(id)?.name ?? id
+export async function remove(runtime: BrowserProfileRuntime, id: string): Promise<boolean> {
+  const profile = state(runtime.profile.id)
+  const extensions = runtime.session.extensions
+  const name = extensions.getExtension(id)?.name ?? profile.failed.get(id)?.name ?? id
   const allowed = await confirm(
     'Remove extension',
     `Remove "${name}"?`,
@@ -148,9 +184,9 @@ export async function remove(id: string): Promise<boolean> {
 
   if (!allowed) return false
   if (extensions.getExtension(id)) extensions.removeExtension(id)
-  failed.delete(id)
-  await pruneVersions(id)
-  await setPinned(id, false)
+  profile.failed.delete(id)
+  await pruneVersions(runtime.extensionRoot, id)
+  await setPinned(runtime, id, false)
 
   return true
 }
@@ -160,13 +196,17 @@ export async function remove(id: string): Promise<boolean> {
  * current version stays. A new version loads at the next launch, never under a
  * running extension.
  */
-export async function checkForUpdates() {
-  for (const extension of browserSession().extensions.getAllExtensions()) {
+export async function checkForUpdates(runtime: BrowserProfileRuntime) {
+  const profile = state(runtime.profile.id)
+
+  for (const extension of runtime.session.extensions.getAllExtensions()) {
     try {
       const latest = await latestVersion(extension.id, extension.version)
 
       if (!latest || compareVersions(latest, extension.version) <= 0) continue
-      if (declinedUpdates.has(`${extension.id}@${latest}`)) continue
+      const declined = `${extension.id}@${latest}`
+
+      if (profile.declinedUpdates.has(declined)) continue
       const download = await downloadExtension(extension.id)
 
       if (compareVersions(download.version, extension.version) <= 0) continue
@@ -180,8 +220,8 @@ export async function checkForUpdates() {
           'Update',
         ))
 
-      if (allowed) await writeExtension(download)
-      else declinedUpdates.add(`${extension.id}@${download.version}`)
+      if (allowed) await writeExtension(runtime.extensionRoot, download)
+      else profile.declinedUpdates.add(declined)
     } catch (error) {
       logError(`update of ${extension.id} failed:`, error)
     }

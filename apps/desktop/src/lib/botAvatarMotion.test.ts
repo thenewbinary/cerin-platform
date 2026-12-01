@@ -2,15 +2,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-import { withBotAvatarMotion } from './botAvatarMotion.ts'
-import { BOT_AVATARS } from './botAvatars.ts'
+import { loadBotAvatarSvg, withBotAvatarMotion } from './botAvatarMotion.ts'
+import { BOT_AVATARS, botAvatarMoves } from './botAvatars.ts'
+
+const VECTOR_AVATARS = BOT_AVATARS.filter(botAvatarMoves)
 
 function shipped(file: string): string {
   return readFileSync(new URL(`../../public/bot-avatars/${file}`, import.meta.url), 'utf8')
 }
 
 test('every character marks one body and two eyes for the idle loop to move', () => {
-  for (const file of BOT_AVATARS) {
+  for (const file of VECTOR_AVATARS) {
     const svg = shipped(file)
 
     assert.equal(svg.match(/<g class="bot-body">/g)?.length, 1, file)
@@ -22,7 +24,7 @@ test('every character marks one body and two eyes for the idle loop to move', ()
 test('the animated copy adds one style block and starts each character at its own point', () => {
   const delays = new Set<string>()
 
-  for (const file of BOT_AVATARS) {
+  for (const file of VECTOR_AVATARS) {
     const svg = shipped(file)
     const animated = withBotAvatarMotion(svg, file)
 
@@ -31,11 +33,11 @@ test('the animated copy adds one style block and starts each character at its ow
     assert.equal(animated.replace(/<style>[\s\S]*<\/style>/, ''), svg, file)
     delays.add(/animation:bot-body 6s (-?[\d.]+)s/.exec(animated)?.[1] ?? '')
   }
-  assert.equal(delays.size, BOT_AVATARS.length)
+  assert.equal(delays.size, VECTOR_AVATARS.length)
 })
 
 test('a hover copy plays the loop once from the start; a running copy repeats it', () => {
-  for (const file of BOT_AVATARS) {
+  for (const file of VECTOR_AVATARS) {
     const svg = shipped(file)
     const once = withBotAvatarMotion(svg, file, false)
 
@@ -44,4 +46,23 @@ test('a hover copy plays the loop once from the start; a running copy repeats it
     assert.equal(once.replace(/<style>[\s\S]*<\/style>/, ''), svg, file)
     assert.match(withBotAvatarMotion(svg, file), /animation:bot-body 6s -?[\d.]+s infinite}/, file)
   }
+})
+
+test('a role PNG stays still: it is never fetched as SVG text to animate', async () => {
+  const fetched: string[] = []
+  const original = globalThis.fetch
+
+  globalThis.fetch = ((url: string) => {
+    fetched.push(url)
+
+    return Promise.reject(new Error('unexpected fetch'))
+  }) as typeof fetch
+  try {
+    for (const file of BOT_AVATARS.filter((avatar) => !botAvatarMoves(avatar))) {
+      assert.equal(await loadBotAvatarSvg(file), false, file)
+    }
+  } finally {
+    globalThis.fetch = original
+  }
+  assert.deepEqual(fetched, [])
 })

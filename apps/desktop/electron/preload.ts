@@ -5,18 +5,18 @@ import { appConfigApi } from './preload-parts/api-app-config'
 import { awsApi } from './preload-parts/api-aws'
 import { bindingAccessApi } from './preload-parts/api-binding-access'
 import { browserExtensionsApi } from './preload-parts/api-browser-extensions'
+import { browserProfilesApi } from './preload-parts/api-browser-profiles'
 import { channelsApi } from './preload-parts/api-channels'
 import { cloudAccountsApi } from './preload-parts/api-cloud-accounts'
-import { teamOAuthApi } from './preload-parts/api-team-oauth'
 import { cloudOpsApi } from './preload-parts/api-cloud-ops'
 import { cloudflareApi } from './preload-parts/api-cloudflare'
 import { connectApi } from './preload-parts/api-connect'
+import { connectorCatalogApi } from './preload-parts/api-connector-catalog'
 import { databasesApi } from './preload-parts/api-databases'
 import { deviceApi } from './preload-parts/api-device'
 import { githubCliApi } from './preload-parts/api-github-cli'
 import { instructionsApi } from './preload-parts/api-instructions'
 import { integrationsApi } from './preload-parts/api-integrations'
-import { connectorCatalogApi } from './preload-parts/api-connector-catalog'
 import { k8sAppApi } from './preload-parts/api-k8s-app'
 import { localTerminalApi } from './preload-parts/api-local-terminal'
 import { plaudApi } from './preload-parts/api-plaud'
@@ -25,6 +25,7 @@ import { sessionAccessApi } from './preload-parts/api-session-access'
 import { sidebarGesturesApi } from './preload-parts/api-sidebar-gestures'
 import { signInSessionsApi } from './preload-parts/api-sign-in-sessions'
 import { teamApi } from './preload-parts/api-team'
+import { teamOAuthApi } from './preload-parts/api-team-oauth'
 import { vaultApi } from './preload-parts/api-vault'
 import { voiceApi } from './preload-parts/api-voice'
 import { vpsApi } from './preload-parts/api-vps'
@@ -61,6 +62,7 @@ const api = {
   ...instructionsApi,
   ...webhooksApi,
   ...browserExtensionsApi,
+  ...browserProfilesApi,
   ...vaultApi,
 }
 

@@ -10,6 +10,7 @@ import type { AgentConversation } from '@/lib/agent/db'
 // Run with: cd apps/backend && bun test src/lib/claude-code-preview/session-browser-tabs.test.ts
 
 type Listener = (event: { data?: unknown }) => void
+const workProfileId = '11111111-1111-4111-8111-111111111111'
 
 let conversation: Record<string, unknown> | null
 
@@ -81,6 +82,7 @@ describe('the dock proxy', () => {
       method: 'GET',
       headers: { accept: 'text/html' },
       document: true,
+      profileId: workProfileId,
     }
 
     expect(await fetchThroughDock('t1', 'owner', 's1', request, fake.deps)).toEqual(page)
@@ -90,9 +92,12 @@ describe('the dock proxy', () => {
       url: 'http://localhost:3000/',
       method: 'GET',
       headers: { accept: 'text/html' },
+      profileId: workProfileId,
     })
     expect(fake.sent[0]).not.toHaveProperty('document')
-    expect(new Set(fake.audits)).toEqual(new Set(['[browser] phone open http://localhost:3000/']))
+    expect(new Set(fake.audits)).toEqual(
+      new Set([`[browser] phone open profile=${workProfileId} http://localhost:3000/`]),
+    )
   })
 
   test("a page's own assets are not audited one by one", async () => {
@@ -132,8 +137,12 @@ describe('the dock proxy', () => {
     const ok = { url: 'http://localhost:3000/', method: 'GET', headers: {} }
 
     expect(invalidDockFetch(ok)).toBeUndefined()
+    expect(invalidDockFetch({ ...ok, profileId: workProfileId })).toBeUndefined()
+    for (const profileId of ['', null, false, true, 0, [], {}, 'work', 'persist:browser'])
+      expect(invalidDockFetch({ ...ok, profileId } as never)).toBeDefined()
     expect(invalidDockFetch({ ...ok, url: 'file:///etc/hosts' })).toBeDefined()
     expect(invalidDockFetch({ ...ok, method: 'CONNECT' })).toBeDefined()
+    expect(invalidDockFetch({ ...ok, profileId: 'persist:browser' })).toBeDefined()
     expect(
       invalidDockFetch({ ...ok, headers: { a: 1 } as unknown as Record<string, string> }),
     ).toBeDefined()

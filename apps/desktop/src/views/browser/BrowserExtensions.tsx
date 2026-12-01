@@ -37,9 +37,12 @@ export function BrowserExtensions({
   active,
   buttonClass,
   viewRef,
+  profileId,
 }: {
   /** The Dock tab's web contents ID; null until its page attaches. */
   tabId: number | null
+  /** The tab's browser profile, whose extensions Add, Remove and Pin change. */
+  profileId?: string
   url: string
   active: boolean
   buttonClass: string
@@ -76,7 +79,7 @@ export function BrowserExtensions({
   const add = (id: string) => {
     setAdding(true)
     api
-      .browserExtensionAdd(id)
+      .browserExtensionAdd(id, profileId)
       .catch((error: unknown) => toast.apiError(t('Could not add the extension'), error))
       .finally(() => setAdding(false))
   }
@@ -84,7 +87,7 @@ export function BrowserExtensions({
     runExtension(api.browserExtensionActivate, item, tabId, anchor)
   const remove = (id: string) => {
     api
-      .browserExtensionRemove(id)
+      .browserExtensionRemove(id, profileId)
       .catch((error: unknown) => toast.apiError(t('Could not remove the extension'), error))
   }
 
@@ -171,7 +174,7 @@ export function BrowserExtensions({
                         <Pin className="h-3.5 w-3.5" />
                       )
                     }
-                    onClick={() => void api.browserExtensionPin(item.id, !item.pinned)}
+                    onClick={() => void api.browserExtensionPin(item.id, !item.pinned, profileId)}
                   >
                     {item.pinned ? t('Unpin from toolbar') : t('Pin to toolbar')}
                   </MenuItem>

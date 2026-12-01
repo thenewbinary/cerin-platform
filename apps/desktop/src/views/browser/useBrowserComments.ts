@@ -92,7 +92,7 @@ export function useBrowserComments(
     arm(n)
   }
 
-  return { active, draft, toggle, cancel, save, reset }
+  return { active, draft, toggle, cancel, save, reset, stop }
 }
 
 async function captureElement(view: WebviewTag, picked: PickedElement, n: number) {

@@ -2,16 +2,16 @@ import clsx from 'clsx'
 import { useRef, useState } from 'react'
 
 import { t } from '../../i18n'
-import { BOT_AVATARS, botAvatarLabel } from '../../lib/botAvatars'
+import { BOT_AVATAR_CHOICES, botAvatarLabel } from '../../lib/botAvatars'
 
 import { BotAvatarImage } from './BotAvatarImage'
 
 import type { BotAvatarFile } from '../../lib/botAvatars'
 import type React from 'react'
 
-const COLUMNS = 7
+const COLUMNS = 6
 
-/** Every bot avatar as one radio group; arrow keys move through the grid. */
+/** Every bot avatar as one radio group, the six roles first; arrow keys move through the grid. */
 export function AgentAvatarGrid({
   value,
   onChange,
@@ -24,10 +24,10 @@ export function AgentAvatarGrid({
   onPreview: (file: BotAvatarFile | null) => void
 }) {
   const tiles = useRef<(HTMLButtonElement | null)[]>([])
-  const [focused, setFocused] = useState(value ? BOT_AVATARS.indexOf(value) : 0)
+  const [focused, setFocused] = useState(value ? BOT_AVATAR_CHOICES.indexOf(value) : 0)
 
   function move(event: React.KeyboardEvent) {
-    const last = BOT_AVATARS.length - 1
+    const last = BOT_AVATAR_CHOICES.length - 1
     const steps: Partial<Record<string, number>> = {
       ArrowRight: focused + 1,
       ArrowLeft: focused - 1,
@@ -44,7 +44,7 @@ export function AgentAvatarGrid({
 
     // Radio groups select as focus moves, so the preview follows the keys.
     setFocused(index)
-    onChange(BOT_AVATARS[index])
+    onChange(BOT_AVATAR_CHOICES[index])
     tiles.current[index]?.focus()
   }
 
@@ -57,7 +57,7 @@ export function AgentAvatarGrid({
       className="grid justify-center gap-1"
       style={{ gridTemplateColumns: `repeat(${String(COLUMNS)}, 2.5rem)` }}
     >
-      {BOT_AVATARS.map((file, index) => {
+      {BOT_AVATAR_CHOICES.map((file, index) => {
         const selected = file === value
 
         return (

@@ -17,11 +17,17 @@ struct DockTab: Decodable, Identifiable, Equatable, Hashable, Sendable {
     let href: String
     /// A browser tab's web address.
     var url: String?
+    /// A browser tab's profile on the Mac; nil from a Mac that predates profiles, which means Default.
+    var profileId: String?
+
+    /// The Mac's Default browser profile, named explicitly for a page the phone opens itself.
+    static let defaultProfileId = "default"
 
     var destination: DockDestination { DockDestination(href: href, url: url, kind: kind) }
 }
 
-/// A page the Mac's dock has shown, most frecent first, as its New Tab offers them.
+/// A page the Mac's dock has shown, most frecent first, as its New Tab offers them. The Mac
+/// records only Default-profile pages here, so a Recent page opens in Default.
 struct DockRecent: Decodable, Identifiable, Equatable, Hashable, Sendable {
     let href: String
     let title: String
@@ -158,6 +164,8 @@ struct DockFetchRequest: Codable, Equatable, Sendable {
     var headers: [String: String]
     var body: String?
     var document: Bool
+    /// The Mac browser profile whose session fetches it; nil is a Mac's legacy Default.
+    var profileId: String?
 }
 
 struct DockFetchResponse: Decodable, Equatable, Sendable {

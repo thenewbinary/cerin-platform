@@ -190,6 +190,25 @@ test('rejects anything that is not a catalog name', async () => {
   expect(saved).toEqual([])
 })
 
+test('create and edit accept every approved role avatar', async () => {
+  currentAvatar = '07-ada'
+
+  for (const avatar of [
+    '30-ops',
+    '31-finance',
+    '32-marketing',
+    '33-product',
+    '34-assistant',
+    '35-research',
+  ]) {
+    expect((await pick(avatar)).status).toBe(200)
+    const response = await createBot({ avatar })
+
+    expect(response.status).toBe(201)
+    expect(await response.json()).toMatchObject({ avatar })
+  }
+})
+
 test('a background is saved with the face, and leaving it out keeps the one there is', async () => {
   currentAvatar = '07-ada'
   const response = await pick('05-rembrandt', teamId, 'sky')

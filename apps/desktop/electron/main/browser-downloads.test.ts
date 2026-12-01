@@ -9,11 +9,60 @@ import type { Session, WebContents } from 'electron'
 const FILE = 'https://example.com/plan.docx'
 
 function item(chain: string[]) {
-  return { getURL: () => chain[chain.length - 1] ?? '', getURLChain: () => chain }
+  const download = Object.assign(new EventEmitter(), {
+    getURL: () => chain[chain.length - 1] ?? '',
+    getURLChain: () => chain,
+  })
+
+  return Object.assign(download, {
+    cancel: () => download.emit('done', {}, 'cancelled'),
+  })
 }
 
 function tab(url: string) {
   return { getURL: () => url }
+}
+
+function activity() {
+  let acquired = 0
+  let released = 0
+  let active = 0
+
+  return {
+    lease: {
+      acquire: () => {
+        acquired += 1
+        active += 1
+
+        return () => {
+          released += 1
+          active -= 1
+        }
+      },
+    },
+    counts: () => ({ acquired, released, active }),
+  }
+}
+
+function willDownload(
+  browserSession: EventEmitter,
+  download: ReturnType<typeof item>,
+  contents: object,
+) {
+  let prevented = false
+
+  browserSession.emit(
+    'will-download',
+    {
+      preventDefault: () => {
+        prevented = true
+      },
+    },
+    download,
+    contents,
+  )
+
+  return prevented
 }
 
 test("an agent's tab saves its downloads, repeats included, so the guard never drops one", () => {
@@ -122,4 +171,57 @@ test('navigation tracking cancels automatic repeats but preserves page-initiated
   contents.emit('will-navigate', { url: FILE })
   assert.equal(download(), false)
   assert.equal(download(), false)
+})
+
+test('a user download holds its profile after the tab closes until every terminal state', () => {
+  for (const terminal of ['completed', 'cancelled', 'interrupted']) {
+    const session = new EventEmitter()
+    const profile = activity()
+    const contents = Object.assign(new EventEmitter(), tab('https://example.com/docs'))
+    const download = item([FILE])
+
+    guardBrowserDownloads(session as unknown as Session, () => false, profile.lease)
+    assert.equal(willDownload(session, download, contents), false)
+    contents.emit('destroyed')
+    assert.deepEqual(profile.counts(), { acquired: 1, released: 0, active: 1 })
+    download.emit('done', {}, terminal)
+    assert.deepEqual(profile.counts(), { acquired: 1, released: 1, active: 0 })
+  }
+})
+
+test('an agent download keeps the same profile lease and a synchronous cancel releases it once', () => {
+  const session = new EventEmitter()
+  const profile = activity()
+  const contents = Object.assign(new EventEmitter(), tab('https://example.com/docs'))
+  const download = item([FILE])
+
+  guardBrowserDownloads(
+    session as unknown as Session,
+    (entry) => {
+      entry.cancel()
+
+      return true
+    },
+    profile.lease,
+  )
+  willDownload(session, download, contents)
+
+  assert.deepEqual(profile.counts(), { acquired: 1, released: 1, active: 0 })
+})
+
+test('a prevented repeated tab download releases its lease once and an accepted one remains held', () => {
+  const session = new EventEmitter()
+  const profile = activity()
+  const first = item([FILE])
+
+  guardBrowserDownloads(session as unknown as Session, () => false, profile.lease)
+  assert.equal(willDownload(session, first, tab('')), false)
+  assert.deepEqual(profile.counts(), { acquired: 1, released: 0, active: 1 })
+
+  const repeated = item([FILE])
+
+  assert.equal(willDownload(session, repeated, tab('')), true)
+  assert.deepEqual(profile.counts(), { acquired: 2, released: 1, active: 1 })
+  first.emit('done', {}, 'completed')
+  assert.deepEqual(profile.counts(), { acquired: 2, released: 2, active: 0 })
 })

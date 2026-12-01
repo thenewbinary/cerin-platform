@@ -8,6 +8,8 @@ import {
   isFreshTeamTab,
   navigationSnapshot,
   restoreNavigation,
+  tabOpenedFrom,
+  withBrowserProfile,
 } from './workspaceTabFactory.ts'
 
 import type { Scope } from '../types'
@@ -127,4 +129,54 @@ test('browser URL survives favorites, duplication and navigation restore', () =>
       .browserUrl,
     undefined,
   )
+})
+
+/** A Work-profile browser tab that went from one page to another. */
+function workTab() {
+  const first = {
+    ...createWorkspaceTab('team'),
+    active: 'team.browser',
+    browserUrl: 'https://a.test/',
+  }
+  const second = { ...first, browserUrl: 'https://b.test/' }
+
+  return {
+    ...second,
+    browserProfileId: 'work',
+    navHistory: [navigationSnapshot(first), navigationSnapshot(second)],
+    navHistoryIndex: 1,
+  }
+}
+
+test('a tab keeps its browser profile on a non-browser page and through Back and Forward', () => {
+  const tab = workTab()
+  const files = retargetWorkspaceTabToNavigation(tab, {
+    ...navigationSnapshot(tab),
+    active: 'team.files',
+    browserUrl: undefined,
+  })
+
+  assert.equal(files.browserProfileId, 'work')
+  assert.equal(restoreNavigation(files, tab.navHistory[0]!, 0).browserProfileId, 'work')
+  assert.equal(restoreNavigation(tab, tab.navHistory[1]!, 1).browserProfileId, 'work')
+})
+
+test('a tab opened from another inherits its Back only within the same browser profile', () => {
+  const source = workTab()
+  const fresh = createWorkspaceTab('team')
+
+  assert.equal(tabOpenedFrom(source, fresh).navHistory.length, 1)
+  assert.equal(tabOpenedFrom(source, { ...fresh, browserProfileId: 'other' }).navHistory.length, 1)
+  assert.equal(tabOpenedFrom(source, { ...fresh, browserProfileId: 'work' }).navHistory.length, 3)
+})
+
+test("moving a tab to another profile keeps only the page on screen, never the old profile's Back", () => {
+  const tab = workTab()
+  const moved = withBrowserProfile(tab, 'default')
+
+  assert.equal(moved.browserProfileId, undefined)
+  assert.deepEqual(moved.navHistory, [navigationSnapshot(tab)])
+  assert.equal(moved.navHistoryIndex, 0)
+  assert.equal(withBrowserProfile(tab, 'work'), tab)
+  assert.equal(withBrowserProfile(createWorkspaceTab('team'), 'work').browserProfileId, 'work')
 })

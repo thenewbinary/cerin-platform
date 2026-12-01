@@ -1,19 +1,26 @@
-// The browser toolbar's view of the extensions, and its actions.
+// The browser toolbar's view of one profile's extensions, and its actions.
 import path from 'node:path'
 
 import { nativeImage, webContents } from 'electron'
 
+import { appWindowOwner } from '../app-window-owner.ts'
+import {
+  browserRuntime,
+  browserRuntimeForSession,
+  defaultBrowserProfileId,
+} from '../browser-profiles/runtime.ts'
+
 import { extensionHost } from './host.ts'
 import { logError } from './log.ts'
-import { browserSession, failed, install, pinned, remove, setPinned } from './manage.ts'
+import { extensionState, install, remove, setPinned } from './manage.ts'
 import { isExtensionId } from './store.ts'
 
 import type { BrowserExtensionItem } from '../../../src/api/browser-extension-types.ts'
+import type { BrowserProfileRuntime } from '../browser-profiles/runtime.ts'
 import type { IpcMainInvokeEvent } from 'electron'
 
 type Icons = Record<string, string | undefined>
 
-/** The extension's toolbar icon, else its largest icon up to 64 px, as a data URL. */
 function iconOf(extension: Electron.Extension): string | null {
   const manifest = extension.manifest as {
     icons?: Icons
@@ -39,10 +46,11 @@ function iconOf(extension: Electron.Extension): string | null {
   return image.isEmpty() ? null : image.toDataURL()
 }
 
-function list(tabId: number): BrowserExtensionItem[] {
-  const state = extensionHost()?.action.getState() ?? { actions: [] }
-  const loaded = browserSession()
-    .extensions.getAllExtensions()
+function list(runtime: BrowserProfileRuntime, tabId: number): BrowserExtensionItem[] {
+  const state = extensionHost(runtime.profile.id)?.action.getState() ?? { actions: [] }
+  const profile = extensionState(runtime.profile.id)
+  const loaded = runtime.session.extensions
+    .getAllExtensions()
     .map((extension): BrowserExtensionItem => {
       const action = state.actions.find((candidate) => candidate.id === extension.id)
       const forTab = action?.tabs[String(tabId)]
@@ -52,12 +60,12 @@ function list(tabId: number): BrowserExtensionItem[] {
         id: extension.id,
         name: extension.name,
         icon: iconOf(extension),
-        pinned: pinned.has(extension.id),
+        pinned: profile.pinned.has(extension.id),
         badge: text ? { text, color: forTab?.color ?? action?.color ?? null } : null,
         error: null,
       }
     })
-  const turnedOff = [...failed].map(([id, { name, error }]): BrowserExtensionItem => ({
+  const turnedOff = [...profile.failed].map(([id, { name, error }]): BrowserExtensionItem => ({
     id,
     name,
     icon: null,
@@ -69,11 +77,20 @@ function list(tabId: number): BrowserExtensionItem[] {
   return [...loaded, ...turnedOff].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** A Dock browser tab in the user's session, by its web contents ID. */
 function dockTab(id: unknown) {
   const tab = typeof id === 'number' ? webContents.fromId(id) : undefined
 
-  return tab && !tab.isDestroyed() && tab.session === browserSession() ? tab : null
+  if (!tab || tab.isDestroyed()) return null
+  const runtime = browserRuntimeForSession(tab.session)
+
+  return runtime ? { tab, runtime } : null
+}
+
+function requestedRuntime(profileId: unknown): BrowserProfileRuntime {
+  if (profileId === undefined) return browserRuntime(defaultBrowserProfileId())
+  if (typeof profileId !== 'string') throw new TypeError('Expected a browser profile id')
+
+  return browserRuntime(profileId)
 }
 
 const finite = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0)
@@ -85,33 +102,47 @@ function extensionId(id: unknown) {
 }
 
 export const browserExtensionChannels = {
-  /** Null for a tab outside the user's browser session (an agent's): it has no extensions. */
-  'browser-extensions:list': (_event: IpcMainInvokeEvent, tabId: unknown) => {
-    const tab = dockTab(tabId)
+  'browser-extensions:list': (event: IpcMainInvokeEvent, tabId: unknown) => {
+    appWindowOwner(event)
+    const found = dockTab(tabId)
 
-    return tab ? list(tab.id) : null
+    return found ? list(found.runtime, found.tab.id) : null
   },
-  // Without a running host the package's APIs are ungated, so nothing new may load.
-  'browser-extensions:add': (_event: IpcMainInvokeEvent, id: unknown) => {
-    if (!extensionHost()) throw new Error('Browser extensions are unavailable')
+  'browser-extensions:add': (event: IpcMainInvokeEvent, id: unknown, profileId?: unknown) => {
+    appWindowOwner(event)
+    const runtime = requestedRuntime(profileId)
 
-    return install(extensionId(id))
+    if (!extensionHost(runtime.profile.id)) throw new Error('Browser extensions are unavailable')
+
+    return install(runtime, extensionId(id))
   },
-  'browser-extensions:remove': (_event: IpcMainInvokeEvent, id: unknown) => remove(extensionId(id)),
-  'browser-extensions:pin': (_event: IpcMainInvokeEvent, id: unknown, pin: unknown) =>
-    setPinned(extensionId(id), pin === true),
-  /** Opens the extension's popup under its toolbar button, or sends it the click. */
+  'browser-extensions:remove': (event: IpcMainInvokeEvent, id: unknown, profileId?: unknown) => {
+    appWindowOwner(event)
+
+    return remove(requestedRuntime(profileId), extensionId(id))
+  },
+  'browser-extensions:pin': (
+    event: IpcMainInvokeEvent,
+    id: unknown,
+    pin: unknown,
+    profileId?: unknown,
+  ) => {
+    appWindowOwner(event)
+
+    return setPinned(requestedRuntime(profileId), extensionId(id), pin === true)
+  },
   'browser-extensions:activate': (
-    _event: IpcMainInvokeEvent,
+    event: IpcMainInvokeEvent,
     id: unknown,
     tabId: unknown,
     anchor: unknown,
   ) => {
-    const tab = dockTab(tabId)
-    const host = extensionHost()
+    appWindowOwner(event)
+    const found = dockTab(tabId)
+    const host = found ? extensionHost(found.runtime.profile.id) : null
     const { x, y, width, height } = (anchor ?? {}) as Record<string, unknown>
 
-    if (!tab || !host) {
+    if (!found || !host) {
       logError(
         `${String(id)} not opened:`,
         host ? 'the tab is not a Dock tab' : 'no extension host',
@@ -119,11 +150,11 @@ export const browserExtensionChannels = {
 
       return
     }
-    host.extensions.selectTab(tab)
+    host.extensions.selectTab(found.tab)
     try {
       host.action.activateClick({
         extensionId: extensionId(id),
-        tabId: tab.id,
+        tabId: found.tab.id,
         anchorRect: { x: finite(x), y: finite(y), width: finite(width), height: finite(height) },
       })
     } catch (error) {
@@ -131,10 +162,10 @@ export const browserExtensionChannels = {
       throw error
     }
   },
-  /** The tab the user is looking at, so extensions see the right active tab. */
-  'browser-extensions:select-tab': (_event: IpcMainInvokeEvent, tabId: unknown) => {
-    const tab = dockTab(tabId)
+  'browser-extensions:select-tab': (event: IpcMainInvokeEvent, tabId: unknown) => {
+    appWindowOwner(event)
+    const found = dockTab(tabId)
 
-    if (tab) extensionHost()?.extensions.selectTab(tab)
+    if (found) extensionHost(found.runtime.profile.id)?.extensions.selectTab(found.tab)
   },
 }

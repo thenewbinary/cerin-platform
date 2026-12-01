@@ -195,3 +195,19 @@ test('the reporter sends each distinct window surface once', () => {
 
   assert.equal(reported.length, 2)
 })
+
+test('a restored split pane keeps each tab in its browser profile', () => {
+  const work = { ...createWorkspaceTab(TEAM_A), active: 'team.browser', browserProfileId: 'work' }
+  const persisted = serializeWorkspace([work], work.id)
+
+  assert.ok(persisted)
+  const seed = restoredPaneSeed(
+    chat('session-1'),
+    hydrateWorkspaceState({ 'session-1': persisted }),
+  )
+
+  assert.deepEqual(
+    seed.buckets['session-1'].tabs.map((tab) => tab.browserProfileId),
+    ['work'],
+  )
+})

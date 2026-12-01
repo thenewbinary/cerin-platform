@@ -5,6 +5,7 @@
 // rest of the dock; audited once per page the phone opens, not per asset.
 import { AppError } from '@/lib/errors'
 
+import { isBrowserProfileId } from './browser-profile-id'
 import { createDeviceToolHandler } from './preview-tools/device-tool'
 import { quietDeps, requireOwnConversation, resultText } from './session-browser-tabs'
 
@@ -17,6 +18,8 @@ export type DockFetchRequest = {
   headers: Record<string, string>
   body?: string
   document: boolean
+  /** Omitted only by a legacy client; the Mac then scopes only to Default. */
+  profileId?: string
 }
 
 export type DockFetchResponse = {
@@ -42,6 +45,8 @@ export function invalidDockFetch(request: Partial<DockFetchRequest>): string | u
     return 'url must be an http(s) URL.'
   if (typeof request.method !== 'string' || !METHODS.has(request.method.toUpperCase()))
     return 'Unsupported method.'
+  if (request.profileId !== undefined && !isBrowserProfileId(request.profileId))
+    return 'profileId is not a browser profile id.'
   const headers = Object.entries(request.headers ?? {})
 
   if (headers.length > MAX_HEADERS || headers.some(([, value]) => typeof value !== 'string'))
@@ -61,11 +66,24 @@ const proxyTool: DeviceTool = {
   purpose: 'browser',
   invalid: (raw) => invalidDockFetch(raw as Partial<DockFetchRequest>),
   frame: (raw, ctx) => {
-    const { url, method, headers, body } = raw as DockFetchRequest
+    const { url, method, headers, body, profileId } = raw as DockFetchRequest
 
-    return { action: 'fetch', team: ctx.teamId, url, method, headers, ...(body ? { body } : {}) }
+    return {
+      action: 'fetch',
+      team: ctx.teamId,
+      ...(profileId ? { profileId } : {}),
+      url,
+      method,
+      headers,
+      ...(body ? { body } : {}),
+    }
   },
-  audit: (raw) => `[browser] phone open ${(raw as DockFetchRequest).url}`,
+  audit: (raw) => {
+    const request = raw as DockFetchRequest
+    const profile = request.profileId ? ` profile=${request.profileId}` : ''
+
+    return `[browser] phone open${profile} ${request.url}`
+  },
   errorReason: 'browser_error',
   noDevice: 'No computer of yours is online for this conversation.',
   unsupported: 'The computer went offline, or its Cerin Desktop needs an update.',

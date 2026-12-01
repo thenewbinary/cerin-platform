@@ -22,6 +22,8 @@ export type BrowserCall = {
     | 'record_start'
     | 'record_stop'
   team: string
+  /** Persistent Cerin browser profile; omitted means the stable legacy default profile. */
+  profileId?: string
   /** The conversation calling; it sees and drives only the tabs it opened. */
   session: string
   tab?: number

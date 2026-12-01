@@ -11,12 +11,14 @@ import {
   sessionDock,
 } from './session-browser-tabs'
 
+import type { SessionDock } from './session-browser-tabs'
 import type { DeviceToolDeps } from './preview-tools/device-tool'
 import type { AgentConversation } from '@/lib/agent/db'
 
 // Run with: cd apps/backend && bun test src/lib/claude-code-preview/session-browser-tabs.test.ts
 
 type Listener = (event: { data?: unknown }) => void
+const workProfileId = '11111111-1111-4111-8111-111111111111'
 
 let conversation: Record<string, unknown> | null
 
@@ -88,12 +90,13 @@ describe('session browser tabs', () => {
           title: 'Example',
           kind: 'team.browser',
           href: '',
+          profileId: 'default',
         },
       ],
       activeTabId: null,
       recent: [],
     })
-    expect(browserTabsOf(dock)).toEqual(tabs)
+    expect(browserTabsOf(dock)).toEqual(tabs.map((tab) => ({ ...tab, profileId: 'default' })))
     expect(fake.sent).toEqual([
       { t: 'call', session: 's1', turn: 's1', action: 'dock', team: 't1' },
     ])
@@ -117,7 +120,8 @@ describe('session browser tabs', () => {
   })
 
   test('the whole dock comes as the Mac mirrors it; only its browser tabs keep the old shape', async () => {
-    const dock = {
+    const dock: SessionDock = {
+      contract: 'profile-v1',
       tabs: [
         {
           id: 'b1',
@@ -125,6 +129,7 @@ describe('session browser tabs', () => {
           title: 'Example',
           href: '/teams/t1/browser?url=x',
           url: 'https://example.com/',
+          profileId: workProfileId,
         },
         { id: 'term', kind: 'team.terminal', title: 'Local terminal', href: '/teams/t1/terminal' },
       ],
@@ -136,7 +141,7 @@ describe('session browser tabs', () => {
 
     expect(read).toEqual(dock)
     expect(browserTabsOf(read)).toEqual([
-      { id: 'b1', url: 'https://example.com/', title: 'Example' },
+      { id: 'b1', url: 'https://example.com/', title: 'Example', profileId: workProfileId },
     ])
   })
 
@@ -148,18 +153,54 @@ describe('session browser tabs', () => {
       await openSessionDockTab('t1', 'owner', 's1', { href: '/teams/t1/files' }, fake.deps),
     ).toBe('new-tab')
     await openSessionDockTab('t1', 'owner', 's1', { page: 'team.plans' }, fake.deps)
+    await openSessionDockTab(
+      't1',
+      'owner',
+      's1',
+      {
+        href: '/teams/t1/browser?url=https%3A%2F%2Fexample.com',
+        profileId: workProfileId,
+      },
+      fake.deps,
+    )
     expect(
-      fake.sent.map(({ action, dockTab, href, page }) => ({ action, dockTab, href, page })),
+      fake.sent.map(({ action, dockTab, href, page, profileId }) => ({
+        action,
+        dockTab,
+        href,
+        page,
+        profileId,
+      })),
     ).toEqual([
-      { action: 'close', dockTab: 'tab-1', href: undefined, page: undefined },
-      { action: 'dock_open', dockTab: undefined, href: '/teams/t1/files', page: undefined },
-      { action: 'dock_open', dockTab: undefined, href: undefined, page: 'team.plans' },
+      { action: 'close', dockTab: 'tab-1', href: undefined, page: undefined, profileId: undefined },
+      {
+        action: 'dock_open',
+        dockTab: undefined,
+        href: '/teams/t1/files',
+        page: undefined,
+        profileId: undefined,
+      },
+      {
+        action: 'dock_open',
+        dockTab: undefined,
+        href: undefined,
+        page: 'team.plans',
+        profileId: undefined,
+      },
+      {
+        action: 'dock_open',
+        dockTab: undefined,
+        href: '/teams/t1/browser?url=https%3A%2F%2Fexample.com',
+        page: undefined,
+        profileId: workProfileId,
+      },
     ])
     expect(new Set(fake.audits)).toEqual(
       new Set([
         '[browser] phone close tab=tab-1',
         '[browser] phone dock_open /teams/t1/files',
         '[browser] phone dock_open team.plans',
+        `[browser] phone dock_open profile=${workProfileId} /teams/t1/browser?url=https%3A%2F%2Fexample.com`,
       ]),
     )
   })
@@ -173,6 +214,25 @@ describe('session browser tabs', () => {
     await expect(
       openSessionDockTab('t1', 'owner', 's1', { page: 'team.plans/../../x' }, fake.deps),
     ).rejects.toMatchObject({ status: 409 })
+    await expect(
+      openSessionDockTab(
+        't1',
+        'owner',
+        's1',
+        { page: 'team.browser', profileId: 'persist:browser' },
+        fake.deps,
+      ),
+    ).rejects.toMatchObject({ status: 409 })
+    for (const profileId of ['', null, false, true, 0, [], {}])
+      await expect(
+        openSessionDockTab(
+          't1',
+          'owner',
+          's1',
+          { page: 'team.browser', profileId } as never,
+          fake.deps,
+        ),
+      ).rejects.toMatchObject({ status: 409 })
     expect(fake.sent).toEqual([])
   })
 

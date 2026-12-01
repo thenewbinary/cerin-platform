@@ -2,14 +2,16 @@ import Foundation
 import WebKit
 
 /// Answers the phone's Mac-only page from the Mac: each request goes over the owner's device
-/// tunnel and is fetched there. WebSockets don't pass, so a dev server's live reload doesn't
-/// reach the phone.
+/// tunnel and is fetched there, in the one browser profile the page was opened with. WebSockets
+/// don't pass, so a dev server's live reload doesn't reach the phone.
 @MainActor
 final class MacPageProxy: NSObject, WKURLSchemeHandler {
+    private let profileId: String?
     private let fetch: (DockFetchRequest) async throws -> DockFetchResponse
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
 
-    init(fetch: @escaping (DockFetchRequest) async throws -> DockFetchResponse) {
+    init(profileId: String?, fetch: @escaping (DockFetchRequest) async throws -> DockFetchResponse) {
+        self.profileId = profileId
         self.fetch = fetch
     }
 
@@ -24,7 +26,8 @@ final class MacPageProxy: NSObject, WKURLSchemeHandler {
             method: task.request.httpMethod ?? "GET",
             headers: task.request.allHTTPHeaderFields ?? [:],
             body: task.request.httpBody?.base64EncodedString(),
-            document: task.request.mainDocumentURL == phone
+            document: task.request.mainDocumentURL == phone,
+            profileId: profileId
         )
         running[id] = Task { [weak self] in
             do {

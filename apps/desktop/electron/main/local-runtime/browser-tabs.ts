@@ -2,13 +2,14 @@ import path from 'node:path'
 
 import { app, BrowserWindow } from 'electron'
 
-import { extensionHost } from '../browser-extensions/host.ts'
-import { browserSession } from '../browser-extensions/manage.ts'
-import { isAppQuitting } from '../window-session.ts'
 import { raiseWindow } from '../../window-raise.ts'
+import { extensionHost } from '../browser-extensions/host.ts'
+import { browserRuntime, defaultBrowserProfileId } from '../browser-profiles/runtime.ts'
+import { isAppQuitting } from '../window-session.ts'
 
 import { saveDownloadsOf, withDownloadNews } from './agent-downloads.ts'
 import { handBack } from './browser-hand-back.ts'
+import { LOAD_TIMEOUT_MS, loaded, onPage, unthrottled } from './browser-tab-page.ts'
 import { startRecording, stopRecording } from './browser-recording.ts'
 import { openVideoWindow } from './browser-video-window.ts'
 import { failed } from './cua-host.ts'
@@ -18,15 +19,17 @@ import { showDownloadNotice } from './download-notice.ts'
 
 import type { BrowserCall } from './browser-stream.ts'
 import type { CuaToolResult } from './cua-host.ts'
+import type { BrowserProfileRuntime } from '../browser-profiles/runtime.ts'
 import type { WebContents } from 'electron'
-
-/** How long a page may take to load before a call returns it as it is. */
-const LOAD_TIMEOUT_MS = 20_000
-/** The longest one call into a tab's page may run. */
-const CALL_TIMEOUT_MS = 30_000
 
 const isHttp = (url: string | undefined): url is string =>
   url !== undefined && /^https?:\/\//i.test(url)
+
+const PROFILE_ID =
+  /^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u
+
+const isBrowserProfileId = (value: unknown): value is string =>
+  typeof value === 'string' && PROFILE_ID.test(value)
 
 const text = (value: unknown): CuaToolResult => ({
   content: [
@@ -51,7 +54,12 @@ const VIEWPORT = { width: 1440, height: 900 }
  */
 const tabs = new Map<
   WebContents,
-  { conversation: string; window: BrowserWindow; opener?: WebContents }
+  {
+    conversation: string
+    profile: BrowserProfileRuntime
+    window: BrowserWindow
+    opener?: WebContents
+  }
 >()
 
 /** The browser tabs this conversation opened. */
@@ -66,28 +74,38 @@ function browserTabs(conversation: string): WebContents[] {
  * hidden with it (webview-guard.ts), so the agent drives it like any tab and it
  * comes on screen with its opener.
  */
-function track(window: BrowserWindow, conversation: string, opener?: WebContents): void {
+function track(
+  window: BrowserWindow,
+  conversation: string,
+  profile: BrowserProfileRuntime,
+  opener?: WebContents,
+): void {
   const contents = window.webContents
 
-  tabs.set(contents, { conversation, window, opener })
+  tabs.set(contents, { conversation, profile, window, opener })
   // Its downloads are saved with no save dialog, which the agent could not answer, where the
   // person looks for downloads, and a notice in the window tells them.
   saveDownloadsOf(
     contents,
     conversation,
-    () => app.getPath('downloads'),
+    () => profile.downloadDir,
     (file, state) => showDownloadNotice(window, file, state),
   )
   // Never shown just to hide again: a window flashed this way may never paint, so its page can
   // never be captured (#4305).
   window.once('ready-to-show', () => window.setOpacity(1))
-  extensionHost()?.extensions.addTab(contents, window)
+  extensionHost(profile.profile.id)?.extensions.addTab(contents, window)
   window.on('closed', () => tabs.delete(contents))
-  contents.on('did-create-window', (popup) => track(popup, conversation, contents))
+  contents.on('did-create-window', (popup) => track(popup, conversation, profile, contents))
 }
 
 /** A hidden window on the user's browser session, so its pages keep the user's sign-ins. */
-function openTab(url: string, conversation: string, team: string): WebContents {
+function openTab(
+  url: string,
+  conversation: string,
+  team: string,
+  profile: BrowserProfileRuntime,
+): WebContents {
   const window = new BrowserWindow({
     ...VIEWPORT,
     useContentSize: true,
@@ -96,7 +114,7 @@ function openTab(url: string, conversation: string, team: string): WebContents {
     show: false,
     opacity: 0,
     webPreferences: {
-      session: browserSession(),
+      session: profile.session,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -104,7 +122,7 @@ function openTab(url: string, conversation: string, team: string): WebContents {
   })
   const contents = window.webContents
 
-  track(window, conversation)
+  track(window, conversation, profile)
   // Closing a shown tab hides it again, as the conversation still drives it.
   // A quit closes it for real, or the app never exits and an update never installs.
   window.on('close', (event) => {
@@ -131,87 +149,42 @@ export function closeBrowserTabs(): void {
   for (const { window } of tabs.values()) window.destroy()
 }
 
-/** `work` on a tab whose page runs at full speed meanwhile, as an on-screen page would. */
-async function unthrottled<T>(contents: WebContents, work: () => Promise<T>): Promise<T> {
-  const throttled = contents.getBackgroundThrottling()
-
-  contents.setBackgroundThrottling(false)
-  try {
-    return await work()
-  } finally {
-    if (!contents.isDestroyed()) contents.setBackgroundThrottling(throttled)
-  }
-}
-
 function describe(contents: WebContents) {
+  const profile = tabs.get(contents)?.profile
+
   return {
     tab: contents.id,
     url: contents.getURL(),
     title: contents.getTitle(),
     loading: contents.isLoading(),
+    profile: profile
+      ? { id: profile.profile.id, name: profile.profile.name }
+      : { id: defaultBrowserProfileId(), name: defaultBrowserProfileId() },
   }
-}
-
-/** Resolves once the page stops loading, or after the timeout either way. */
-function loaded(contents: WebContents): Promise<void> {
-  if (!contents.isLoading()) return Promise.resolve()
-
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, LOAD_TIMEOUT_MS)
-
-    contents.once('did-stop-loading', () => {
-      clearTimeout(timer)
-      resolve()
-    })
-  })
-}
-
-/**
- * `work` on a tab, failed instead once the tab closes or crashes, `ms` pass, or
- * (with `untilNavigation`) its page is replaced by a new document. Electron
- * never settles a call whose page goes away, so without this the call hangs.
- */
-function onPage<T>(
-  contents: WebContents,
-  work: Promise<T>,
-  { untilNavigation = false, ms = CALL_TIMEOUT_MS } = {},
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const fail = (message: string) => {
-      stop()
-      reject(new Error(message))
-    }
-    // On commit, not start: a link to a file starts a navigation that becomes a download and
-    // never replaces the page, so the script still finishes.
-    const onNavigation = (_event: unknown, url: string) =>
-      fail(
-        `The tab navigated to ${url} before the script finished, so its result is lost. Run eval again on the new page.`,
-      )
-    const onGone = () => fail('The tab closed or crashed during the call.')
-    const timer = setTimeout(
-      () => fail(`The call did not finish within ${String(ms / 1000)}s.`),
-      ms,
-    )
-    const stop = () => {
-      clearTimeout(timer)
-      contents.off('did-navigate', onNavigation)
-      contents.off('destroyed', onGone)
-      contents.off('render-process-gone', onGone)
-    }
-
-    if (untilNavigation) contents.on('did-navigate', onNavigation)
-    contents.on('destroyed', onGone)
-    contents.on('render-process-gone', onGone)
-    work.finally(stop).then(resolve, reject)
-  })
 }
 
 /** Runs one `local_browser` action against the workspace's browser tabs. */
 export async function runBrowserCall(call: BrowserCall): Promise<CuaToolResult> {
   // Without a conversation, tabs nobody opened (the app's own renderer included) would match.
   if (!call.session) return failed('session is required.')
-  if (call.action === 'tabs')
-    return withDownloadNews(call.session, text(browserTabs(call.session).map(describe)))
+  if (call.profileId !== undefined) {
+    if (!isBrowserProfileId(call.profileId)) return failed('Browser profile is unavailable.')
+    try {
+      browserRuntime(call.profileId)
+    } catch {
+      return failed('Browser profile is unavailable.')
+    }
+  }
+  const conversationTabs = browserTabs(call.session)
+
+  if (call.action === 'tabs') {
+    const visible = conversationTabs.filter(
+      (contents) =>
+        call.profileId === undefined || tabs.get(contents)?.profile.profile.id === call.profileId,
+    )
+
+    return withDownloadNews(call.session, text(visible.map(describe)))
+  }
   if (call.action === 'dock') return dockMirrorOf(call)
   if (call.action === 'focus') return focusDockTab(call)
   // The iPhone closes a dock tab by its workspace id; an agent closes its own tab.
@@ -220,18 +193,21 @@ export async function runBrowserCall(call: BrowserCall): Promise<CuaToolResult> 
   if (call.action === 'fetch') return proxyFetch(call)
   if (call.action === 'open') {
     if (!isHttp(call.url)) return failed('url must be an http(s) URL.')
-    const contents = openTab(call.url, call.session, call.team)
+    const profile = browserRuntime(call.profileId ?? defaultBrowserProfileId())
+    const contents = openTab(call.url, call.session, call.team, profile)
 
     await loaded(contents)
 
     return text(describe(contents))
   }
-  const contents = browserTabs(call.session).find((c) => c.id === call.tab)
+  const contents = conversationTabs.find((c) => c.id === call.tab)
 
   if (!contents)
     return failed(
       `Tab ${String(call.tab)} is not one this conversation opened; list its tabs with action "tabs".`,
     )
+  if (call.profileId !== undefined && tabs.get(contents)?.profile.profile.id !== call.profileId)
+    return failed('Browser profile is unavailable.')
   if (call.action === 'navigate') {
     const { url } = call
 
@@ -278,10 +254,13 @@ export async function runBrowserCall(call: BrowserCall): Promise<CuaToolResult> 
   }
   if (call.action === 'record_stop') {
     contents.setBackgroundThrottling(true)
+    const profile = tabs.get(contents)?.profile
+
+    if (!profile) return failed('The tab closed before its recording could be saved.')
 
     return text(
       await stopRecording(contents, {
-        dir: path.join(app.getPath('userData'), 'har'),
+        dir: path.join(profile.profileRoot, 'har'),
         creator: { name: 'Cerin Desktop', version: app.getVersion() },
       }),
     )

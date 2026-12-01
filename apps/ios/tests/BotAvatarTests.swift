@@ -59,6 +59,13 @@ enum BotAvatarTests {
         let tinted = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "07-ada", "background": "mint"]])!
         precondition(tinted.background == "mint" && BotAvatars.backgrounds["mint"] == 0xD3EEDF)
         precondition(BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "future-face"]]) == nil)
+        // The six roles are appended PNG stills; the first 28 still decide every derived face.
+        precondition(BotAvatars.files.count == 35 && BotAvatars.defaultCount == 28)
+        for role in ["30-ops", "31-finance", "32-marketing", "33-product", "34-assistant", "35-research"] {
+            precondition(BotAvatars.files.contains(role + ".png") && BotAvatars.asset(named: role) == "bot-avatar-" + role)
+            precondition(BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": role]])?.avatar == role)
+        }
+        precondition(BotAvatars.asset(named: "07-ada") == "bot-avatar-07-ada" && BotAvatars.asset(named: "07-ada.svg") == nil)
         for provider in ["codex", "grok", "future-provider"] {
             let identity = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "07-ada", "provider": provider]])!
             precondition(identity.avatar == "07-ada" && identity.provider == provider)

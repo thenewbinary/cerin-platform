@@ -355,6 +355,24 @@ test('update_self changes only the fields it is given, on the current conversati
   expect(selfUpdates.at(-1)).toEqual({ title: 'Release Helper', avatar: '07-ada' })
 })
 
+test('agent create and update schemas accept every approved role avatar', () => {
+  const tools = createSessionTools('u', 'c', 'team')
+
+  for (const avatar of [
+    '30-ops',
+    '31-finance',
+    '32-marketing',
+    '33-product',
+    '34-assistant',
+    '35-research',
+  ]) {
+    expect(
+      tools.create_bot!.inputSchema.safeParse({ label: 'Role', name: 'Role', avatar }).success,
+    ).toBe(true)
+    expect(tools.update_self!.inputSchema.safeParse({ label: 'Face', avatar }).success).toBe(true)
+  }
+})
+
 test('update_self refuses an empty change and a conversation that is not a Bot', async () => {
   const empty = await createSessionTools('u', 'c', 'team').update_self!.execute!(
     { label: 'Nothing' },

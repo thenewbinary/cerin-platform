@@ -10,6 +10,8 @@ struct NativeBrowser: View {
     let url: URL?
     /// The Mac dock tab it mirrors, when it came from one.
     let tabId: String?
+    /// The Mac browser profile its Mac-only requests use, fixed for the page's life.
+    let profileId: String?
     var liveView: (String) -> Void
     var close: () -> Void
 
@@ -19,13 +21,14 @@ struct NativeBrowser: View {
     @State private var notice: String?
     @FocusState private var editing: Bool
 
-    init(session: ChatSession, url: URL?, tabId: String?, liveView: @escaping (String) -> Void, close: @escaping () -> Void) {
+    init(session: ChatSession, url: URL?, tabId: String?, profileId: String?, liveView: @escaping (String) -> Void, close: @escaping () -> Void) {
         self.session = session
         self.url = url
         self.tabId = tabId
+        self.profileId = profileId
         self.liveView = liveView
         self.close = close
-        _page = State(initialValue: WebPage(proxy: MacPageProxy { [session] in try await session.dockFetch($0) }))
+        _page = State(initialValue: WebPage(proxy: MacPageProxy(profileId: profileId) { [session] in try await session.dockFetch($0) }))
     }
 
     /// A page on the Mac itself or its network, fetched there.

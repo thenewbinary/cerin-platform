@@ -39,6 +39,22 @@ export async function freePorts(count: number): Promise<number[]> {
   return ports
 }
 
+/** `work`, or a failure naming `label` once `timeoutMs` passes, so no step can wait forever. */
+export async function within<T>(label: string, timeoutMs: number, work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<never>((_, fail) => {
+    timer = setTimeout(
+      () =>
+        fail(
+          new Error(`${label} did not finish in ${String(timeoutMs)} ms; logs are in ${artifacts}`),
+        ),
+      timeoutMs,
+    )
+  })
+
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
 // Retries `check` until it is truthy. It may throw while what it waits for is starting;
 // a timeout reports the error of its last attempt, if that attempt threw.
 export async function until(label: string, check: () => Promise<unknown>, timeoutMs = 60_000) {
@@ -47,11 +63,14 @@ export async function until(label: string, check: () => Promise<unknown>, timeou
 
   while (Date.now() < deadline) {
     failure = undefined
-    const passed = await check().then(Boolean, (error: unknown) => {
-      failure = error
+    const passed = await within(label, Math.max(deadline - Date.now(), 1), check()).then(
+      Boolean,
+      (error: unknown) => {
+        failure = error
 
-      return false
-    })
+        return false
+      },
+    )
 
     if (passed) return
     await new Promise((resolve) => setTimeout(resolve, 250))
@@ -75,6 +94,9 @@ export function spawn(name: string, command: string[], options: SpawnOptions = {
       'XAUTHORITY',
       'DOCKER_HOST',
       'OPENAB_ACP_STREAMING',
+      // The runner's own scratch space, so the apps it starts keep their temporary files beside it.
+      'TMPDIR',
+      'XDG_CACHE_HOME',
     ].flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : [])),
   )
   const child = spawnChild(command[0], command.slice(1), {

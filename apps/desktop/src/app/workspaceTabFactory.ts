@@ -3,6 +3,7 @@ import {
   DEFAULT_REPO_PROVIDER,
   pageLocationForNavigation,
 } from '../lib/appRoutes.ts'
+import { DEFAULT_BROWSER_PROFILE_ID } from '../lib/browserProfiles.ts'
 import { clusterConnectionKey } from '../lib/clusterConnectionIdentity.ts'
 import { inheritNavigation } from '../lib/navHistory.ts'
 
@@ -241,6 +242,25 @@ export function restoreNavigation(
 }
 
 /**
+ * The tab moved to another browser profile. Its back stack was browsed in the
+ * old profile, so it keeps only the page on screen: Back never reopens those
+ * pages in the new profile, and a non-default profile's pages never land in
+ * the Default history an older build restores.
+ */
+export function withBrowserProfile(tab: WorkspaceTabState, profileId: string): WorkspaceTabState {
+  const browserProfileId = profileId === DEFAULT_BROWSER_PROFILE_ID ? undefined : profileId
+
+  if (browserProfileId === tab.browserProfileId) return tab
+
+  return {
+    ...tab,
+    browserProfileId,
+    navHistory: [navigationSnapshot(tab)],
+    navHistoryIndex: 0,
+  }
+}
+
+/**
  * A tab opened from another tab starts with the source tab's back stack, so
  * Back returns to the page the user opened it from instead of dead-ending on a
  * one-entry history. SSH terminals have no page history to inherit.
@@ -256,7 +276,9 @@ export function tabOpenedFrom(
   // instead of its conversation.
   const own: NavHistory = { navHistory: [navigationSnapshot(tab)], navHistoryIndex: 0 }
 
-  if (!source || source.sshTerminal) return { ...tab, ...own }
+  // A stack holds the pages of one browser profile; Back never crosses into another.
+  if (!source || source.sshTerminal || source.browserProfileId !== tab.browserProfileId)
+    return { ...tab, ...own }
 
   // The team rule lives in inheritNavigation: a source tab's stack can hold
   // entries from a team it has since been retargeted away from, so "same team"

@@ -8,6 +8,7 @@ struct BrowserTab: Decodable, Identifiable, Equatable, Sendable {
     let id: String
     let url: String
     let title: String
+    var profileId: String?
     /// The site, shown under the title.
     var host: String { URL(string: url)?.host() ?? url }
     /// The site's conventional icon; a site without one shows a globe instead.
@@ -30,7 +31,7 @@ extension AgentChatAPI {
         let data = try await send("GET", "teams/\(teamId)/browser-tabs/\(sessionId)", token: token, body: Optional<Int>.none, timeout: 20)
         let response = try JSONDecoder().decode(Response.self, from: data)
         return response.dock ?? DockState(
-            tabs: response.tabs.map { DockTab(id: $0.id, kind: "team.browser", title: $0.title, href: "", url: $0.url) },
+            tabs: response.tabs.map { DockTab(id: $0.id, kind: "team.browser", title: $0.title, href: "", url: $0.url, profileId: $0.profileId) },
             activeTabId: nil, recent: []
         )
     }
@@ -41,11 +42,11 @@ extension AgentChatAPI {
     }
 
     /// `POST /teams/:teamId/browser-tabs/:sessionId`: opens a page in the Mac's dock, by its app
-    /// path or its workspace page key. Answers the new tab's id.
-    static func openDockTab(token: String, teamId: String, sessionId: String, href: String?, page: String?) async throws -> String {
-        struct Body: Encodable { var href: String?; var page: String? }
+    /// path or its workspace page key, in `profileId`'s browser profile. Answers the new tab's id.
+    static func openDockTab(token: String, teamId: String, sessionId: String, href: String?, page: String?, profileId: String?) async throws -> String {
+        struct Body: Encodable { var href: String?; var page: String?; var profileId: String? }
         struct Opened: Decodable { let id: String }
-        let data = try await send("POST", "teams/\(teamId)/browser-tabs/\(sessionId)", token: token, body: Body(href: href, page: page), timeout: 20)
+        let data = try await send("POST", "teams/\(teamId)/browser-tabs/\(sessionId)", token: token, body: Body(href: href, page: page, profileId: profileId), timeout: 20)
         return try JSONDecoder().decode(Opened.self, from: data).id
     }
 

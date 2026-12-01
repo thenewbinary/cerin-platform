@@ -8,25 +8,32 @@ import {
   RotateCw,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { api } from '../api'
 import { PageMeta } from '../app/pageMeta'
+import { closeWorkspaceTab } from '../app/workspace/store/dockBrowserTabs'
 import { BrowserLoadingProgress } from '../components/BrowserLoadingProgress'
+import { Button } from '../components/ui/button'
 import { toast } from '../components/ui/toast'
 import { Tooltip } from '../components/ui/tooltip'
-import { useCurrentUser } from '../hooks/useCurrentUser'
+import { useBrowserProfiles } from '../hooks/useBrowserProfiles'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
-import { BROWSER_HOME_URL, normalizeBrowserUrl } from '../lib/browserUrl'
+import { bindProfile } from '../lib/browserProfiles'
+import { normalizeBrowserUrl } from '../lib/browserUrl'
 
 import { BrowserCommentBox } from './browser/BrowserCommentBox'
 import { BrowserExtensions } from './browser/BrowserExtensions'
-import { registerBrowserView } from '../app/workspace/watchedDockTabs'
-import { localPreviewRecorder } from './browser/localPreviewRecorder'
-import { focusOpenedPage } from './browser/pageFocus'
+import { BrowserMoreMenu, BrowserProfileDialogs, ProfileChip } from './browser/ProfileMenus'
+import { ScreenshotAnnotator, ScreenshotPreview } from './browser/ScreenshotDialogs'
 import { useBrowserComments } from './browser/useBrowserComments'
+import { useBrowserGrab } from './browser/useBrowserGrab'
+import { switchProfile } from './browser/switchProfile'
+import { useBrowserPage } from './browser/useBrowserPage'
 
+import type { BrowserProfile } from '../api/browser-profiles'
+import type { ProfileDialog } from './browser/ProfileMenus'
 import type { WebviewTag } from 'electron'
 
 /** Each mounted dock tab owns its webview and navigation history. */
@@ -35,151 +42,94 @@ export function BrowserView({
   url,
   onNavigate,
   onComment,
+  profileId,
+  onProfileChange,
 }: {
   teamId: string
   url?: string
   onNavigate?: (url: string) => void
   /** Receives a page comment for the agent composer, with its screenshot. */
   onComment?: (text: string, filePaths: string[]) => void
+  /** The tab's browser profile; absent means Default. */
+  profileId?: string
+  /** Moves this tab to another profile. */
+  onProfileChange: (profileId: string) => void
 }) {
-  const [initialUrl] = useState(() => normalizeBrowserUrl(url ?? BROWSER_HOME_URL))
-  const lastUrl = useRef(initialUrl)
-  const onNavigateRef = useRef(onNavigate)
-
-  useEffect(() => {
-    onNavigateRef.current = onNavigate
-  }, [onNavigate])
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<WebviewTag | null>(null)
   const { isActive, tabId } = useWorkspaceTab()
-  const activeRef = useRef(isActive)
-
-  useEffect(() => {
-    activeRef.current = isActive
-  }, [isActive])
-  const userId = useCurrentUser()?.id
-  const previewRef = useRef<ReturnType<typeof localPreviewRecorder> | null>(null)
-  const [address, setAddress] = useState(initialUrl)
-  const [title, setTitle] = useState(t('Browser'))
-  const [nav, setNav] = useState({ back: false, forward: false })
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
-  /** The page's web contents ID, which the extension host knows the tab by. */
-  const [guestId, setGuestId] = useState<number | null>(null)
   const comments = useBrowserComments(viewRef, onComment)
-  const { reset: resetComments } = comments
-
-  useEffect(() => {
-    const host = hostRef.current
-
-    if (!host) return
-    const view = document.createElement('webview')
-
-    view.setAttribute('src', initialUrl)
-    view.setAttribute('partition', 'persist:browser')
-    view.setAttribute('allowpopups', '')
-    view.setAttribute('webpreferences', 'sandbox=yes,contextIsolation=yes')
-    view.style.cssText = 'width:100%;height:100%;display:flex'
-    const preview = localPreviewRecorder(view, userId ? { userId, teamId } : undefined)
-
-    previewRef.current = preview
-
-    const sync = () => {
-      const currentUrl = view.getURL()
-
-      if (/^https?:\/\//i.test(currentUrl)) {
-        lastUrl.current = currentUrl
-        setAddress(currentUrl)
-        onNavigateRef.current?.(currentUrl)
-      }
-      setNav({ back: view.canGoBack(), forward: view.canGoForward() })
-    }
-    const onDocument = () => {
-      // A new document drops comment mode along with the old page.
-      resetComments()
-      sync()
-    }
-    const onInPage = (event: Electron.DidNavigateInPageEvent) => {
-      if (!event.isMainFrame) return
-      sync()
-      void preview.navigatedInPage(activeRef.current)
-    }
-    let unregister: (() => void) | undefined
-    const onReady = () => {
-      unregister?.()
-      unregister = registerBrowserView(tabId, view)
-      setReady(true)
-      setGuestId(view.getWebContentsId())
-      view.setZoomFactor(1)
-      sync()
-    }
-    const onStart = () => {
-      preview.invalidate()
-      setLoading(true)
-      setError(null)
-    }
-    const onStop = () => {
-      setLoading(false)
-      sync()
-    }
-    const onFail = (event: Electron.DidFailLoadEvent) => {
-      if (event.isMainFrame && event.errorCode !== -3) {
-        setError(event.errorDescription)
-        setLoading(false)
-      }
-    }
-    const onTitle = (event: Electron.PageTitleUpdatedEvent) => {
-      setTitle(event.title || t('Browser'))
-    }
-
-    view.addEventListener('dom-ready', onReady)
-    view.addEventListener('did-navigate', onDocument)
-    view.addEventListener('did-navigate-in-page', onInPage)
-    view.addEventListener('did-start-loading', onStart)
-    view.addEventListener('did-stop-loading', onStop)
-    view.addEventListener('did-fail-load', onFail)
-    view.addEventListener('page-title-updated', onTitle)
-    host.appendChild(view)
-    viewRef.current = view
-    if (activeRef.current) focusOpenedPage(view, document)
-
-    return () => {
-      unregister?.()
-      preview.dispose()
-      previewRef.current = null
-      view.removeEventListener('dom-ready', onReady)
-      view.removeEventListener('did-navigate', onDocument)
-      view.removeEventListener('did-navigate-in-page', onInPage)
-      view.removeEventListener('did-start-loading', onStart)
-      view.removeEventListener('did-stop-loading', onStop)
-      view.removeEventListener('did-fail-load', onFail)
-      view.removeEventListener('page-title-updated', onTitle)
-      view.remove()
-      viewRef.current = null
-    }
-  }, [initialUrl, resetComments, tabId, teamId, userId])
-
-  useEffect(() => {
-    if (isActive && ready && !loading && !error) void previewRef.current?.capture()
-  }, [error, isActive, loading, ready])
-
-  useEffect(() => {
-    if (!url || url === lastUrl.current || !viewRef.current) return
-    const next = normalizeBrowserUrl(url)
-
-    lastUrl.current = next
-    viewRef.current.src = next
-  }, [url])
+  const grab = useBrowserGrab(viewRef, comments.stop)
+  const catalog = useBrowserProfiles()
+  const binding = bindProfile(catalog, profileId)
+  // Main names the partition; a tab never builds one or falls back to Default's.
+  const partition = binding.status === 'ready' ? binding.profile.partition : null
+  const { address, setAddress, title, nav, loading, error, setError, ready, guestId, pageLoaded } =
+    useBrowserPage({
+      hostRef,
+      viewRef,
+      partition,
+      url,
+      onNavigate,
+      isActive,
+      tabId,
+      teamId,
+      resetComments: comments.reset,
+      resetGrab: grab.reset,
+    })
+  const activeProfiles =
+    catalog.status === 'ready'
+      ? catalog.profiles.filter((profile) => profile.state === 'active')
+      : []
+  const [profileDialog, setProfileDialog] = useState<ProfileDialog | null>(null)
 
   const buttonClass =
     'flex h-7 w-7 shrink-0 items-center justify-center rounded text-secondary hover:bg-state-hover hover:text-main disabled:opacity-30'
+
+  if (binding.status === 'blocked') {
+    const catalogDown = binding.reason === 'catalog'
+
+    return (
+      <PageMeta pageKey="team.browser" title={title} icon={<Globe className="h-3.5 w-3.5" />}>
+        <div className="flex h-full min-h-0 w-full items-center justify-center p-6">
+          <div role="alert" className="flex max-w-[420px] flex-col items-center gap-3 text-center">
+            <h2 className="text-[15px] font-medium text-main">
+              {catalogDown
+                ? t('Browser profiles are unavailable')
+                : t('This tab’s profile is unavailable')}
+            </h2>
+            <p className="text-[13px] leading-5 text-secondary">
+              {catalogDown
+                ? t(
+                    'Cerin could not load your browser profiles, so it did not open this page. Nothing was changed. Restart Cerin and try again.',
+                  )
+                : t(
+                    'Cerin did not open this page because its profile was deleted or is not ready. Cerin will not open it in a different profile.',
+                  )}
+            </p>
+            <Button variant="secondary" size="sm" onClick={() => closeWorkspaceTab(tabId)}>
+              {t('Close tab')}
+            </Button>
+          </div>
+        </div>
+      </PageMeta>
+    )
+  }
+
+  const current = binding.status === 'ready' ? binding.profile : null
+  const switchTo = (target: BrowserProfile) => void switchProfile(binding, target, onProfileChange)
+  const profileMenu = current && {
+    current,
+    profiles: activeProfiles,
+    onSwitch: switchTo,
+    onDialog: setProfileDialog,
+  }
 
   return (
     <PageMeta pageKey="team.browser" title={title} icon={<Globe className="h-3.5 w-3.5" />}>
       <div className="flex h-full min-h-0 w-full flex-col">
         <form
-          className="relative flex items-center gap-1 border-b border-line-control px-2 py-1.5"
+          className="relative flex flex-wrap items-center justify-end gap-1 border-b border-line-control px-2 py-1.5"
           onSubmit={(event) => {
             event.preventDefault()
             const url = normalizeBrowserUrl(address)
@@ -225,15 +175,17 @@ export function BrowserView({
             onChange={(event) => setAddress(event.target.value)}
             onFocus={(event) => event.target.select()}
             spellCheck={false}
-            className="ml-1 h-7 min-w-0 flex-1 rounded-md bg-surface-sheet px-2.5 text-xs text-main outline-none focus:ring-1 focus:ring-line-control"
+            className="ml-1 h-7 min-w-0 flex-1 basis-32 rounded-md bg-surface-sheet px-2.5 text-xs text-main outline-none focus:ring-1 focus:ring-line-control"
             placeholder={t('Search or enter URL')}
           />
+          {profileMenu && activeProfiles.length > 1 && <ProfileChip {...profileMenu} />}
           <BrowserExtensions
             tabId={guestId}
             url={address}
             active={isActive}
             buttonClass={buttonClass}
             viewRef={viewRef}
+            profileId={current?.id}
           />
           {onComment && (
             <button
@@ -244,7 +196,7 @@ export function BrowserView({
                 comments.active &&
                   '!bg-state-selected !text-primary ring-1 ring-inset ring-line-focus hover:!bg-state-selected',
               )}
-              disabled={!ready}
+              disabled={!ready || grab.picking}
               onClick={comments.toggle}
               aria-pressed={comments.active}
               aria-label={t('Comment on the page')}
@@ -271,6 +223,15 @@ export function BrowserView({
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </Tooltip>
+          {profileMenu && (
+            <BrowserMoreMenu
+              {...profileMenu}
+              buttonClass={buttonClass}
+              pageLoaded={pageLoaded}
+              onGrab={grab.grab}
+              onDraw={() => void grab.drawPage()}
+            />
+          )}
           <BrowserLoadingProgress loading={loading} failed={error !== null} />
         </form>
         {error && (
@@ -285,6 +246,14 @@ export function BrowserView({
         )}
         <div className="relative min-h-0 flex-1">
           <div ref={hostRef} className="h-full" />
+          {grab.picking && (
+            <div
+              role="status"
+              className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md bg-surface-sheet px-3 py-1.5 text-[12px] text-main shadow-md ring-1 ring-line-control"
+            >
+              {t('Click an element on the page to capture it. Press Esc to cancel.')}
+            </div>
+          )}
           {comments.draft && (
             <BrowserCommentBox
               key={comments.draft.selector}
@@ -295,6 +264,24 @@ export function BrowserView({
           )}
         </div>
       </div>
+      <BrowserProfileDialogs
+        dialog={profileDialog}
+        profileId={current?.id ?? null}
+        onClose={() => setProfileDialog(null)}
+        onCreated={switchTo}
+      />
+      {grab.dialog?.mode === 'preview' && (
+        <ScreenshotPreview
+          shot={grab.dialog.shot}
+          onClose={grab.close}
+          onDraw={grab.draw}
+          onGrabAnother={grab.grab}
+          onComment={onComment}
+        />
+      )}
+      {grab.dialog?.mode === 'draw' && (
+        <ScreenshotAnnotator shot={grab.dialog.shot} onClose={grab.close} onComment={onComment} />
+      )}
     </PageMeta>
   )
 }

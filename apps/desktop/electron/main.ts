@@ -28,28 +28,6 @@ import { localTerminals } from './local-terminal'
 import { registerAppProtocolHandler, registerAppScheme } from './main/app-protocol'
 import { startChangelogPolling } from './main/changelog'
 import { routeFetchThroughChromium } from './main/chromium-fetch'
-import { accountsChannels } from './main/channels-accounts'
-import { agentChannels } from './main/channels-agent'
-import { agentChannelChannels } from './main/channels-agent-channels'
-import { agentReadChannels } from './main/channels-agent-read'
-import { appChannels } from './main/channels-app'
-import { cloudInfraChannels } from './main/channels-cloud-infra'
-import { cloudOpsChannels } from './main/channels-cloud-ops'
-import { cloudflareChannels } from './main/channels-cloudflare'
-import { cloudflareAppsChannels } from './main/channels-cloudflare-apps'
-import { connectChannels } from './main/channels-connect'
-import { boxChannels } from './main/channels-box'
-import { deviceChannels } from './main/channels-device'
-import { gitChannels } from './main/channels-git'
-import { instructionsChannels } from './main/channels-instructions'
-import { integrationsChannels } from './main/channels-integrations'
-import { k8sChannels } from './main/channels-k8s'
-import { localTerminalChannels } from './main/channels-local-terminal'
-import { monitoringChannels } from './main/channels-monitoring'
-import { posthogChannels } from './main/channels-posthog'
-import { teamChannels } from './main/channels-team'
-import { vaultChannels } from './main/channels-vault'
-import { webhooksChannels } from './main/channels-webhooks'
 import {
   findDeepLinkInArgv,
   flushPendingDeepLinks,
@@ -68,7 +46,12 @@ import { applyAppIcon, readAppIcon } from './main/app-icon'
 import { teardownOnQuit } from './main/quit-teardown'
 import { readPersistedThemeSource } from './main/theme'
 import { initAutoUpdaterEvents, startUpdatePolling, stopUpdatePolling } from './main/updater'
-import { initBrowserSessions } from './main/browser-sessions'
+import {
+  beginBrowserProfileCookieFlush,
+  initBrowserSessions,
+  shutdownBrowserProfiles,
+} from './main/browser-sessions'
+import { registerMainChannels } from './main/register-channels'
 import { initWindowChannels } from './main/window-channels'
 import { markAppQuitting } from './main/window-session'
 import { focusedAppWindow, restoreWindows, showMainWindow } from './main/windows'
@@ -171,6 +154,7 @@ initWindowChannels()
 
 app.on('before-quit', () => {
   markAppQuitting()
+  beginBrowserProfileCookieFlush()
 })
 
 // Nothing stops before will-quit: a window can still cancel the quit after before-quit,
@@ -203,16 +187,20 @@ teardownOnQuit(app, () => {
   // Hold the exit briefly so in-flight node-shell pod deletions can land —
   // otherwise the app can exit before the API server removes a privileged pod.
   // Bounded by a timeout so quit never hangs.
-  return Promise.allSettled([podExec.awaitNodeShellCleanup(2000), stopLocalRuntime()])
+  return Promise.allSettled([
+    podExec.awaitNodeShellCleanup(2000),
+    stopLocalRuntime(),
+    shutdownBrowserProfiles(),
+  ])
 })
 
 app
   .whenReady()
-  .then(() => {
+  .then(async () => {
     routeFetchThroughChromium(net)
     // Before any window exists: web-contents-created only fires for contents created
     // after registration, or the first window never gets the will-attach-webview hook.
-    initBrowserSessions()
+    await initBrowserSessions()
     // Warm the shell env cache so the first local exec skips the shell probe.
     void resolveShellEnv()
     initMainAnalytics()
@@ -270,31 +258,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-const channels = {
-  ...k8sChannels,
-  ...appChannels,
-  ...localTerminalChannels,
-  ...teamChannels,
-  ...accountsChannels,
-  ...cloudflareChannels,
-  ...cloudflareAppsChannels,
-  ...monitoringChannels,
-  ...integrationsChannels,
-  ...posthogChannels,
-  ...connectChannels,
-  ...cloudInfraChannels,
-  ...cloudOpsChannels,
-  ...gitChannels,
-  ...agentChannels,
-  ...agentReadChannels,
-  ...agentChannelChannels,
-  ...instructionsChannels,
-  ...webhooksChannels,
-  ...deviceChannels,
-  ...boxChannels,
-  ...vaultChannels,
-} as const
-
-for (const [name, handler] of Object.entries(channels)) {
-  ipcMain.handle(name, handler as never)
-}
+registerMainChannels()

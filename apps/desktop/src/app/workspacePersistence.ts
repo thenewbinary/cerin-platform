@@ -1,15 +1,18 @@
 import { CONNECTOR_INFO_PROVIDERS } from '../lib/appRoutes.ts'
 import { isTeamIntegrationsActive } from '../lib/connectorScopeCrumb.ts'
+import { DEFAULT_BROWSER_PROFILE_ID } from '../lib/browserProfiles.ts'
 import { parseDesktopFilter } from '../lib/desktopScreens.ts'
 import { isTeamId } from '../lib/teamId.ts'
 import { renamedTeamNavKey } from '../lib/teamOverviewNav.ts'
 import { settingsSectionForPage } from '../views/settings/settingsNav.ts'
 
 import { readAccountStorage, writeAccountStorage } from './accountStorage.ts'
+import { parseProfileTabs, splitProfileTabs, withProfileTabs } from './workspaceProfileTabs.ts'
 import { createWorkspaceTab, restoreNavigation } from './workspaceTabFactory.ts'
 import {
   LEGACY_WORKSPACE_TABS_STORAGE_KEY,
   NO_SESSION_TAB_BUCKET_KEY,
+  WORKSPACE_PROFILE_TABS_STORAGE_KEY,
   WORKSPACE_TABS_STORAGE_KEY,
 } from './workspaceTabState.ts'
 
@@ -24,6 +27,8 @@ export type PersistedWorkspaceTab = {
   navHistory: NavigationSnapshot[]
   navHistoryIndex: number
   title?: string
+  /** Absent for Default. Only `WORKSPACE_PROFILE_TABS_STORAGE_KEY` holds such tabs. */
+  browserProfileId?: string
 }
 
 export type PersistedWorkspace = {
@@ -57,6 +62,7 @@ export function serializeWorkspace(
       // pageMeta carries the live, mounted title; restoredTitle carries it for
       // a tab that was restored but never activated this session.
       title: tab.pageMeta?.title ?? tab.restoredTitle,
+      ...(tab.browserProfileId && { browserProfileId: tab.browserProfileId }),
     })),
     activeIndex,
   }
@@ -123,19 +129,21 @@ function parseWorkspaceBySession(raw: string): PersistedWorkspaceBySession | nul
 export function readPersistedWorkspaceBySession(): PersistedWorkspaceBySession {
   const raw = readAccountStorage(WORKSPACE_TABS_STORAGE_KEY)
   const parsed = raw ? parseWorkspaceBySession(raw) : null
+  const legacy = parsed ? null : readPersistedWorkspace()
+  const defaults = parsed ?? (legacy ? { [NO_SESSION_TAB_BUCKET_KEY]: legacy } : {})
+  const profileTabs = readAccountStorage(WORKSPACE_PROFILE_TABS_STORAGE_KEY)
 
-  if (parsed) return parsed
-
-  const legacy = readPersistedWorkspace()
-
-  return legacy ? { [NO_SESSION_TAB_BUCKET_KEY]: legacy } : {}
+  return withProfileTabs(defaults, profileTabs ? parseProfileTabs(profileTabs) : {})
 }
 
 /** Writes every session's persisted dock tab strip in one shot. The store
  *  keeps at most `MAX_RESIDENT_SESSION_TAB_BUCKETS` sessions resident, so this
  *  mirrors that cap rather than enforcing its own. */
 export function writePersistedWorkspaceBySession(bySession: PersistedWorkspaceBySession) {
-  writeAccountStorage(WORKSPACE_TABS_STORAGE_KEY, JSON.stringify(bySession))
+  const { defaults, profileTabs } = splitProfileTabs(bySession)
+
+  writeAccountStorage(WORKSPACE_TABS_STORAGE_KEY, JSON.stringify(defaults))
+  writeAccountStorage(WORKSPACE_PROFILE_TABS_STORAGE_KEY, JSON.stringify(profileTabs))
 }
 
 // A snapshot saved by an older build can name a connector this build no longer
@@ -227,9 +235,12 @@ export function restorePersistedTab(persisted: PersistedWorkspaceTab): Workspace
   if (!isTeamId(teamId)) return null
   const base = createWorkspaceTab(teamId)
 
+  const profileId = persisted.browserProfileId
+
   return {
     ...restoreNavigation(base, snapshot, index),
     navHistory,
     restoredTitle: persisted.title && (RENAMED_PAGE_TITLES[persisted.title] ?? persisted.title),
+    ...(profileId && profileId !== DEFAULT_BROWSER_PROFILE_ID && { browserProfileId: profileId }),
   }
 }

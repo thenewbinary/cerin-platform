@@ -1,19 +1,25 @@
-// Chrome extension APIs in the Dock browser's session (`persist:browser`) only.
+// Chrome extension APIs in each persistent Dock browser profile session.
 import { app, BrowserWindow, webContents } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 
 import { logError, uncaughtException } from './log.ts'
-import { browserSession, checkForUpdates, confirm, loadInstalled, notifyChanged } from './manage.ts'
+import {
+  clearBrowserExtensionState,
+  checkForUpdates,
+  confirm,
+  loadInstalled,
+  notifyChanged,
+} from './manage.ts'
 import { builtInHosts, manifestDirs, nativeMessaging } from './native-messaging.ts'
 import { addedAccess } from './warnings.ts'
 
 import type { ExtensionManifest } from './warnings.ts'
+import type { BrowserProfileRuntime } from '../browser-profiles/runtime.ts'
 
-/** Updates wait a while after launch, so an update never races the extensions starting up. */
+/** Updates wait a while after launch, so an update never races extensions starting up. */
 const FIRST_UPDATE_CHECK_MS = 5 * 60_000
 const UPDATE_CHECK_MS = 5 * 60 * 60_000
 
-/** API namespaces the package serves to every extension; Chrome requires these permissions. */
 const GATED: Record<string, string | undefined> = {
   cookies: 'cookies',
   webNavigation: 'webNavigation',
@@ -43,13 +49,21 @@ export type BrowserActionApi = {
   observers: Set<unknown>
 }
 
-let host: { extensions: ElectronChromeExtensions; action: BrowserActionApi } | null = null
-const extensionWindows = new WeakSet<BrowserWindow>()
+type ProfileHost = {
+  runtime: BrowserProfileRuntime
+  extensions: ElectronChromeExtensions
+  action: BrowserActionApi
+  native: ReturnType<typeof nativeMessaging>
+  windows: Set<BrowserWindow>
+  webContentsCreated: (_event: Electron.Event, contents: Electron.WebContents) => void
+  updateTimer?: ReturnType<typeof setTimeout>
+  interval?: ReturnType<typeof setInterval>
+}
 
-/** The running extension host, or null before it starts or when it failed to. */
-export const extensionHost = () => host
+const hosts = new Map<string, ProfileHost>()
 
-/** The package's private parts this file relies on, checked so a version bump fails loudly. */
+export const extensionHost = (profileId: string) => hosts.get(profileId) ?? null
+
 function internals(extensions: ElectronChromeExtensions) {
   const inner = extensions as unknown as {
     ctx?: { router?: Router }
@@ -71,19 +85,15 @@ function internals(extensions: ElectronChromeExtensions) {
   return { router, action }
 }
 
-function hasPermission(extensionId: string, name: string) {
+function hasPermission(runtime: BrowserProfileRuntime, extensionId: string, name: string) {
   const permission = GATED[name.split('.')[0]]
-  const manifest = browserSession().extensions.getExtension(extensionId)?.manifest as
+  const manifest = runtime.session.extensions.getExtension(extensionId)?.manifest as
     ExtensionManifest | undefined
 
   return !permission || (manifest?.permissions ?? []).includes(permission)
 }
 
-/**
- * Chrome requires a permission for these namespaces; the package does not
- * check it. Its native messaging is replaced by ./native-messaging.ts.
- */
-function gateApis(router: Router) {
+function gateApis(runtime: BrowserProfileRuntime, router: Router) {
   for (const [name, handler] of router.handlers) {
     const permission = GATED[name.split('.')[0]]
 
@@ -93,13 +103,13 @@ function gateApis(router: Router) {
   const addListener = router.addListener.bind(router)
 
   router.addListener = (listener, extensionId, eventName) =>
-    hasPermission(extensionId, eventName)
+    hasPermission(runtime, extensionId, eventName)
       ? addListener(listener, extensionId, eventName)
       : undefined
 }
 
-/** Pages an extension opens (its welcome page, a pop-out, options) get a window of their own. */
 function openExtensionWindow(
+  host: ProfileHost,
   url: string | undefined,
   bounds: { width?: number; height?: number; left?: number; top?: number } = {},
 ) {
@@ -110,15 +120,16 @@ function openExtensionWindow(
     y: bounds.top,
     autoHideMenuBar: true,
     webPreferences: {
-      session: browserSession(),
+      session: host.runtime.session,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
     },
   })
 
-  extensionWindows.add(window)
-  host?.extensions.addTab(window.webContents, window)
+  host.windows.add(window)
+  host.extensions.addTab(window.webContents, window)
+  window.once('closed', () => host.windows.delete(window))
   window.loadURL(url ?? 'about:blank').catch(() => {
     // The window shows its own load error.
   })
@@ -126,22 +137,22 @@ function openExtensionWindow(
   return window
 }
 
-function closeExtensionWindow(window: unknown) {
-  if (window instanceof BrowserWindow && extensionWindows.has(window) && !window.isDestroyed())
+function closeExtensionWindow(host: ProfileHost, window: unknown) {
+  if (window instanceof BrowserWindow && host.windows.has(window) && !window.isDestroyed())
     window.close()
 }
 
-/** Starts the extension host on the Dock browser's session and loads installed extensions. */
-export async function initBrowserExtensions(): Promise<void> {
-  const browser = browserSession()
+/** Starts one extension host on one profile session and loads that profile's extensions. */
+export async function initBrowserExtensions(runtime: BrowserProfileRuntime): Promise<void> {
+  const host = {} as ProfileHost
   const extensions = new ElectronChromeExtensions({
-    session: browser,
+    session: runtime.session,
     createTab: (details: { url?: string }) => {
-      const window = openExtensionWindow(details.url)
+      const window = openExtensionWindow(host, details.url)
 
       return Promise.resolve([window.webContents, window])
     },
-    removeTab: (_tab, window) => closeExtensionWindow(window),
+    removeTab: (_tab, window) => closeExtensionWindow(host, window),
     createWindow: (details: {
       url?: string | string[]
       width?: number
@@ -150,10 +161,13 @@ export async function initBrowserExtensions(): Promise<void> {
       top?: number
     }) =>
       Promise.resolve(
-        openExtensionWindow(Array.isArray(details.url) ? details.url[0] : details.url, details),
+        openExtensionWindow(
+          host,
+          Array.isArray(details.url) ? details.url[0] : details.url,
+          details,
+        ),
       ),
-    removeWindow: closeExtensionWindow,
-    // An optional permission an extension asks for later gets the same kind of question.
+    removeWindow: (window) => closeExtensionWindow(host, window),
     requestPermissions: (extension, permissions: { permissions?: string[]; origins?: string[] }) =>
       confirm(
         'Extension permissions',
@@ -166,12 +180,25 @@ export async function initBrowserExtensions(): Promise<void> {
       ),
   })
   const { router, action } = internals(extensions)
-
-  host = { extensions, action }
-  gateApis(router)
-  // Only allow-listed password managers reach their own desktop app.
   const native = nativeMessaging(manifestDirs(), builtInHosts())
+  const onContentsCreated = (_event: Electron.Event, contents: Electron.WebContents) => {
+    contents.on('did-attach-webview', (_attach, guest) => {
+      const window = BrowserWindow.fromWebContents(contents)
 
+      if (window && guest.session === runtime.session) extensions.addTab(guest, window)
+    })
+  }
+
+  Object.assign(host, {
+    runtime,
+    extensions,
+    action,
+    native,
+    windows: new Set(),
+    webContentsCreated: onContentsCreated,
+  })
+  hosts.set(runtime.profile.id, host)
+  gateApis(runtime, router)
   router.handle('runtime.connectNative', native.connectNative, { permission: 'nativeMessaging' })
   router.handle('runtime.disconnectNative', native.disconnectNative, {
     permission: 'nativeMessaging',
@@ -179,35 +206,52 @@ export async function initBrowserExtensions(): Promise<void> {
   router.handle('runtime.sendNativeMessage', native.sendNativeMessage, {
     permission: 'nativeMessaging',
   })
-  browser.extensions.on('extension-unloaded', (_event, extension) => native.closeAll(extension.id))
-  app.on('will-quit', () => native.closeAll())
-  // A background script that throws stops the whole extension, with nothing else to show for it.
-  browser.serviceWorkers.on('console-message', (_event, { message, sourceUrl, lineNumber }) => {
-    const uncaught = uncaughtException(message, sourceUrl, lineNumber)
+  runtime.session.extensions.on('extension-unloaded', (_event, extension) =>
+    native.closeAll(extension.id),
+  )
+  runtime.session.serviceWorkers.on(
+    'console-message',
+    (_event, { message, sourceUrl, lineNumber }) => {
+      const uncaught = uncaughtException(message, sourceUrl, lineNumber)
 
-    if (uncaught) logError(uncaught)
+      if (uncaught) logError(uncaught)
+    },
+  )
+  action.observers.add({
+    isDestroyed: () => false,
+    send: () => notifyChanged(runtime.profile.id),
   })
-  // The package tells observers when a badge or title changes.
-  action.observers.add({ isDestroyed: () => false, send: notifyChanged })
-
-  // Dock browser tabs are the extensions' tabs.
-  app.on('web-contents-created', (_event, contents) => {
-    contents.on('did-attach-webview', (_attach, guest) => {
-      const window = BrowserWindow.fromWebContents(contents)
-
-      if (window && guest.session === browser) extensions.addTab(guest, window)
-    })
-  })
+  app.on('web-contents-created', onContentsCreated)
   for (const contents of webContents.getAllWebContents()) {
-    const embedder = contents.hostWebContents as Electron.WebContents | null
+    const embedder = contents.hostWebContents
     const window = embedder ? BrowserWindow.fromWebContents(embedder) : null
 
-    if (window && contents.session === browser) extensions.addTab(contents, window)
+    if (window && contents.session === runtime.session) extensions.addTab(contents, window)
   }
 
-  await loadInstalled()
-  setTimeout(() => {
-    void checkForUpdates()
-    setInterval(() => void checkForUpdates(), UPDATE_CHECK_MS)
+  await loadInstalled(runtime)
+  host.updateTimer = setTimeout(() => {
+    void checkForUpdates(runtime)
+    host.interval = setInterval(() => void checkForUpdates(runtime), UPDATE_CHECK_MS)
   }, FIRST_UPDATE_CHECK_MS)
+}
+
+/** Stops every extension-owned resource for one profile before its storage is removed. */
+export async function disposeBrowserExtensions(profileId: string): Promise<void> {
+  const host = hosts.get(profileId)
+
+  if (!host) return
+  hosts.delete(profileId)
+  clearTimeout(host.updateTimer)
+  clearInterval(host.interval)
+  app.off('web-contents-created', host.webContentsCreated)
+  host.native.closeAll()
+  for (const window of host.windows) if (!window.isDestroyed()) window.destroy()
+  for (const extension of host.runtime.session.extensions.getAllExtensions())
+    host.runtime.session.extensions.removeExtension(extension.id)
+  clearBrowserExtensionState(profileId)
+}
+
+export async function disposeAllBrowserExtensions(): Promise<void> {
+  await Promise.all([...hosts.keys()].map(disposeBrowserExtensions))
 }

@@ -38,6 +38,9 @@ export type ScopeContentProps = {
   filter: string
   browserUrl?: string
   onBrowserNavigate?: (url: string) => void
+  /** The tab's browser profile; absent means Default. */
+  browserProfileId?: string
+  onBrowserProfileChange: (profileId: string) => void
   onFilterChange: (filter: string) => void
   refreshKey: number
   /** Per-tab kubeconfig context; null when no cluster has been selected.
