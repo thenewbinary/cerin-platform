@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { after, test } from 'node:test'
+import { after, before as beforeAll, test } from 'node:test'
 
 import { discoverChromeProfiles, readChromeCookies } from './chrome.ts'
 import { CookieImportError } from './types.ts'
@@ -12,8 +12,16 @@ import { CookieImportError } from './types.ts'
 const root = mkdtempSync(path.join(tmpdir(), 'chrome-'))
 const profileDir = 'Profile 1'
 const password = randomBytes(32).toString('base64url')
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+
+if (!platform) throw new Error('process.platform must be a configurable property')
 
 after(() => rmSync(root, { recursive: true, force: true }))
+
+// chrome.ts implements Chrome's macOS profile and Keychain contract and rejects
+// other platforms. Exercise that contract on every CI host by presenting darwin.
+beforeAll(() => Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' }))
+after(() => Object.defineProperty(process, 'platform', platform))
 
 function makeChrome(homeDir: string) {
   mkdirSync(path.join(homeDir, 'Library', 'Application Support', 'Google', 'Chrome', profileDir), {
