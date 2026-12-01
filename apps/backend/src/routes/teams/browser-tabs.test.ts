@@ -1,8 +1,11 @@
-import { expect, mock, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 
 import { isBrowserProfileId } from '@/lib/claude-code-preview/browser-profile-id'
 import { errorHandler } from '@/lib/errors'
+import { useRuntimeDesktop } from '@/lib/test/doubles/claude-code-preview-runtime-desktop'
+import { useSessionBrowserTabs } from '@/lib/test/doubles/claude-code-preview-session-browser-tabs'
+import { useSessionDockProxy } from '@/lib/test/doubles/claude-code-preview-session-dock-proxy'
 
 import type { TeamAuthVariables } from '@/middleware/auth'
 
@@ -10,10 +13,10 @@ const workProfileId = '11111111-1111-4111-8111-111111111111'
 const openCalls: { target: Record<string, unknown> }[] = []
 const fetchCalls: { request: Record<string, unknown> }[] = []
 
-await mock.module('@/lib/claude-code-preview/runtime-desktop', () => ({
+useRuntimeDesktop({
   runtimeDesktopEvents: () => ({}),
-}))
-await mock.module('@/lib/claude-code-preview/session-browser-tabs', () => ({
+})
+useSessionBrowserTabs({
   browserTabsOf: () => [],
   closeSessionDockTab: async () => {},
   focusSessionBrowserTab: async () => {},
@@ -29,8 +32,8 @@ await mock.module('@/lib/claude-code-preview/session-browser-tabs', () => ({
   },
   sessionBrowserViewTarget: async () => ({}),
   sessionDock: async () => ({ tabs: [], activeTabId: null, recent: [] }),
-}))
-await mock.module('@/lib/claude-code-preview/session-dock-proxy', () => ({
+})
+useSessionDockProxy({
   fetchThroughDock: async (
     _team: string,
     _user: string,
@@ -45,7 +48,7 @@ await mock.module('@/lib/claude-code-preview/session-dock-proxy', () => ({
     request.profileId !== undefined && !isBrowserProfileId(request.profileId)
       ? 'profileId is not a browser profile id.'
       : undefined,
-}))
+})
 const { registerBrowserTabRoutes } = await import('./browser-tabs')
 const app = new Hono<{ Variables: TeamAuthVariables }>()
 

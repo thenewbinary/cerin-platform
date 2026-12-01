@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createCipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, test } from 'node:test'
@@ -8,7 +9,7 @@ import { after, test } from 'node:test'
 import { discoverChromeProfiles, readChromeCookies } from './chrome.ts'
 import { CookieImportError } from './types.ts'
 
-const root = mkdtempSync('/Volumes/Lexar/tmpw/cerin-browser-avatars-20261130/chrome-')
+const root = mkdtempSync(path.join(tmpdir(), 'chrome-'))
 const profileDir = 'Profile 1'
 const password = randomBytes(32).toString('base64url')
 

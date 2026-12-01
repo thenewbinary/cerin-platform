@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 
@@ -16,7 +17,7 @@ import {
   readCatalog,
 } from './store.ts'
 
-const root = mkdtempSync('/Volumes/Lexar/tmpw/cerin-browser-avatars-20261130/profile-store-')
+const root = mkdtempSync(path.join(tmpdir(), 'profile-store-'))
 
 after(() => rmSync(root, { recursive: true, force: true }))
 
