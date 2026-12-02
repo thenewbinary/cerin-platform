@@ -105,6 +105,10 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
     method: 'POST',
     path: /^\/model-router\/v1\/(?:chat\/completions|responses|messages)$/u,
   },
+  // Shared Business Context & Brand Kit: Bots read, update, and extract brand context.
+  { method: 'GET', path: /^\/business-context$/u },
+  { method: 'PUT', path: /^\/business-context$/u },
+  { method: 'POST', path: /^\/business-context\/extract$/u },
 ]
 
 // Connector discovery and read/proxy surfaces stay on their canonical

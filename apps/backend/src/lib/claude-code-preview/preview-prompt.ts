@@ -19,6 +19,7 @@ import { COMPUTER_CARDS } from '@/lib/agent/tools-skilled/decision-tools'
 import { isUnnamedTask } from '@/lib/agent/title-fallback'
 import { turnPending } from '@/lib/agent/todos'
 import { generateContextPrompt, parseUrlContext } from '@/lib/agent/url-context'
+import { loadBusinessContextBlock } from '@/lib/business-context/prompt'
 import { loadInstructionsBlock } from '@/lib/instructions/prompt'
 import { publicWebUrl } from '@/lib/public-urls'
 import {
@@ -245,17 +246,19 @@ export async function withPageContext(
 
 /** The text appended to Claude Code's system prompt for one conversation. */
 export async function buildPreviewSystemPrompt(args: PreviewPromptArgs): Promise<string> {
-  const [base, cloudAccess, instructions, where, taskName, channels] = await Promise.all([
-    getSystemPrompt(args.locale),
-    credentialAndPermissionWallSections(args).catch(() => ({
-      credentials: '',
-      permissionWall: '',
-    })),
-    loadInstructionsBlock(args.teamId, args.userId, args.sessionId),
-    runtimeWhere(args.runtimeId).catch(() => 'inside the team sandbox'),
-    taskNameSection(args.sessionId).catch(() => null),
-    channelsSection(args.sessionId).catch(() => null),
-  ])
+  const [base, cloudAccess, instructions, businessContext, where, taskName, channels] =
+    await Promise.all([
+      getSystemPrompt(args.locale),
+      credentialAndPermissionWallSections(args).catch(() => ({
+        credentials: '',
+        permissionWall: '',
+      })),
+      loadInstructionsBlock(args.teamId, args.userId, args.sessionId),
+      loadBusinessContextBlock(args.teamId),
+      runtimeWhere(args.runtimeId).catch(() => 'inside the team sandbox'),
+      taskNameSection(args.sessionId).catch(() => null),
+      channelsSection(args.sessionId).catch(() => null),
+    ])
 
   const nativeText = (text: string | null) => forProvider(args.provider, text)
 
@@ -281,6 +284,7 @@ export async function buildPreviewSystemPrompt(args: PreviewPromptArgs): Promise
     channels,
     previewChannelPromptSection({ teamId: args.teamId, slackThread: args.slackThread }),
     nativeText(buildCerinLinksMessage(args.teamId, { nativeClaudeSkills: true })),
+    businessContext,
     instructions,
   ]
     .filter((section): section is string => typeof section === 'string' && section.trim() !== '')
