@@ -1,6 +1,6 @@
 ---
 name: setup-aws-iam
-description: Connect a new AWS account to Cerin using the user's LOCAL aws cli. Walks through listing roles, granting the Cerin connector trust, and binding the role via the create_connector MCP tool. Use when a user wants to onboard / bind an AWS account and has aws cli configured on their own machine.
+description: "Connect a new AWS account to Cerin with the user's local aws CLI."
 ---
 
 # Setup AWS IAM (local aws cli)

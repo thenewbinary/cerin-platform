@@ -2,12 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { toolResult } from '@/lib/mcp/protocol'
 
-import {
-  mergeToolHandlers,
-  CERIN_TOOLS_INSTRUCTIONS,
-  cerinToolsSurface,
-  toolsHash,
-} from './cerin-tools-mcp'
+import { CERIN_TOOLS_INSTRUCTIONS, cerinToolsSurface, toolsHash } from './cerin-tools-mcp'
+import { mergeToolHandlers } from './preview-tool-context'
 
 import type { PreviewToolContext, PreviewToolModule } from './preview-tool-context'
 
@@ -70,6 +66,12 @@ describe('the tools version', () => {
   test('changes when an existing tool gains a parameter, so idle agents respawn', () => {
     expect(toolsHash([tool({ model: {} })])).not.toBe(
       toolsHash([tool({ model: {}, runtimeId: {} })]),
+    )
+  })
+
+  test('changes when a tool stops being deferred, so idle agents load it', () => {
+    expect(toolsHash([tool({ model: {} })])).not.toBe(
+      toolsHash([{ ...tool({ model: {} }), _meta: { 'anthropic/alwaysLoad': true } }]),
     )
   })
 

@@ -30,6 +30,8 @@ const LOGIN_FAILED: Record<OpenAbProvider, string> = {
   hermes: 'Sign-in did not complete. Start again and check the details you entered.',
   dsh: 'Sign-in did not complete. Start again and paste the full address the browser ends on.',
   pi: 'Sign-in did not complete. Start again and check the API key you entered.',
+  cursor: 'Sign-in did not complete. Start again and approve the sign-in on the Cursor page.',
+  codebuddy: 'Sign-in did not complete. Start again and approve the sign-in on the CodeBuddy page.',
 }
 
 async function controlEndpoint(teamId: string, runtimeId: string, userId?: string) {
@@ -203,6 +205,7 @@ export async function localAgentNotInstalled(
     ref && reportedLocalAgent((await presence.get(ref.userId, ref.deviceId))?.status, ref)
 
   if (!ref || agent?.cli.installed !== false) return undefined
+  if (agent.cli.probeError) return new AppError(409, 'runtime_not_installed', agent.cli.probeError)
   if (agent.cli.installError)
     return new AppError(
       409,
@@ -252,7 +255,7 @@ async function execControlRuntimeLogin(
     signal,
     doc,
     LOGIN_FAILED[provider],
-    provider === 'opencode' || provider === 'hermes' || provider === 'dsh' || provider === 'pi',
+    ['opencode', 'hermes', 'dsh', 'pi', 'cursor', 'codebuddy'].includes(provider),
   )
 }
 

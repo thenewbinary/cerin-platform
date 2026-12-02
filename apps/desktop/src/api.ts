@@ -21,11 +21,15 @@ import { instructionsApi } from './api/instructions-api.ts'
 import { integrationsApi } from './api/integrations-api.ts'
 import { k8sApi } from './api/k8s-api.ts'
 import { monitoringApi } from './api/monitoring-api.ts'
+import { figmaApi } from './api/figma-api.ts'
+import { supabaseApi } from './api/supabase-api.ts'
 import { plaudApi } from './api/plaud-api.ts'
 import { posthogApi } from './api/posthog-api.ts'
 import { providerAccessApi } from './api/provider-access-api.ts'
 import { shellApi } from './api/shell-api.ts'
 import { teamApi } from './api/team-api.ts'
+import { vaultApi } from './api/vault-api.ts'
+import { webhooksApi } from './api/webhooks-api.ts'
 import { reportFrontendError } from './lib/frontendErrorReporter.ts'
 import { instrumentApi } from './lib/instrumentApi.ts'
 import { withStepUp } from './lib/stepUp.ts'
@@ -46,12 +50,16 @@ import type { WindowInstructionsApi } from './api/window-instructions.ts'
 import type { WindowIntegrationsApi } from './api/window-integrations.ts'
 import type { WindowK8sApi } from './api/window-k8s.ts'
 import type { WindowMonitoringApi } from './api/window-monitoring.ts'
+import type { WindowFigmaApi } from './api/window-figma.ts'
+import type { WindowSupabaseApi } from './api/window-supabase.ts'
 import type { WindowPlaudApi } from './api/window-plaud.ts'
 import type { WindowPosthogApi } from './api/window-posthog.ts'
 import type { WindowProviderAccessApi } from './api/window-provider-access.ts'
 import type { WindowSessionAccessApi } from './api/window-session-access.ts'
 import type { WindowShellApi } from './api/window-shell.ts'
 import type { WindowTeamApi } from './api/window-team.ts'
+import type { WindowVaultApi } from './api/window-vault.ts'
+import type { WindowWebhooksApi } from './api/window-webhooks.ts'
 
 export * from './api/agent-audit-types.ts'
 export * from './api/agent-trigger-types.ts'
@@ -79,6 +87,8 @@ declare global {
       WindowIntegrationsApi &
       WindowPosthogApi &
       WindowPlaudApi &
+      WindowFigmaApi &
+      WindowSupabaseApi &
       WindowBindingAccessApi &
       WindowSessionAccessApi &
       WindowChannelsApi &
@@ -88,8 +98,10 @@ declare global {
       WindowAgentApi &
       WindowShellApi &
       WindowInstructionsApi &
+      WindowWebhooksApi &
       WindowDeviceApi &
-      WindowBrowserExtensionsApi
+      WindowBrowserExtensionsApi &
+      WindowVaultApi
   }
 }
 
@@ -105,6 +117,8 @@ const rawApi = {
   ...integrationsApi,
   ...posthogApi,
   ...plaudApi,
+  ...figmaApi,
+  ...supabaseApi,
   ...bindingAccessApi,
   ...awsApi,
   ...gcpClustersApi,
@@ -113,8 +127,10 @@ const rawApi = {
   ...channelsApi,
   ...shellApi,
   ...instructionsApi,
+  ...webhooksApi,
   ...deviceApi,
   ...browserExtensionsApi,
+  ...vaultApi,
 }
 
 let sessionRejected: (() => void) | null = null
@@ -150,6 +166,9 @@ export const api = instrumentApi(
     // A chat keeps the card of a Trigger deleted since, and the card re-reads it
     // on every focus and shows it as removed.
     if (operation === 'agentGetTrigger' && isNotFound(error)) return
+    // A chip for a pull request the team's GitHub App cannot read re-reads it
+    // every minute and still links to it.
+    if (parsed.code === 'pull_forbidden' || parsed.code === 'pull_not_found') return
 
     reportFrontendError(
       {
@@ -171,7 +190,7 @@ export const api = instrumentApi(
       reportFrontendError({
         source: 'api',
         phase: `${operation}_stalled`,
-        message: `${operation} took ${String(Math.round(elapsedMs / 1000))} seconds to settle.`,
+        message: `${operation} was slow to settle.`,
         apiOperation: operation,
         elapsedMs,
       })

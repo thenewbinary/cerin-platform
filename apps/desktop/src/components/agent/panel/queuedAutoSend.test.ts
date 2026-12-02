@@ -14,6 +14,7 @@ import {
   showTurnQueued,
   syncQueued,
   takeSideSend,
+  usageHoldNotice,
   waitingMessages,
 } from './queuedAutoSend.ts'
 
@@ -140,6 +141,57 @@ test('the strip follows the server queue but keeps what is still being sent', ()
   takeSideSend('side-sync')
 })
 
+// #5430: a queued message the runtime refused was left in the thread as sent, then
+// "Request failed". The server keeps it out of the transcript while it waits.
+test('a message the server still lists as waiting is not in the transcript', () => {
+  const thread = [
+    { id: 'earlier', role: 'assistant' as const, parts: [] },
+    { id: 'refused', role: 'user' as const, parts: [{ type: 'text' as const, text: 'compact' }] },
+  ]
+  const listed = [{ id: 'refused', mine: true, text: 'compact' }]
+  const held = syncQueued(tab({ messages: thread }), listed, {})
+
+  assert.deepEqual(
+    held.messages.map((message) => message.id),
+    ['earlier'],
+  )
+  assert.deepEqual(
+    waitingMessages(held).map((item) => item.id),
+    ['refused'],
+  )
+  // Nothing to drop keeps the transcript as it is, so the sync does not run again.
+  assert.equal(syncQueued(held, listed, {}).messages, held.messages)
+  // A turn that took it keeps it listed until the agent answers, before this tab
+  // sees the turn as running; its bubble stays.
+  assert.deepEqual(
+    syncQueued(tab({ messages: thread }), listed).messages.map((message) => message.id),
+    ['earlier', 'refused'],
+  )
+  // Behind the head, nothing runs, whatever the tab shows.
+  const behind = [{ id: 'ahead', mine: false, text: 'ahead' }, ...listed]
+
+  assert.deepEqual(
+    syncQueued(tab({ messages: thread, streaming: true }), behind).messages.map(
+      (message) => message.id,
+    ),
+    ['earlier'],
+  )
+})
+
+// #4573: a queue held by the usage limit said "Runs after the turn ahead",
+// with no turn ahead. The server says why it holds, and the strip says it once.
+test('a queue held by the usage limit says so, with the reset when known', () => {
+  const held = syncQueued(tab({}), [{ id: 'later', mine: true, text: 'later' }], {
+    until: new Date(Date.now() + 90 * 60_000).toISOString(),
+  })
+
+  assert.equal(usageHoldNotice(held.queueHeld)?.status, 'pending')
+  assert.match(usageHoldNotice(held.queueHeld)?.text ?? '', /usage resets in 1h 30m/)
+  assert.equal(usageHoldNotice({})?.text, 'Out of usage. These run when usage resets.')
+  // An ordinary queue, or one whose hold has lifted, keeps its own copy.
+  assert.equal(usageHoldNotice(syncQueued(held, []).queueHeld), null)
+})
+
 // Tim, Desktop on macOS: a runtime connection dropped mid-turn and the composer
 // showed only Send, which queued, with no Stop. The runtime reported nothing to
 // cancel while a message waited behind a turn the backend still held.
@@ -180,6 +232,18 @@ test('the composer offers Stop through a dropped runtime connection and after th
     ),
     false,
   )
+})
+
+// #4830: a message the usage limit holds waits for the reset, not behind a turn.
+test('a queue held by the usage limit, with nothing running, offers no Stop', () => {
+  const waiting = [{ id: 'later', text: 'later', filePaths: [] }]
+
+  assert.equal(
+    canStopTurn(tab({ runtimeState: status(true), queued: waiting, queueHeld: {} })),
+    false,
+  )
+  // A turn running ahead of it can still be stopped.
+  assert.equal(canStopTurn(tab({ streaming: true, queued: waiting, queueHeld: {} })), true)
 })
 
 test('an outdated runtime blocks Send with why; one that can take it later does not', () => {

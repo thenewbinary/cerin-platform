@@ -1,6 +1,6 @@
 ---
 name: cloudflare
-description: Use Cloudflare API credentials bound in Cerin to inspect or change Cloudflare account resources.
+description: "Cloudflare account resources (DNS, zones, Workers…) via a Cerin-bound API token."
 ---
 
 # cloudflare

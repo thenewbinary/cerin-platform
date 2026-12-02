@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 
 import { SESSION_DRAG_TYPE } from '../../app/workspace/splitLayout'
 import { t } from '../../i18n'
+import { StatusDot } from '../ui/status-dot'
 
 import { BOT_PIN_DRAG_TYPE } from './bot-pin-drag'
 import { previewPinOrder } from './bot-pin-order'
@@ -26,6 +27,23 @@ type Props = {
   onSelect: (key: string) => void
   teamId: string
   children: ReactNode
+}
+
+/** The error mark wins; otherwise the row's gutter dot, as SidebarNavItem draws it. */
+function PinMark({ bot }: { bot: Item }) {
+  const waiting = bot.dot === 'waiting'
+
+  return (
+    <span className="absolute -right-1 top-0">
+      {bot.trailing ??
+        (bot.dot && (
+          <StatusDot
+            tone={waiting ? 'attention' : 'unread'}
+            label={waiting ? t('Needs your input') : t('Unread reply')}
+          />
+        ))}
+    </span>
+  )
 }
 
 /** Pins share the existing personal, team-scoped Favorites store. */
@@ -80,8 +98,8 @@ export function SidebarBotPins({
   const displayPins = previewPinOrder(pins, draggedBot, preview)
   const columns = Math.max(1, Math.min(displayPins.length, availableColumns))
   const rows = Math.max(1, Math.ceil(displayPins.length / columns))
-  const faceSize = Math.min(56, cellWidth - 20)
-  const cellHeight = Math.max(cellWidth, faceSize + 44)
+  const faceSize = Math.min(66, cellWidth - 10)
+  const cellHeight = Math.max(cellWidth, faceSize + 60)
 
   const dropBot = (data: DataTransfer) =>
     bots.find((bot) => bot.key === data.getData(BOT_PIN_DRAG_TYPE))
@@ -175,15 +193,15 @@ export function SidebarBotPins({
                 }}
                 style={{ height: cellHeight }}
                 className={clsx(
-                  'flex w-full flex-col items-center justify-center gap-1 rounded-xl hover:bg-state-hover focus-visible:outline focus-visible:outline-line-focus',
+                  'flex w-full flex-col items-center justify-start gap-2 rounded-xl py-2 hover:bg-state-hover focus-visible:outline focus-visible:outline-line-focus',
                   bot.active && 'bg-state-selected',
                 )}
               >
                 <span className="relative">
                   <BotPinFace item={bot} size={faceSize} />
-                  <span className="absolute -right-1 top-0">{bot.trailing}</span>
+                  <PinMark bot={bot} />
                 </span>
-                <span className="line-clamp-2 w-full break-words px-1 text-center text-[12px] leading-4 text-secondary">
+                <span className="line-clamp-2 w-full shrink-0 break-words px-1 text-center text-[12px] leading-4 text-secondary">
                   {bot.label}
                 </span>
               </button>

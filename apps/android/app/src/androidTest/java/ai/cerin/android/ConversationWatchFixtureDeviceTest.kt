@@ -182,7 +182,7 @@ class ConversationWatchFixtureDeviceTest {
                             androidx.compose.runtime.LaunchedEffect(session) { session.load() }
                             androidx.compose.foundation.layout.Column {
                                 androidx.compose.material3.Text("Synthetic shared conversation")
-                                ai.cerin.android.ui.chat.ConversationMenu(session, store, {})
+                                ai.cerin.android.ui.chat.ConversationMenu(session, store, {}, onOpenDesktop = {}, onOpenConversation = {}, onOpenConnectors = {})
                             }
                         }
                     }

@@ -1,41 +1,38 @@
+/* eslint-disable max-lines -- the chat pane composes its rows; each row source lives in its own hook */
 import { clsx } from 'clsx'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 
 import { api } from '../../api'
 import { t } from '../../i18n'
-import { botIsOnboarding } from '../../lib/agentInputRequests'
 import { runtimeStateOf, subscribeRuntimeStates } from '../../lib/agentRuntimeStates'
 import { runtimeTurnActive } from '../../lib/runtimeExecution'
-import { forgetSessionDesktops, publishSessionDesktops } from '../../lib/sessionDesktops'
 import { makeAttachmentTurn } from '../agent/panel/attachments'
 import { ChatColumn } from '../agent/panel/ChatColumn'
 import { Composer } from '../agent/panel/Composer'
 import { composerDraftKey } from '../agent/panel/composerDrafts'
 import { FileDropZone } from '../agent/panel/FileDropZone'
-import { sessionDesktopsOf } from '../agent/panel/shells'
 import { useConversationRead } from '../agent/panel/useConversationRead'
 import { SessionParticipants } from '../agent/SessionParticipants'
-import { useAgentSessions } from '../sidebar/agentSessions'
 import { HeaderEdge } from '../ui/header-edge'
 import { toast } from '../ui/toast'
 
 import { botOfChannel, ownsBot } from './botChannel'
-import { BotDesktopButton } from './BotDesktopButton'
+import { BotDetailsPanel, ChannelHeading } from './BotDetails'
 import { BotStatusPill } from './BotStatusPill'
-import { BotTaskButton } from './BotTaskButton'
-import { BotTriggers } from './BotTriggers'
 import { ChannelEmptyState } from './ChannelEmptyState'
 import { ChannelMessages } from './ChannelMessages'
-import { ChatHeaderIcon, ReplyingBanner } from './channelParts'
-import { ChannelTitle } from './ChannelTitle'
+import { ReplyingBanner } from './channelParts'
+import { OnboardingConnectorActions } from './OnboardingConnectorActions'
 import { sendingPost, stillSending } from './sendingPosts'
+import { toolApprovalRows } from './toolApprovalRows'
+import { useBotChatCards } from './useBotChatCards'
 import { useBotChatQuestions } from './useBotChatQuestions'
 import { useBotComposerControls } from './useBotComposerControls'
-import { useBotTaskAccess } from './useBotTaskAccess'
+import { useBotDesktops } from './useBotDesktops'
+import { useBotTaskEntry } from './useBotTaskEntry'
 import { useChannel } from './useChannel'
 import { useStickToBottom } from './useStickToBottom'
 
-import type { ChannelFixes } from './ChannelReplyFix'
 import type { AgentMessageReply, AgentPersistedMessage } from '../../api'
 import type { UserInfo } from '../../types'
 import type { ComposerSend } from '../agent/panel/composerMentionChips'
@@ -54,7 +51,7 @@ export function ChannelPane({
   onOpenSession,
   onOpenTask,
   onOpenCerinLink,
-  fixes,
+  onOpenAgentSettings,
 }: {
   teamId: string
   channelId: string
@@ -67,8 +64,8 @@ export function ChannelPane({
   onOpenSession: (sessionId: string) => void
   onOpenTask?: (sessionId: string) => void
   onOpenCerinLink?: (href: string, beside?: boolean) => boolean
-  /** What the workspace lends to repair an agent that could not reply. */
-  fixes?: ChannelFixes
+  /** Opens the settings where the team's computers and their agents are kept. */
+  onOpenAgentSettings?: () => void
 }) {
   const { detail, chat, agents, refresh } = useChannel(teamId, channelId)
 
@@ -84,35 +81,21 @@ export function ChannelPane({
   const bot = botOfChannel(chat)
   const botState = useSyncExternalStore(subscribeRuntimeStates, () => runtimeStateOf(bot))
   const preparingFirstReply = runtimeTurnActive(botState)
-  const firstReplyFailed =
-    detail?.timelineEvents?.some((event) => event.kind === 'agent_reply_failed') ?? false
   const botOwned = ownsBot(teamId, bot, user.id, detail && agents)
-  const lent = { manage: fixes?.onOpenAgentSettings, agents }
-  const controls = useBotComposerControls(teamId, bot, botOwned, user, botState, refresh, lent)
-  const sessions = useAgentSessions(teamId).data
-  const settingUp = sessions?.some((row) => row.sessionId === bot && botIsOnboarding(row))
-  const taskAccess = useBotTaskAccess(teamId, bot, botOwned)
-  const canOpenTask = taskAccess && !settingUp
-  const canOpenBotDesktop =
-    bot !== undefined &&
-    sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !botOwned }).canOpen
+  const lent = { manage: onOpenAgentSettings, agents }
+  const controls = useBotComposerControls(teamId, bot, botOwned, user, refresh, lent)
+  const { canRead, canOpenTask, earlier } = useBotTaskEntry(teamId, bot, botOwned, detail)
 
-  useEffect(() => {
-    if (!bot) return
-    publishSessionDesktops(bot, {
-      ...sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !botOwned }),
-      dock: channelId,
-    })
-
-    return () => forgetSessionDesktops(bot, channelId)
-  }, [bot, teamId, botState, botOwned, channelId])
+  useBotDesktops(teamId, channelId, bot, botState, botOwned)
   const stored = detail?.messages ?? []
   const pending = stillSending(stored, sending)
 
   if (pending !== sending) setSending(pending)
   const messages = [...stored, ...pending]
   const stickToBottom = useStickToBottom(scrollRef, composer)
-  const questions = useBotChatQuestions(teamId, bot, botOwned, onOpenSession)
+  const questions = useBotChatQuestions(teamId, bot, botOwned, onOpenSession, !messages.length)
+  const approvals = toolApprovalRows(teamId, bot, botOwned, botState)
+  const cards = useBotChatCards(teamId, channelId, bot, canRead, onOpenCerinLink)
   const send: ComposerSend = (text, filePaths, mentions, options) => {
     void postDraft(text, filePaths, mentions, options)
 
@@ -176,14 +159,7 @@ export function ChannelPane({
       >
         {titlebarLeading}
         <div className="titlebar-drag flex min-w-0 flex-1 self-stretch items-center gap-2 overflow-hidden text-[13px] font-medium text-secondary">
-          <ChatHeaderIcon faces={chat?.faces} title={title} loading={!chat} />
-          <ChannelTitle
-            bot={bot}
-            title={title}
-            teamId={teamId}
-            canRename={botOwned}
-            onRenamed={refresh}
-          />
+          <ChannelHeading teamId={teamId} chat={chat} title={title} visible={visible} />
           <BotStatusPill
             teamId={teamId}
             botId={bot}
@@ -193,14 +169,6 @@ export function ChannelPane({
             onOpenLink={onOpenCerinLink}
           />
         </div>
-        {bot && <BotTriggers key={bot} teamId={teamId} botId={bot} />}
-        {bot && canOpenTask && (
-          <BotTaskButton
-            provider={agents.find((agent) => agent.sessionId === bot)?.provider}
-            onClick={() => (onOpenTask ?? onOpenSession)(bot)}
-          />
-        )}
-        {bot && canOpenBotDesktop && <BotDesktopButton teamId={teamId} botId={bot} />}
         {/* A Bot's 1:1 chat stays the two of you; a group chat starts from "+" on Bots. */}
         {!bot && (
           <SessionParticipants
@@ -210,7 +178,7 @@ export function ChannelPane({
             title={title}
             currentUserId={user.id}
             canManage={detail?.isOwner === true || detail?.canManage === true}
-            compact={false}
+            onOpenComputers={onOpenAgentSettings}
             channel={
               detail
                 ? {
@@ -224,77 +192,106 @@ export function ChannelPane({
         )}
         {grip}
       </div>
-      <HeaderEdge
-        ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto scrollbar-thin pt-5 selectable"
-      >
-        {/* The column: one box, so its height says when anything below grows, and
+      <HeaderEdge data-takeover-area className="relative flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div
+            ref={scrollRef}
+            className="min-h-0 flex-1 overflow-y-auto scrollbar-thin pt-8 selectable"
+          >
+            {/* The column: one box, so its height says when anything below grows, and
             the one width every row takes, the composer's own. */}
-        <ChatColumn>
-          {detail && messages.length === 0 && (
-            <ChannelEmptyState
-              faces={detail.faces}
-              title={title}
-              bot={Boolean(bot)}
-              preparingFirstReply={preparingFirstReply}
-              firstReplyFailed={firstReplyFailed}
-            />
-          )}
-          {detail && (
-            <ChannelMessages
-              botId={bot}
-              messages={messages}
-              events={detail?.timelineEvents ?? []}
-              agents={agents}
-              viewerId={user.id}
-              teamId={teamId}
-              onOpenSession={onOpenSession}
-              onOpenCerinLink={onOpenCerinLink}
-              channelId={channelId}
-              extraRows={questions.rows}
-              fixes={fixes}
-              onReply={
-                detail.readOnly
-                  ? undefined
-                  : (reply) => {
-                      setReplying(reply)
-                      focusComposer()
-                    }
-              }
-            />
-          )}
-        </ChatColumn>
-      </HeaderEdge>
-      <ChatColumn>
-        {/* Inset past the faces on both sides, so the reply bar and the composer
-            line up with the bubbles: a face and its gap (2.375rem) on each side. */}
-        <div
-          ref={setComposer}
-          className="relative px-[2.375rem]"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && replying && !event.defaultPrevented) setReplying(null)
-          }}
-        >
-          {replying && <ReplyingBanner reply={replying} onCancel={() => setReplying(null)} />}
-          <Composer
-            onSend={send}
-            onStop={() => {}}
-            readOnly={detail?.readOnly === true}
-            pendingSeed={restore}
-            onSeedConsumed={() => setRestore(null)}
-            draftKey={composerDraftKey(teamId, channelId)}
-            dropRegisterRef={dropRef}
-            mentionScope={{
-              teamId,
-              sessionId: channelId,
-              only: { agentIds: agents.map((agent) => agent.sessionId), selfId: user.id },
-            }}
-            placeholder={t('Message {name}', { name: title })}
-            credentialSelector={questions.credentials}
-            {...controls}
-          />
+            <ChatColumn>
+              {/* A Bot already writing its first message needs no introduction. */}
+              {detail && messages.length === 0 && !preparingFirstReply && (
+                <ChannelEmptyState
+                  faces={detail.faces}
+                  title={title}
+                  bot={Boolean(bot)}
+                  banner={questions.banner}
+                  onOpenEarlier={
+                    earlier && bot ? () => (onOpenTask ?? onOpenSession)(bot) : undefined
+                  }
+                />
+              )}
+              {detail && (
+                <ChannelMessages
+                  botId={bot}
+                  messages={messages}
+                  events={detail?.timelineEvents ?? []}
+                  agents={agents}
+                  viewerId={user.id}
+                  teamId={teamId}
+                  onOpenSession={onOpenSession}
+                  onOpenCerinLink={onOpenCerinLink}
+                  channelId={channelId}
+                  extraRows={[...questions.rows, ...approvals, ...cards]}
+                  onReply={
+                    detail.readOnly
+                      ? undefined
+                      : (reply) => {
+                          setReplying(reply)
+                          focusComposer()
+                        }
+                  }
+                />
+              )}
+            </ChatColumn>
+          </div>
+          <ChatColumn>
+            {/* Inset the composer past the faces on both sides. */}
+            <div
+              ref={setComposer}
+              className="relative px-[2.375rem]"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && replying && !event.defaultPrevented) setReplying(null)
+              }}
+            >
+              <Composer
+                aboveStatus={
+                  replying ? (
+                    <ReplyingBanner reply={replying} onCancel={setReplying} />
+                  ) : (
+                    bot &&
+                    botOwned && <OnboardingConnectorActions {...{ teamId, channelId, bot, send }} />
+                  )
+                }
+                onSend={send}
+                onStop={() => {}}
+                readOnly={detail?.readOnly === true}
+                pendingSeed={restore}
+                onSeedConsumed={() => setRestore(null)}
+                draftKey={composerDraftKey(teamId, channelId)}
+                dropRegisterRef={dropRef}
+                mentionScope={{
+                  teamId,
+                  sessionId: channelId,
+                  only: { agentIds: agents.map((agent) => agent.sessionId), selfId: user.id },
+                }}
+                placeholder={t('Message {name}', { name: title })}
+                runtimeControl={controls.runtimeControl}
+              />
+            </div>
+          </ChatColumn>
         </div>
-      </ChatColumn>
+        {bot && (
+          <BotDetailsPanel
+            teamId={teamId}
+            bot={bot}
+            title={title}
+            agents={agents}
+            loading={!detail}
+            owned={botOwned}
+            botState={botState}
+            onOpenTask={canOpenTask ? (onOpenTask ?? onOpenSession) : undefined}
+            onEdited={refresh}
+            onOpenSession={onOpenSession}
+            onOpenLink={onOpenCerinLink}
+            onEditTrigger={(text) => setRestore({ text, nonce: Date.now() })}
+            credentials={questions.credentials}
+            runtime={controls.runtime}
+          />
+        )}
+      </HeaderEdge>
     </FileDropZone>
   )
 }
