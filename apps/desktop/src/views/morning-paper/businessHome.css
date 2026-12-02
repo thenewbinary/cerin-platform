@@ -206,6 +206,165 @@
 .business-home-attention details {
   position: relative;
 }
+/* A decision with who asks, its draft, and its one-click answers. */
+.business-home-decision-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(100%, 340px);
+  padding: 6px 9px 8px 6px;
+  border: 1px solid color-mix(in srgb, rgb(var(--color-line-control)) 70%, transparent);
+  border-radius: 10px;
+  background: rgb(var(--color-surface-raised));
+  transition: border-color 150ms ease;
+}
+.business-home-decision-card:hover,
+.business-home-decision-card:focus-within {
+  border-color: rgb(var(--color-line-focus));
+}
+.business-home-decision-card .business-home-decision {
+  align-items: flex-start;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.business-home-decision-card .business-home-decision > svg {
+  margin-top: 2px;
+}
+.business-home-decision-card .business-home-decision > .business-home-decision-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  white-space: normal;
+}
+.business-home-decision-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: rgb(var(--color-text-tertiary));
+}
+.business-home-decision-meta b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: rgb(var(--color-text-secondary));
+}
+.business-home-decision-meta em {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, rgb(var(--color-line-control)) 70%, transparent);
+  border-radius: 999px;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 14px;
+  color: rgb(var(--color-text-secondary));
+}
+.business-home-decision-question,
+.business-home-decision-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.business-home-decision-question {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: rgb(var(--color-text-primary));
+}
+.business-home-decision-preview {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: rgb(var(--color-text-secondary));
+}
+.business-home-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 28px;
+}
+.business-home-decision-actions button {
+  max-width: 100%;
+  height: 24px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--color-line-control));
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgb(var(--color-text-primary));
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+.business-home-decision-actions button:hover {
+  background: rgb(var(--color-state-hover));
+}
+.business-home-decision-actions button:active {
+  transform: scale(0.97);
+}
+.business-home-decision-actions button:first-child {
+  border-color: rgb(var(--color-action-primary));
+  background: rgb(var(--color-action-primary));
+  color: rgb(var(--color-text-inverse));
+}
+.business-home-decision-actions button:first-child:hover {
+  opacity: 0.9;
+}
+
+/* Scope: the whole of Home, or one Bot and its work. */
+.business-home-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.business-home-scope button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, rgb(var(--color-line-control)) 70%, transparent);
+  border-radius: 999px;
+  font-size: 12px;
+  color: rgb(var(--color-text-tertiary));
+  transition:
+    border-color 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease;
+}
+.business-home-scope button[data-bot] {
+  padding-left: 3px;
+}
+.business-home-scope button:hover {
+  color: rgb(var(--color-text-secondary));
+  border-color: rgb(var(--color-line-control));
+}
+.business-home-scope button[aria-pressed='true'] {
+  border-color: rgb(var(--color-line-control));
+  background: rgb(var(--color-surface-raised));
+  color: rgb(var(--color-text-primary));
+  font-weight: 500;
+}
+.business-home-scope-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* Layout: activity and work share the first row; services and schedules size to their content. */
 .business-home-primary {
@@ -1258,6 +1417,9 @@
   }
   .business-home-decision {
     max-width: 100%;
+  }
+  .business-home-decision-card {
+    width: 100%;
   }
   /* The timeline becomes an ordered list on narrow widths. */
   .business-home-timeline {

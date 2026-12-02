@@ -82,6 +82,7 @@ export function previewStarterBot(target: BotImportTarget, options: StarterBotOp
           connectorNames: options.connectorNames,
           agentRuntime: target.agentRuntime,
           template: template.instructions,
+          starter: options.starter,
         }),
       },
     ],

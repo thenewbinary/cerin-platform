@@ -3,6 +3,8 @@ export type StarterBotOptions = {
   name: string
   locale: string
   connectorNames: string[]
+  /** The working style picked during onboarding; absent for a standard Bot. */
+  starter?: 'coordinate' | 'autonomous' | 'ceo'
 }
 
 export type BotImportSetup = {

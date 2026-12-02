@@ -5,7 +5,7 @@ description: "Operate businesses proactively: intake, org boards, work heartbeat
 
 # CEO & Business Operations Playbook
 
-Use this playbook when acting as a CEO Bot or autonomous operator running one or more active businesses continuously while surfacing only high-leverage decisions to the founder on Business Home. If the founder wants to pressure-test a brand-new idea, product line, or pivot before committing execution resources, run the `office-hours` skill first.
+Use this playbook when acting as a CEO Bot or autonomous operator running one or more active businesses continuously while surfacing only high-leverage decisions to the founder on Business Home. The `office-hours` skill is part of the CEO Bot's inherent mindset — not a separate slash command: whenever the founder floats a brand-new idea, product line, feature wedge, or pivot, naturally shift into `office-hours` interrogation before committing execution resources.
 
 ## 1. Text-First Business Intake
 

@@ -2,13 +2,17 @@ import { CheckCircle2, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { AgentAvatar } from '../../components/agent/AgentAvatar.tsx'
-import { parseChoiceRequest } from '../../components/agent/panel/connectCardModel.ts'
-import { clickOptions, formQuestions } from '../../components/agent/panel/decisionFormModel.ts'
-import { botChatQuestion } from '../../components/channels/botChatQuestion.ts'
 import { t, tKey } from '../../i18n/index.ts'
 import { inboxSource } from '../inbox/inboxItems.ts'
 
-import type { AgentInputRequest } from '../../api/agent-types.ts'
+import {
+  decisionCategoryLabel,
+  extractDecisionMedia,
+  previewDecisionBody,
+  quickDecisionChoices,
+} from './decisionMedia.ts'
+import { DecisionMediaStrip } from './DecisionMediaStrip.tsx'
+
 import type { InboxQuestion } from '../inbox/inboxItems.ts'
 import type { InboxReply } from '../inbox/useInbox.ts'
 
@@ -46,9 +50,10 @@ export function DecisionPulseCard({
   const index = Math.min(selected, rows.length - 1)
   const row = rows[index]
   const source = inboxSource(row)
-  const options = quickChoices(row.request).slice(0, 3)
-  const preview = previewBody(row.request.body)
-  const badge = categoryLabel(row.request.category)
+  const options = quickDecisionChoices(row.request)
+  const preview = previewDecisionBody(row.request.body)
+  const media = extractDecisionMedia(row.request.body)
+  const badge = decisionCategoryLabel(row.request.category)
 
   return (
     <article className="dashboard-tile">
@@ -112,6 +117,7 @@ export function DecisionPulseCard({
               {preview}
             </span>
           )}
+          <DecisionMediaStrip media={media} />
         </span>
       </button>
       <div className="mt-auto flex min-w-0 flex-wrap items-center gap-1.5 pt-4">
@@ -156,35 +162,4 @@ function CardHeader({ count }: { count?: number }) {
       )}
     </div>
   )
-}
-
-function quickChoices(request: AgentInputRequest): string[] {
-  const { part, typed } = botChatQuestion(request)
-  const choice = parseChoiceRequest(part.input)
-
-  if (!choice) return []
-  const questions = formQuestions(choice)
-
-  if (!typed && !questions.some((question) => question.options.length > 0)) return []
-
-  return clickOptions(questions) ?? []
-}
-
-function categoryLabel(category: string): string | null {
-  if (category === 'approval') return t('Approval')
-  if (category === 'integration') return t('Connect')
-  if (category === 'computer') return t('Computer')
-  if (category === 'credential') return t('Credential')
-
-  return null
-}
-
-function previewBody(body: string | undefined): string | null {
-  if (!body) return null
-  const text = body
-    .replaceAll(/[`*_#>]+/g, ' ')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
-
-  return text.length > 0 ? text : null
 }

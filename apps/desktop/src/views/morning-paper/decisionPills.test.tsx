@@ -8,8 +8,7 @@ import type { InboxQuestion } from '../inbox/inboxItems.ts'
 import type { InboxReply } from '../inbox/useInbox.ts'
 
 const dom = new Window()
-
-for (const [key, value] of Object.entries({
+const browser = {
   window: dom,
   document: dom.document,
   navigator: dom.navigator,
@@ -17,7 +16,13 @@ for (const [key, value] of Object.entries({
   Element: dom.Element,
   Node: dom.Node,
   IS_REACT_ACT_ENVIRONMENT: true,
-})) {
+}
+// Put back what was there, so files run after this one get a live document of their own.
+const previous = Object.keys(browser).map(
+  (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+)
+
+for (const [key, value] of Object.entries(browser)) {
   Object.defineProperty(globalThis, key, { configurable: true, value })
 }
 
@@ -28,7 +33,7 @@ mock.module('../../components/agent/AgentAvatar.tsx', () => ({
 const { createRoot } = await import('react-dom/client')
 const { DecisionPulseCard } = await import('./decisionPills.tsx')
 
-test('DecisionPulseCard surfaces approval badge, draft body preview, and 1-click sign-off', async () => {
+test('DecisionPulseCard surfaces approval badge, draft preview, media, and 1-click sign-off', async () => {
   const answers: { row: InboxQuestion; reply: InboxReply }[] = []
   const row: InboxQuestion = {
     conversation: {
@@ -40,7 +45,7 @@ test('DecisionPulseCard surfaces approval badge, draft body preview, and 1-click
       id: 'req-1',
       category: 'approval',
       question: "Post today's launch reel to X & Instagram?",
-      body: '**Caption:** Shipping Cerin v2 today! Asset: `/workspace/out/reel.mp4` via Grokbot.',
+      body: '**Caption:** Shipping Cerin v2 today! ![Cover](https://cdn.example.com/cover.png) Asset: `/workspace/out/reel.mp4` via Grokbot.',
       options: ['Approve & post', 'Edit caption', 'Skip'],
       askedAt: '2026-12-01T12:00:00Z',
     },
@@ -68,6 +73,15 @@ test('DecisionPulseCard surfaces approval badge, draft body preview, and 1-click
     assert.ok(text.includes('Shipping Cerin v2 today!'))
     assert.ok(text.includes('/workspace/out/reel.mp4'))
 
+    const thumbnail = container.querySelector('img')
+
+    assert.equal(thumbnail?.getAttribute('src'), 'https://cdn.example.com/cover.png')
+    assert.equal(thumbnail?.getAttribute('alt'), 'Cover')
+    const chip = container.querySelector('[title="/workspace/out/reel.mp4"]')
+
+    assert.equal(chip?.textContent, 'reel.mp4')
+    assert.equal(container.querySelector('video'), null)
+
     const approve = [...container.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'Approve & post',
     ) as unknown as HTMLElement
@@ -85,5 +99,9 @@ test('DecisionPulseCard surfaces approval badge, draft body preview, and 1-click
     container.remove()
     await dom.happyDOM.close()
     mock.restore()
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else Reflect.deleteProperty(globalThis, key)
+    }
   }
 })
