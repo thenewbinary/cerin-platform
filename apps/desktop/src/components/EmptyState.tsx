@@ -10,6 +10,8 @@ type Props = {
   title: string
   description: ReactNode
   primaryAction?: { label: string; icon?: LucideIcon; onClick: () => void; disabled?: boolean }
+  /** A second way to start, such as from a template. */
+  secondaryAction?: { label: string; icon?: LucideIcon; onClick: () => void; disabled?: boolean }
   /** Rendered only when `onOpenAgentChat` is also provided. */
   agentAction?: { label: string; prompt: string }
   onOpenAgentChat?: (prompt: string, options?: { send?: boolean }) => void
@@ -27,10 +29,12 @@ export function EmptyState({
   title,
   description,
   primaryAction,
+  secondaryAction,
   agentAction,
   onOpenAgentChat,
 }: Props) {
   const PrimaryIcon = primaryAction?.icon
+  const SecondaryIcon = secondaryAction?.icon
   const showAgent = agentAction && onOpenAgentChat
 
   return (
@@ -42,12 +46,23 @@ export function EmptyState({
           {description}
         </div>
       </div>
-      {(primaryAction ?? showAgent) && (
+      {(primaryAction ?? secondaryAction ?? showAgent) && (
         <div className="mt-1 flex items-center gap-2">
           {primaryAction && (
             <Button size="sm" onClick={primaryAction.onClick} disabled={primaryAction.disabled}>
               {PrimaryIcon && <PrimaryIcon className="h-3.5 w-3.5" strokeWidth={1.8} />}
               {primaryAction.label}
+            </Button>
+          )}
+          {secondaryAction && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={secondaryAction.onClick}
+              disabled={secondaryAction.disabled}
+            >
+              {SecondaryIcon && <SecondaryIcon className="h-3.5 w-3.5" strokeWidth={1.8} />}
+              {secondaryAction.label}
             </Button>
           )}
           {showAgent && (

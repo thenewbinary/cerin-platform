@@ -151,6 +151,10 @@ export const appApi = {
   dashboardsFormerMembers: (teamId: string) => window.api.dashboardsFormerMembers(teamId),
   dashboardsCreate: (teamId: string, input: import('../dashboards/schema').CreateDashboardInput) =>
     window.api.dashboardsCreate(teamId, input),
+  dashboardsCreateSocialCommandCenter: (
+    teamId: string,
+    input: import('../dashboards/schema').CreateFromTemplateInput,
+  ) => window.api.dashboardsCreateSocialCommandCenter(teamId, input),
   dashboardsGet: (teamId: string, dashboardId: string, viewRange?: DashboardViewRange) =>
     window.api.dashboardsGet(teamId, dashboardId, viewRange),
   dashboardsUpdate: (

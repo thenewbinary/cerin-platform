@@ -5,7 +5,9 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n/index.ts'
 
 import { createCerinDashboard } from './helpers'
+import { writesTeam } from './visibility'
 
+import type { TeamRole } from '../../types'
 import type {
   DashboardViewRange,
   CerinDashboard,
@@ -27,6 +29,8 @@ type Args = {
     d: { dashboardId: string; dashboardName: string; viewRange?: DashboardViewRange } | null,
   ) => void
   onOpenAgentChat: OpenAgentChat
+  /** Shares a template page with the team when the role may write team dashboards. */
+  role: TeamRole | undefined
   setDashboardToDelete: Dispatch<SetStateAction<CerinDashboard | null>>
   setCustomRange: Dispatch<SetStateAction<{ periodStart: string; periodEnd: string } | null>>
 }
@@ -42,6 +46,7 @@ export function useDashboardActions({
   loadDetail,
   onDashboardOpened,
   onOpenAgentChat,
+  role,
   setDashboardToDelete,
   setCustomRange,
 }: Args) {
@@ -78,6 +83,28 @@ export function useDashboardActions({
       setCreating(false)
     }
   }, [teamId, dashboards.length, onDashboardOpened, setDashboards])
+
+  const [creatingTemplate, setCreatingTemplate] = useState(false)
+  const creatingTemplateRef = useRef(false)
+
+  const createSocialCommandCenter = useCallback(async () => {
+    if (creatingTemplateRef.current) return
+    creatingTemplateRef.current = true
+    setCreatingTemplate(true)
+    try {
+      const { dashboard } = await api.dashboardsCreateSocialCommandCenter(teamId, {
+        visibility: writesTeam(role) ? 'team' : 'personal',
+      })
+
+      setDashboards((prev) => [dashboard, ...prev])
+      onDashboardOpened?.({ dashboardId: dashboard.id, dashboardName: dashboard.name })
+    } catch (err) {
+      toast.apiError(t('Could not create the Social Command Center'), err)
+    } finally {
+      creatingTemplateRef.current = false
+      setCreatingTemplate(false)
+    }
+  }, [teamId, role, onDashboardOpened, setDashboards])
 
   const deleteDashboard = useCallback(
     async (dashboard: CerinDashboard) => {
@@ -134,8 +161,10 @@ export function useDashboardActions({
   return {
     refreshing,
     creating,
+    creatingTemplate,
     openPanelAssistant,
     createDashboard,
+    createSocialCommandCenter,
     deleteDashboard,
     refreshAll,
     applyDate,

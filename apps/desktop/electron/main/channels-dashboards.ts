@@ -14,6 +14,8 @@ export const dashboardChannels = {
     atlas.dashboardsFormerMembers(teamId),
   'dashboards:create': (_e: unknown, teamId: string, input: unknown) =>
     atlas.dashboardsCreate(teamId, input),
+  'dashboards:create-social-command-center': (_e: unknown, teamId: string, input: unknown) =>
+    atlas.dashboardsCreateSocialCommandCenter(teamId, input),
   'dashboards:get': (
     _e: unknown,
     teamId: string,

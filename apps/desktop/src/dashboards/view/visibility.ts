@@ -10,7 +10,8 @@ import type { DashboardVisibility, CerinDashboard } from '../schema'
  */
 type Owned = Pick<CerinDashboard, 'createdBy' | 'visibility'>
 
-const writesTeam = (role: TeamRole | undefined) => role === 'ADMINISTRATOR' || role === 'EDITOR'
+export const writesTeam = (role: TeamRole | undefined) =>
+  role === 'ADMINISTRATOR' || role === 'EDITOR'
 
 export function isPersonal(dashboard: Pick<CerinDashboard, 'visibility'>): boolean {
   return dashboard.visibility === 'personal'

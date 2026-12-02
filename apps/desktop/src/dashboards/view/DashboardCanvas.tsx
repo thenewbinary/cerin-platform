@@ -2,6 +2,7 @@ import { Loader2, Plus } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
+import { agentUpdatePrompt, panelActionPrompt } from '../agentPanel'
 import { PanelCard } from '../PanelCard'
 
 import type { CerinDashboardDetail, DashboardPanel, OpenAgentChat } from '../schema'
@@ -14,6 +15,9 @@ type Props = {
   selectedId: string
   panels: DashboardPanel[]
   busyPanels: Set<string>
+  /** Agent panels whose Bot was just asked to update and has not reported yet. */
+  pendingAgentPanels: Set<string>
+  onAskBotUpdate: (panel: DashboardPanel) => void
   refreshing: boolean
   editingLayout: boolean
   dragFromRef: RefObject<number | null>
@@ -36,6 +40,8 @@ export function DashboardCanvas({
   selectedId,
   panels,
   busyPanels,
+  pendingAgentPanels,
+  onAskBotUpdate,
   refreshing,
   editingLayout,
   dragFromRef,
@@ -95,6 +101,11 @@ export function DashboardCanvas({
         </div>
       ) : (
         <>
+          {detail.dashboard.description && (
+            <p className="mb-4 max-w-3xl text-[13px] leading-relaxed text-secondary">
+              {detail.dashboard.description}
+            </p>
+          )}
           {/* Masonry via CSS columns: each column stacks its cards to content
               height, so a short scalar tile never leaves a row-height gap
               under itself the way a grid row (sized by its tallest card)
@@ -104,7 +115,8 @@ export function DashboardCanvas({
               <div
                 key={panel.id}
                 id={`dashboard-panel-${panel.id}`}
-                className="mb-3 break-inside-avoid"
+                // A full-width panel (a Custom Page's calendar or brief) spans both columns.
+                className={`mb-3 break-inside-avoid ${panel.span === 'full' ? '[column-span:all]' : ''}`}
                 onDragOver={
                   editingLayout
                     ? (e) => {
@@ -119,6 +131,7 @@ export function DashboardCanvas({
                   teamId={detail.dashboard.teamId}
                   viewTimeRange={detail.viewTimeRange ?? detail.dashboard.timeRange}
                   loading={refreshing || busyPanels.has(panel.id)}
+                  botUpdating={pendingAgentPanels.has(panel.id)}
                   onExecute={onExecutePanel}
                   onEdit={(p) => setEditor({ panel: p })}
                   onDelete={setPanelToDelete}
@@ -128,6 +141,13 @@ export function DashboardCanvas({
                       `About the panel "${p.title}" (panel ID "${p.id}") on dashboard ID "${selectedId}": `,
                       { send: false },
                     )
+                  }
+                  onAskBotUpdate={(p) => {
+                    onAskBotUpdate(p)
+                    onOpenAgentChat(agentUpdatePrompt(p, selectedId))
+                  }}
+                  onPanelAction={(p, prompt, options) =>
+                    onOpenAgentChat(panelActionPrompt(p, selectedId, prompt), options)
                   }
                   dragHandleProps={
                     editingLayout

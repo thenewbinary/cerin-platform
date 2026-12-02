@@ -13,12 +13,14 @@ import { memo, useState } from 'react'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../components/ui/menu'
 import { t } from '../i18n'
 
+import { isAgentPanel, isAlertable } from './agentPanel'
+import { AgentPanelEmpty, ProvenanceFooter } from './AgentPanelParts'
 import { NoAgentNotice } from './NoAgentNotice'
 import { panelDisplay, panelNotice } from './panelDisplay'
 import { PanelOutputView } from './PanelOutputView'
 import { ScriptErrorModal } from './ScriptErrorModal'
 
-import type { DashboardPanel, DashboardPanelOutput, CerinDashboard } from './schema'
+import type { DashboardPanel, DashboardPanelOutput, CerinDashboard, OpenAgentChat } from './schema'
 import type { HTMLAttributes } from 'react'
 
 // Users' saved column widths and sort are stored under this key; changing it resets them.
@@ -30,11 +32,17 @@ type Props = {
   teamId: string
   viewTimeRange?: CerinDashboard['timeRange']
   loading?: boolean
+  /** The panel's Bot was asked to update and has not reported yet. */
+  botUpdating?: boolean
   onExecute: (panel: DashboardPanel) => void
   onEdit: (panel: DashboardPanel) => void
   onDelete: (panel: DashboardPanel) => void
   onConfigureAlert: (panel: DashboardPanel) => void
   onAskAgent: (panel: DashboardPanel) => void
+  /** Asks the panel's Bot to report again; only agent panels offer it. */
+  onAskBotUpdate?: (panel: DashboardPanel) => void
+  /** A button inside the output (Approve, Remix hook…) sends its request about this panel. */
+  onPanelAction?: (panel: DashboardPanel, ...args: Parameters<OpenAgentChat>) => void
   dragHandleProps?: HTMLAttributes<HTMLButtonElement>
 }
 
@@ -49,12 +57,27 @@ function Body({
   panel,
   teamId,
   lastSuccessfulOutput,
-}: {
-  panel: DashboardPanel
-  teamId: string
+  onAskBotUpdate,
+  onPanelAction,
+}: Pick<Props, 'panel' | 'teamId' | 'onAskBotUpdate' | 'onPanelAction'> & {
   lastSuccessfulOutput: DashboardPanelOutput | null
 }) {
   const snap = panel.currentSnapshot
+  const onAction: OpenAgentChat | undefined =
+    onPanelAction && ((prompt, options) => onPanelAction(panel, prompt, options))
+
+  // An agent panel has no script to run or fail: it shows the Bot's last report, or waits for one.
+  if (isAgentPanel(panel)) {
+    return lastSuccessfulOutput ? (
+      <PanelOutputView
+        output={lastSuccessfulOutput}
+        storageKey={tableStorageKey(panel.id)}
+        onAction={onAction}
+      />
+    ) : (
+      <AgentPanelEmpty onAskUpdate={onAskBotUpdate && (() => onAskBotUpdate(panel))} />
+    )
+  }
 
   if (!snap || snap.status === 'running' || snap.status === 'failed') {
     const notice = panelNotice(snap)
@@ -70,7 +93,11 @@ function Body({
     return lastSuccessfulOutput ? (
       <>
         {stated && <div className="mb-2 text-[12px] text-status-warning">{stated}</div>}
-        <PanelOutputView output={lastSuccessfulOutput} storageKey={tableStorageKey(panel.id)} />
+        <PanelOutputView
+          output={lastSuccessfulOutput}
+          storageKey={tableStorageKey(panel.id)}
+          onAction={onAction}
+        />
       </>
     ) : (
       <div className="flex h-40 flex-col items-center justify-center gap-2 px-4 text-center text-[12px] text-tertiary">
@@ -88,7 +115,13 @@ function Body({
 
   // Keyed by panel, not by snapshot: a re-run must not reset the widths the
   // user dragged on this panel's columns.
-  return <PanelOutputView output={snap.output} storageKey={tableStorageKey(panel.id)} />
+  return (
+    <PanelOutputView
+      output={snap.output}
+      storageKey={tableStorageKey(panel.id)}
+      onAction={onAction}
+    />
+  )
 }
 
 export const PanelCard = memo(
@@ -97,22 +130,30 @@ export const PanelCard = memo(
     teamId,
     viewTimeRange,
     loading = false,
+    botUpdating = false,
     onExecute,
     onEdit,
     onDelete,
     onConfigureAlert,
     onAskAgent,
+    onAskBotUpdate,
+    onPanelAction,
     dragHandleProps,
   }: Props) => {
     const [errorOpen, setErrorOpen] = useState(false)
-    const { snapshot: lastSuccessful, rangeLabel } = panelDisplay(panel, viewTimeRange)
+    const agent = isAgentPanel(panel)
+    const display = panelDisplay(panel, viewTimeRange)
+    const lastSuccessful = display.snapshot
+    // A Bot's report is not tied to the dashboard's date range.
+    const rangeLabel = agent ? null : display.rangeLabel
+    const failed = !agent && panel.currentSnapshot?.status === 'failed'
     const subtitle = outputSubtitle(lastSuccessful?.output ?? null)
     const snapshotLoading = loading || panel.currentSnapshot?.status === 'running'
     const hasStaleOutput = Boolean(lastSuccessful?.output)
 
     return (
       <div className="flex flex-col overflow-hidden rounded-lg border border-line-control bg-state-selected">
-        <div className="flex items-center gap-2 border-b border-line-control px-3 py-2">
+        <div className="flex items-center gap-2 border-b border-line-control/60 px-3 py-2">
           {dragHandleProps && (
             <button
               type="button"
@@ -148,22 +189,37 @@ export const PanelCard = memo(
               >
                 {t('Ask in a task')}
               </MenuItem>
-              <MenuItem
-                icon={<RefreshCw className="h-3.5 w-3.5" />}
-                disabled={snapshotLoading}
-                onClick={() => onExecute(panel)}
-              >
-                {t('Refresh')}
-              </MenuItem>
-              <MenuItem
-                icon={<Bell className="h-3.5 w-3.5" />}
-                onClick={() => onConfigureAlert(panel)}
-              >
-                {t('Configure alert')}
-              </MenuItem>
-              <MenuItem icon={<Pencil className="h-3.5 w-3.5" />} onClick={() => onEdit(panel)}>
-                {t('Edit script')}
-              </MenuItem>
+              {agent ? (
+                onAskBotUpdate && (
+                  <MenuItem
+                    icon={<RefreshCw className="h-3.5 w-3.5" />}
+                    onClick={() => onAskBotUpdate(panel)}
+                  >
+                    {t('Ask Bot to update')}
+                  </MenuItem>
+                )
+              ) : (
+                <MenuItem
+                  icon={<RefreshCw className="h-3.5 w-3.5" />}
+                  disabled={snapshotLoading}
+                  onClick={() => onExecute(panel)}
+                >
+                  {t('Refresh')}
+                </MenuItem>
+              )}
+              {isAlertable(panel) && (
+                <MenuItem
+                  icon={<Bell className="h-3.5 w-3.5" />}
+                  onClick={() => onConfigureAlert(panel)}
+                >
+                  {t('Configure alert')}
+                </MenuItem>
+              )}
+              {!agent && (
+                <MenuItem icon={<Pencil className="h-3.5 w-3.5" />} onClick={() => onEdit(panel)}>
+                  {t('Edit script')}
+                </MenuItem>
+              )}
               <MenuItem
                 destructive
                 icon={<Trash2 className="h-3.5 w-3.5" />}
@@ -173,7 +229,7 @@ export const PanelCard = memo(
               </MenuItem>
             </MenuContent>
           </Menu>
-          {panel.currentSnapshot?.status === 'failed' && (
+          {failed && (
             <button
               type="button"
               title={t('View error log')}
@@ -183,6 +239,15 @@ export const PanelCard = memo(
             >
               <AlertTriangle className="h-4 w-4" />
             </button>
+          )}
+          {agent && botUpdating && (
+            <span
+              role="status"
+              className="flex shrink-0 items-center gap-1.5 text-[11px] text-tertiary"
+            >
+              <span className="size-1.5 animate-pulse rounded-full bg-action-primary" />
+              {t('Bot updating…')}
+            </span>
           )}
           {snapshotLoading && (
             <div className="h-3 w-3 animate-spin rounded-full border-2 border-line-control border-t-action-primary" />
@@ -195,9 +260,12 @@ export const PanelCard = memo(
             panel={panel}
             teamId={teamId}
             lastSuccessfulOutput={lastSuccessful?.output ?? null}
+            onAskBotUpdate={onAskBotUpdate}
+            onPanelAction={onPanelAction}
           />
         </div>
-        {panel.currentSnapshot?.status === 'failed' && (
+        {agent && lastSuccessful?.output && <ProvenanceFooter snapshot={lastSuccessful} />}
+        {failed && panel.currentSnapshot && (
           <ScriptErrorModal
             open={errorOpen}
             panel={panel}

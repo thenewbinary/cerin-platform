@@ -20,7 +20,11 @@ export type DashboardViewRange =
   | { preset: DashboardRangePreset }
   | { periodStart: string; periodEnd: string; granularity?: DashboardGranularity }
 
-export type DashboardPanelKind = 'chart' | 'scalar' | 'table'
+export type DashboardPanelKind = 'chart' | 'scalar' | 'table' | 'status_list' | 'feed' | 'brief'
+/** Where a panel's data comes from: its stored script, its Bot's reports, or Cerin itself. */
+export type DashboardPanelSourceMode = 'script' | 'agent' | 'live'
+export type DashboardPanelLiveWidget = 'decisions' | 'board_queue' | 'bot_schedule'
+export type DashboardPanelSpan = 'half' | 'full'
 export type PanelSnapshotStatus = 'running' | 'complete' | 'failed'
 export type PanelSnapshotErrorKind =
   | 'timeout'
@@ -65,6 +69,66 @@ export type DashboardPanelOutput =
       columns: { key: string; label?: string; numeric?: boolean }[]
       rows: Record<string, string | number | null>[]
     }
+  | {
+      kind: 'status_list'
+      title: string
+      items: DashboardStatusListItem[]
+    }
+  | {
+      kind: 'feed'
+      title: string
+      view: 'calendar' | 'cards' | 'list' | 'media'
+      items: DashboardFeedItem[]
+    }
+  | {
+      kind: 'brief'
+      title: string
+      headline?: string
+      bodyMarkdown: string
+      highlights?: { label: string; value: string; tone?: DashboardBriefTone }[]
+      sources?: { label: string; count?: number; url?: string }[]
+    }
+
+export type DashboardStatusListItem = {
+  id: string
+  label: string
+  sublabel?: string
+  status: 'ok' | 'warn' | 'error' | 'pending'
+  value?: string
+  url?: string
+}
+
+export type DashboardFeedItem = {
+  id: string
+  title: string
+  summary?: string
+  channel?: string
+  status?: string
+  scheduledAt?: string
+  publishedAt?: string
+  author?: string
+  metrics?: Record<string, string | number>
+  url?: string
+  mediaUrl?: string
+  tags?: string[]
+  format?: 'reel' | 'tiktok' | 'short' | 'carousel' | 'thread' | 'post'
+  aspectRatio?: '9:16' | '4:5' | '16:9' | '1:1'
+  durationSec?: number
+  slideCount?: number
+  outlierMultiplier?: number
+  unread?: boolean
+}
+
+export type DashboardBriefTone = 'neutral' | 'positive' | 'warn' | 'negative'
+
+/** Who reported an agent-mode snapshot, and from where. */
+export type DashboardPanelProvenance = {
+  source: DashboardPanelSourceMode
+  reportedByBotId?: string
+  reportedByUserId?: string
+  sourceUrls?: string[]
+  note?: string
+}
 
 export type DashboardPanelSnapshot = {
   id: string
@@ -79,6 +143,8 @@ export type DashboardPanelSnapshot = {
   finishedAt: string | null
   status: PanelSnapshotStatus
   output: DashboardPanelOutput | null
+  /** Absent from a backend that predates agent-reported panels. */
+  provenance?: DashboardPanelProvenance | null
   error: { message: string; kind: PanelSnapshotErrorKind } | null
   runtimeId: string | null
   sandboxId: string | null
@@ -98,6 +164,12 @@ export type DashboardPanel = {
   dashboardId: string
   title: string
   kind: DashboardPanelKind
+  /** Absent from a backend that predates agent-reported panels: every panel was a script. */
+  sourceMode?: DashboardPanelSourceMode
+  /** What the owning Bot gathers and reports for an agent panel. */
+  agentPrompt?: string | null
+  liveWidget?: DashboardPanelLiveWidget | null
+  span?: DashboardPanelSpan
   scriptVersion: number
   code: string
   versions: DashboardPanelVersionMeta[]
@@ -126,6 +198,12 @@ export type CerinDashboard = {
   id: string
   teamId: string
   name: string
+  /** Custom Page fields; absent from a backend that predates them. */
+  description?: string | null
+  icon?: string | null
+  pinnedToSidebar?: boolean
+  template?: string | null
+  ownerBotSessionId?: string | null
   layout: CerinDashboardLayoutItem[]
   // Saved default / scheduled range. Browsing uses request-local view parameters.
   timeRange: { periodStart: string; periodEnd: string; granularity: DashboardGranularity | null }
@@ -185,6 +263,14 @@ export type CreateDashboardInput = {
   timeRange: DashboardTimeRangeInput
   rangePreset?: DashboardRangePreset
   visibility?: DashboardVisibility
+}
+
+/** A Custom Page from a template; the backend names, describes and pins it. */
+export type CreateFromTemplateInput = {
+  name?: string
+  ownerBotSessionId?: string
+  visibility?: DashboardVisibility
+  pinnedToSidebar?: boolean
 }
 
 export type UpdateDashboardInput = {

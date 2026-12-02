@@ -4,6 +4,8 @@ import { api } from '../../api'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n/index.ts'
 
+import { useDetailRefresh } from './useDetailRefresh'
+
 import type { DashboardViewRange, CerinDashboard, CerinDashboardDetail } from '../schema'
 
 type Args = {
@@ -34,6 +36,9 @@ export function useDashboardData({
   const [detailError, setDetailError] = useState(false)
   const [loading, setLoading] = useState(false)
   const loadSeq = useRef(0)
+  // Visible loads in flight; a background poll must not supersede one, or its
+  // discarded result would also skip clearing the loading flag.
+  const foregroundLoads = useRef(0)
   const viewKey = JSON.stringify([teamId, selectedId, viewRange])
   const viewKeyRef = useRef(viewKey)
 
@@ -108,12 +113,14 @@ export function useDashboardData({
       // A stale action must not invalidate, start, or apply a load for a
       // dashboard that is no longer intended to be selected.
       if (selectedIdRef.current !== id || viewKeyRef.current !== viewKey) return
+      if (opts?.silent && foregroundLoads.current > 0) return
 
       // Discard a slow response if a newer load (dashboard switch, date change,
       // poll) started after it, so an earlier request can't clobber fresher data.
       const seq = ++loadSeq.current
 
       if (!opts?.silent) {
+        foregroundLoads.current += 1
         setDetailError(false)
         setLoad(true)
       }
@@ -146,6 +153,7 @@ export function useDashboardData({
           setDetailError(true)
         }
       } finally {
+        if (!opts?.silent) foregroundLoads.current -= 1
         if (
           seq === loadSeq.current &&
           selectedIdRef.current === id &&
@@ -185,6 +193,8 @@ export function useDashboardData({
     }
   }, [selectedId, loadDetail, setLoad])
 
+  const live = useDetailRefresh({ detail, selectedId, refreshKey, loadDetail })
+
   // Panel scripts run asynchronously on an agent runtime. Poll while any panel is
   // still running.
   useEffect(() => {
@@ -208,5 +218,6 @@ export function useDashboardData({
     setDetailError,
     loading,
     loadDetail,
+    ...live,
   }
 }
