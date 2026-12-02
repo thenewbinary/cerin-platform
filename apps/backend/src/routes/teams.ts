@@ -43,6 +43,7 @@ import { knowledgeRoutes } from '@/routes/knowledge'
 import { larkInstallationsRoutes } from '@/routes/lark-installations'
 import { linearWorkspacesRoutes } from '@/routes/linear-workspaces'
 import { linodeAccountsRoutes } from '@/routes/linode-accounts'
+import { modelRouterRoutes } from '@/routes/model-router'
 import { monitoringRoutes } from '@/routes/monitoring'
 import { onpremClustersRoutes } from '@/routes/onprem-clusters'
 import { permissionGrantProposalsRoutes } from '@/routes/permission-grant-proposals'
@@ -269,6 +270,7 @@ teamScoped.route('/google-oauth-client', googleOAuthClientRoutes)
 teamScoped.route('/connectors', teamConnectorsRoutes)
 teamScoped.route('/connector-oauth', connectorOAuthRoutes)
 teamScoped.route('/monitoring', monitoringRoutes)
+teamScoped.route('/model-router', modelRouterRoutes)
 teamScoped.route('/file-transfers', fileTransfersRoutes)
 teamScoped.route('/skills', teamSkillsRoutes)
 teamScoped.route('/database-connections', databaseConnectionsRoutes)

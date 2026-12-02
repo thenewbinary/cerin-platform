@@ -15,6 +15,7 @@ import { coreConfig } from './config/core'
 import { dashboardsConfig } from './config/dashboards'
 import { meetingsConfig } from './config/meetings'
 import { messagingConfig } from './config/messaging'
+import { modelRouterConfig } from './config/model-router'
 import { otelConfig } from './config/otel'
 import { platformConfig } from './config/platform'
 import { storageConfig } from './config/storage'
@@ -37,6 +38,7 @@ export const config = {
   cli: cliConfig(),
   dashboards: dashboardsConfig(),
   box: boxConfig(),
+  modelRouter: modelRouterConfig(),
   voice: voiceConfig(),
   meetings: meetingsConfig(),
 }

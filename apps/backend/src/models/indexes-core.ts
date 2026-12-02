@@ -1,4 +1,5 @@
 import { userAvatars } from '@/lib/identity/avatar-upload'
+import { teamModelCredits } from '@/lib/model-router/team-credits'
 import {
   cerinDashboards,
   dashboardPanelAlerts,
@@ -250,5 +251,10 @@ export async function setupCoreIndexes(): Promise<void> {
   await userAvatars().createIndex(
     { userId: 1, hash: 1 },
     { unique: true, name: 'user_avatars_user_hash' },
+  )
+  // One encrypted Cerin Model Router credit ledger per team.
+  await teamModelCredits().createIndex(
+    { teamId: 1 },
+    { unique: true, name: 'team_model_credits_team_unique' },
   )
 }
