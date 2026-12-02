@@ -5,6 +5,9 @@ import { Table } from '../components/Table'
 import { t } from '../i18n'
 
 import { DashboardPanelChart } from './DashboardPanelChart'
+import { BriefView } from './outputs/BriefView'
+import { FeedView } from './outputs/FeedView'
+import { StatusListView } from './outputs/StatusListView'
 
 import type { DashboardPanelOutput } from './schema'
 import type { Column } from '../components/Table'
@@ -115,6 +118,9 @@ export const PanelOutputView = memo(
     if (output.kind === 'scalar') return <ScalarView output={output} />
     if (output.kind === 'table')
       return <TableView output={output} storageKey={storageKey} fill={fill} />
+    if (output.kind === 'status_list') return <StatusListView output={output} />
+    if (output.kind === 'feed') return <FeedView output={output} />
+    if (output.kind === 'brief') return <BriefView output={output} />
     // chart
     const payload = tryParseChartPayload(output)
 

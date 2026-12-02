@@ -21,6 +21,9 @@ const PANEL_KINDS = [
   { value: 'chart', label: t('Chart') },
   { value: 'scalar', label: t('Scalar') },
   { value: 'table', label: t('Table') },
+  { value: 'status_list', label: t('Status list') },
+  { value: 'feed', label: t('Feed') },
+  { value: 'brief', label: t('Brief') },
 ]
 
 const STARTERS: Record<DashboardPanelKind, string> = {
@@ -47,6 +50,28 @@ emit({ kind: 'scalar', title: 'Total spend', value: 17442, unit: 'usd', deltaPct
   title: 'By service',
   columns: [{ key: 'name' }, { key: 'usd', label: 'USD', numeric: true }],
   rows: [{ name: 'cpx32', usd: 970 }, { name: 'cpx22', usd: 540 }],
+});
+`,
+  status_list: `emit({
+  kind: 'status_list',
+  title: 'Accounts',
+  items: [{ id: 'x', label: 'X', sublabel: '@cerin', status: 'ok', value: 'Connected' }],
+});
+`,
+  feed: `// view: 'calendar' | 'cards' | 'list'
+emit({
+  kind: 'feed',
+  title: 'Upcoming posts',
+  view: 'calendar',
+  items: [{ id: '1', title: 'Launch thread', channel: 'x', status: 'scheduled', scheduledAt: '2026-07-01T15:00:00Z' }],
+});
+`,
+  brief: `emit({
+  kind: 'brief',
+  title: 'Weekly brief',
+  headline: 'Engagement is up this week',
+  bodyMarkdown: '- Two posts beat the average\\n- Reply to the open DMs',
+  highlights: [{ label: 'Engagement', value: '+12%', tone: 'positive' }],
 });
 `,
 }

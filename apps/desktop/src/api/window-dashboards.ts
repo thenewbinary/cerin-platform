@@ -2,6 +2,7 @@ import type {
   CerinDashboard,
   CerinDashboardDetail,
   CreateDashboardInput,
+  CreateFromTemplateInput,
   CreatePanelInput,
   DashboardPanel,
   DashboardPanelAlert,
@@ -22,6 +23,10 @@ export type WindowDashboardsApi = {
   homeCalendar(teamId: string): Promise<HomeCalendarReading>
   dashboardsFormerMembers(teamId: string): Promise<CerinDashboard[]>
   dashboardsCreate(teamId: string, input: CreateDashboardInput): Promise<CerinDashboard>
+  dashboardsCreateSocialCommandCenter(
+    teamId: string,
+    input: CreateFromTemplateInput,
+  ): Promise<{ dashboard: CerinDashboard; panels: DashboardPanel[] }>
   dashboardsGet(
     teamId: string,
     dashboardId: string,

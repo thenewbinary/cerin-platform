@@ -2,6 +2,7 @@ import { Loader2, Plus } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
+import { agentUpdatePrompt } from '../agentPanel'
 import { PanelCard } from '../PanelCard'
 
 import type { CerinDashboardDetail, DashboardPanel, OpenAgentChat } from '../schema'
@@ -95,6 +96,11 @@ export function DashboardCanvas({
         </div>
       ) : (
         <>
+          {detail.dashboard.description && (
+            <p className="mb-4 max-w-3xl text-[13px] leading-relaxed text-secondary">
+              {detail.dashboard.description}
+            </p>
+          )}
           {/* Masonry via CSS columns: each column stacks its cards to content
               height, so a short scalar tile never leaves a row-height gap
               under itself the way a grid row (sized by its tallest card)
@@ -104,7 +110,8 @@ export function DashboardCanvas({
               <div
                 key={panel.id}
                 id={`dashboard-panel-${panel.id}`}
-                className="mb-3 break-inside-avoid"
+                // A full-width panel (a Custom Page's calendar or brief) spans both columns.
+                className={`mb-3 break-inside-avoid ${panel.span === 'full' ? '[column-span:all]' : ''}`}
                 onDragOver={
                   editingLayout
                     ? (e) => {
@@ -129,6 +136,7 @@ export function DashboardCanvas({
                       { send: false },
                     )
                   }
+                  onAskBotUpdate={(p) => onOpenAgentChat(agentUpdatePrompt(p, selectedId))}
                   dragHandleProps={
                     editingLayout
                       ? {

@@ -4,6 +4,7 @@ import { awsApi } from './api/aws-api.ts'
 import { bindingAccessApi } from './api/binding-access-api.ts'
 import { browserExtensionsApi } from './api/browser-extensions-api.ts'
 import { browserProfilesApi } from './api/browser-profiles-api.ts'
+import { businessContextApi } from './api/business-context-api.ts'
 import { channelsApi } from './api/channels-api.ts'
 import { cloudflareApi } from './api/cloudflare-api.ts'
 import { cloudflarePagesApi } from './api/cloudflare-pages-api.ts'
@@ -42,6 +43,7 @@ import type { WindowAppApi } from './api/window-app.ts'
 import type { WindowAwsApi } from './api/window-aws.ts'
 import type { WindowBindingAccessApi } from './api/window-binding-access.ts'
 import type { WindowBrowserExtensionsApi } from './api/window-browser-extensions.ts'
+import type { WindowBusinessContextApi } from './api/window-business-context.ts'
 import type { WindowChannelsApi } from './api/window-channels.ts'
 import type { WindowCloudflarePagesApi } from './api/window-cloudflare-pages.ts'
 import type { WindowCloudflareApi } from './api/window-cloudflare.ts'
@@ -104,6 +106,7 @@ declare global {
       WindowShellApi &
       WindowInstructionsApi &
       WindowWebhooksApi &
+      WindowBusinessContextApi &
       WindowDeviceApi &
       WindowBrowserExtensionsApi &
       WindowBrowserProfilesApi &
@@ -135,6 +138,7 @@ const rawApi = {
   ...shellApi,
   ...instructionsApi,
   ...webhooksApi,
+  ...businessContextApi,
   ...deviceApi,
   ...browserExtensionsApi,
   ...browserProfilesApi,

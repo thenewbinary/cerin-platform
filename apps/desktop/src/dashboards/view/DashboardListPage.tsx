@@ -1,4 +1,4 @@
-import { LayoutGrid, Plus } from 'lucide-react'
+import { CalendarDays, LayoutGrid, Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -30,6 +30,8 @@ type Props = {
   dashboardToDelete: CerinDashboard | null
   setDashboardToDelete: Dispatch<SetStateAction<CerinDashboard | null>>
   createDashboard: () => Promise<void>
+  createSocialCommandCenter: () => Promise<void>
+  creatingTemplate: boolean
   deleteDashboard: (dashboard: CerinDashboard) => Promise<void>
   onOpenAgentChat: OpenAgentChat
   onDashboardOpened?: (d: { dashboardId: string; dashboardName: string } | null) => void
@@ -45,6 +47,8 @@ export function DashboardListPage({
   dashboardToDelete,
   setDashboardToDelete,
   createDashboard,
+  createSocialCommandCenter,
+  creatingTemplate,
   deleteDashboard,
   onOpenAgentChat,
   onDashboardOpened,
@@ -69,6 +73,12 @@ export function DashboardListPage({
                 label: embedded ? t('New custom board') : t('Create dashboard'),
                 icon: Plus,
                 onClick: () => void createDashboard(),
+              },
+              secondaryAction: {
+                label: t('New Social Command Center'),
+                icon: CalendarDays,
+                onClick: () => void createSocialCommandCenter(),
+                disabled: creatingTemplate,
               },
               agentAction: {
                 label: t('Build it for me'),
@@ -131,13 +141,13 @@ export function DashboardListPage({
           items={menuItems(menu.row)}
         />
       )}
-      {embedded && canCreate && (
-        <div className="mb-3 flex justify-end">
-          <Button variant="ghost" size="sm" onClick={() => void createDashboard()}>
-            <Plus className="size-3.5" />
-            {t('New custom board')}
-          </Button>
-        </div>
+      {canCreate && (
+        <CreateActions
+          embedded={embedded}
+          creatingTemplate={creatingTemplate}
+          createDashboard={createDashboard}
+          createSocialCommandCenter={createSocialCommandCenter}
+        />
       )}
       {listSections(visibleDashboards, dashboards).map((section) => (
         <section key={section.key} className="mb-6">
@@ -179,6 +189,35 @@ export function DashboardListPage({
         onClose={() => setDashboardToDelete(null)}
       />
     </>
+  )
+}
+
+/** Above the list: start a Social Command Center, and on the team home a blank board too. */
+function CreateActions({
+  embedded = false,
+  creatingTemplate,
+  createDashboard,
+  createSocialCommandCenter,
+}: Pick<Props, 'embedded' | 'creatingTemplate' | 'createDashboard' | 'createSocialCommandCenter'>) {
+  return (
+    <div className={`mb-3 flex justify-end gap-2 ${embedded ? '' : 'px-2'}`}>
+      <Button
+        variant={embedded ? 'ghost' : 'secondary'}
+        size="sm"
+        disabled={creatingTemplate}
+        onClick={() => void createSocialCommandCenter()}
+      >
+        <CalendarDays className="size-3.5" />
+        {t('New Social Command Center')}
+      </Button>
+      {/* Off the team home, "New dashboard" is the toolbar's primary action. */}
+      {embedded && (
+        <Button variant="ghost" size="sm" onClick={() => void createDashboard()}>
+          <Plus className="size-3.5" />
+          {t('New custom board')}
+        </Button>
+      )}
+    </div>
   )
 }
 

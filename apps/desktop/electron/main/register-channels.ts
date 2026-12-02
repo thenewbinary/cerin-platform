@@ -6,6 +6,7 @@ import { agentChannelChannels } from './channels-agent-channels'
 import { agentReadChannels } from './channels-agent-read'
 import { appChannels } from './channels-app'
 import { boxChannels } from './channels-box'
+import { businessContextChannels } from './channels-business-context'
 import { cloudInfraChannels } from './channels-cloud-infra'
 import { cloudOpsChannels } from './channels-cloud-ops'
 import { cloudflareChannels } from './channels-cloudflare'
@@ -44,6 +45,7 @@ const channels = {
   ...agentChannelChannels,
   ...instructionsChannels,
   ...webhooksChannels,
+  ...businessContextChannels,
   ...deviceChannels,
   ...boxChannels,
   ...vaultChannels,

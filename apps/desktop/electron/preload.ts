@@ -6,12 +6,14 @@ import { awsApi } from './preload-parts/api-aws'
 import { bindingAccessApi } from './preload-parts/api-binding-access'
 import { browserExtensionsApi } from './preload-parts/api-browser-extensions'
 import { browserProfilesApi } from './preload-parts/api-browser-profiles'
+import { businessContextApi } from './preload-parts/api-business-context'
 import { channelsApi } from './preload-parts/api-channels'
 import { cloudAccountsApi } from './preload-parts/api-cloud-accounts'
 import { cloudOpsApi } from './preload-parts/api-cloud-ops'
 import { cloudflareApi } from './preload-parts/api-cloudflare'
 import { connectApi } from './preload-parts/api-connect'
 import { connectorCatalogApi } from './preload-parts/api-connector-catalog'
+import { dashboardTemplatesApi } from './preload-parts/api-dashboard-templates'
 import { databasesApi } from './preload-parts/api-databases'
 import { deviceApi } from './preload-parts/api-device'
 import { githubCliApi } from './preload-parts/api-github-cli'
@@ -40,6 +42,7 @@ const api = {
   ...k8sAppApi,
   ...connectorCatalogApi,
   ...teamApi,
+  ...dashboardTemplatesApi,
   ...voiceApi,
   ...cloudflareApi,
   ...cloudAccountsApi,
@@ -65,6 +68,7 @@ const api = {
   ...connectApi,
   ...instructionsApi,
   ...webhooksApi,
+  ...businessContextApi,
   ...browserExtensionsApi,
   ...browserProfilesApi,
   ...vaultApi,

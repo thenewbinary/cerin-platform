@@ -1,3 +1,4 @@
+import { BrandKitSection } from './BrandKitSection'
 import { GeneralSection } from './GeneralSection'
 import { InstructionsSection } from './InstructionsSection'
 import { LocalExecSection } from './LocalExecSection'
@@ -34,6 +35,7 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
     />
   ),
   'workspace.instructions': ({ team }) => <InstructionsSection team={team} scope="team" />,
+  'workspace.brandKit': ({ team }) => <BrandKitSection team={team} />,
   'workspace.webhooks': ({ team }) => <WebhooksSection team={team} />,
   'preferences.instructions': ({ team }) => <InstructionsSection team={team} scope="personal" />,
   'preferences.localSetup': ({ team }) => <LocalSetupSection team={team} />,

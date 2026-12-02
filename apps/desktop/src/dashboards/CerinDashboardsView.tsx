@@ -63,7 +63,8 @@ export function CerinDashboardsView({
   const dragFrom = useRef<number | null>(null)
   const selectedId = openDashboardId ?? null
   // Any member creates a dashboard, which starts personal; what else they may change is per dashboard.
-  const canCreate = useTeamRole(teamId) !== undefined
+  const role = useTeamRole(teamId)
+  const canCreate = role !== undefined
 
   const {
     dashboards,
@@ -109,8 +110,10 @@ export function CerinDashboardsView({
   const {
     refreshing,
     creating,
+    creatingTemplate,
     openPanelAssistant,
     createDashboard,
+    createSocialCommandCenter,
     deleteDashboard,
     refreshAll,
     applyDate,
@@ -125,6 +128,7 @@ export function CerinDashboardsView({
     loadDetail,
     onDashboardOpened,
     onOpenAgentChat,
+    role,
     setDashboardToDelete,
     setCustomRange,
   })
@@ -178,6 +182,8 @@ export function CerinDashboardsView({
         dashboardToDelete={dashboardToDelete}
         setDashboardToDelete={setDashboardToDelete}
         createDashboard={createDashboard}
+        createSocialCommandCenter={createSocialCommandCenter}
+        creatingTemplate={creatingTemplate}
         deleteDashboard={deleteDashboard}
         onOpenAgentChat={onOpenAgentChat}
         onDashboardOpened={onDashboardOpened}
