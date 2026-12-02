@@ -14,15 +14,15 @@ import {
 } from '@/lib/agent/devices/box-access'
 import { deleteBox } from '@/lib/agent/devices/box-delete'
 import {
-  boxBackendUrl,
-  boxPausedBy,
-  boxState,
-  boxesAvailable,
-  createBox,
-  healBox,
-  pauseBox,
-  resumeBox,
-} from '@/lib/agent/devices/box-instabox'
+  anyBoxesAvailable,
+  createManagedBox,
+  healManagedBox,
+  managedBoxPausedBy,
+  managedBoxState,
+  pauseManagedBox,
+  resumeManagedBox,
+} from '@/lib/agent/devices/box-dispatch'
+import { boxBackendUrl } from '@/lib/agent/devices/box-instabox'
 import { readBoxMetrics } from '@/lib/agent/devices/box-metrics'
 import { setTeamUse } from '@/lib/agent/devices/device-grants'
 import {
@@ -143,16 +143,16 @@ const defaultDependencies: AgentDeviceRouteDependencies = {
   forgetOwnSignIn,
   renameDevice: renameAgentDevice,
   publicUrl: boxBackendUrl,
-  // Always on: a team may bring its own instabox account when the deployment has none.
+  // Always on: deployment Boxes use Fly Machines or instabox; teams may also bind instabox.
   box: {
-    create: createBox,
-    pause: pauseBox,
-    resume: resumeBox,
+    create: createManagedBox,
+    pause: pauseManagedBox,
+    resume: resumeManagedBox,
     delete: deleteBox,
-    heal: healBox,
-    available: boxesAvailable,
-    state: boxState,
-    pausedBy: boxPausedBy,
+    heal: healManagedBox,
+    available: anyBoxesAvailable,
+    state: managedBoxState,
+    pausedBy: managedBoxPausedBy,
   },
 }
 

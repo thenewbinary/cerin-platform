@@ -1,7 +1,7 @@
-import { destroyBox } from '@/lib/agent/devices/box-instabox'
+import { destroyManagedBox } from '@/lib/agent/devices/box-dispatch'
+import { revokeOpenRouterKey } from '@/lib/agent/devices/box-openrouter'
 import { tunnelBus } from '@/lib/agent/devices/local-runtime/bus'
 import { holderChannel } from '@/lib/agent/devices/local-runtime/protocol'
-import { revokeOpenRouterKey } from '@/lib/agent/devices/box-openrouter'
 import {
   deleteAgentDevice,
   getAgentDevice,
@@ -19,7 +19,7 @@ import type { AgentDevice } from '@/lib/agent/devices/store'
  */
 export async function deleteBox(userId: string, deviceId: string): Promise<boolean> {
   const keyHash = (await getAgentDevice(userId, deviceId))?.box?.openRouterKeyHash
-  const killed = await destroyBox(userId, deviceId)
+  const killed = await destroyManagedBox(userId, deviceId)
 
   if (await revokeAgentDeviceCredential(userId, deviceId))
     await tunnelBus().publish(holderChannel(userId, deviceId), JSON.stringify({ t: 'revoke' }))
