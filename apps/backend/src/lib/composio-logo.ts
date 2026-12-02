@@ -115,7 +115,7 @@ async function readBoundedBytes(response: Response): Promise<Uint8Array | null> 
       const next = await reader.read()
 
       finished = next.done
-      if (finished) break
+      if (finished || next.value === undefined) break
       const chunk = next.value instanceof Uint8Array ? next.value : new Uint8Array(next.value)
 
       total += chunk.byteLength
