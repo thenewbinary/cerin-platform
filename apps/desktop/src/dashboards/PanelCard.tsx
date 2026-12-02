@@ -20,7 +20,7 @@ import { panelDisplay, panelNotice } from './panelDisplay'
 import { PanelOutputView } from './PanelOutputView'
 import { ScriptErrorModal } from './ScriptErrorModal'
 
-import type { DashboardPanel, DashboardPanelOutput, CerinDashboard } from './schema'
+import type { DashboardPanel, DashboardPanelOutput, CerinDashboard, OpenAgentChat } from './schema'
 import type { HTMLAttributes } from 'react'
 
 // Users' saved column widths and sort are stored under this key; changing it resets them.
@@ -41,6 +41,8 @@ type Props = {
   onAskAgent: (panel: DashboardPanel) => void
   /** Asks the panel's Bot to report again; only agent panels offer it. */
   onAskBotUpdate?: (panel: DashboardPanel) => void
+  /** A button inside the output (Approve, Remix hook…) sends its request about this panel. */
+  onPanelAction?: (panel: DashboardPanel, ...args: Parameters<OpenAgentChat>) => void
   dragHandleProps?: HTMLAttributes<HTMLButtonElement>
 }
 
@@ -56,18 +58,22 @@ function Body({
   teamId,
   lastSuccessfulOutput,
   onAskBotUpdate,
-}: {
-  panel: DashboardPanel
-  teamId: string
+  onPanelAction,
+}: Pick<Props, 'panel' | 'teamId' | 'onAskBotUpdate' | 'onPanelAction'> & {
   lastSuccessfulOutput: DashboardPanelOutput | null
-  onAskBotUpdate?: (panel: DashboardPanel) => void
 }) {
   const snap = panel.currentSnapshot
+  const onAction: OpenAgentChat | undefined =
+    onPanelAction && ((prompt, options) => onPanelAction(panel, prompt, options))
 
   // An agent panel has no script to run or fail: it shows the Bot's last report, or waits for one.
   if (isAgentPanel(panel)) {
     return lastSuccessfulOutput ? (
-      <PanelOutputView output={lastSuccessfulOutput} storageKey={tableStorageKey(panel.id)} />
+      <PanelOutputView
+        output={lastSuccessfulOutput}
+        storageKey={tableStorageKey(panel.id)}
+        onAction={onAction}
+      />
     ) : (
       <AgentPanelEmpty onAskUpdate={onAskBotUpdate && (() => onAskBotUpdate(panel))} />
     )
@@ -87,7 +93,11 @@ function Body({
     return lastSuccessfulOutput ? (
       <>
         {stated && <div className="mb-2 text-[12px] text-status-warning">{stated}</div>}
-        <PanelOutputView output={lastSuccessfulOutput} storageKey={tableStorageKey(panel.id)} />
+        <PanelOutputView
+          output={lastSuccessfulOutput}
+          storageKey={tableStorageKey(panel.id)}
+          onAction={onAction}
+        />
       </>
     ) : (
       <div className="flex h-40 flex-col items-center justify-center gap-2 px-4 text-center text-[12px] text-tertiary">
@@ -105,7 +115,13 @@ function Body({
 
   // Keyed by panel, not by snapshot: a re-run must not reset the widths the
   // user dragged on this panel's columns.
-  return <PanelOutputView output={snap.output} storageKey={tableStorageKey(panel.id)} />
+  return (
+    <PanelOutputView
+      output={snap.output}
+      storageKey={tableStorageKey(panel.id)}
+      onAction={onAction}
+    />
+  )
 }
 
 export const PanelCard = memo(
@@ -121,6 +137,7 @@ export const PanelCard = memo(
     onConfigureAlert,
     onAskAgent,
     onAskBotUpdate,
+    onPanelAction,
     dragHandleProps,
   }: Props) => {
     const [errorOpen, setErrorOpen] = useState(false)
@@ -244,6 +261,7 @@ export const PanelCard = memo(
             teamId={teamId}
             lastSuccessfulOutput={lastSuccessful?.output ?? null}
             onAskBotUpdate={onAskBotUpdate}
+            onPanelAction={onPanelAction}
           />
         </div>
         {agent && lastSuccessful?.output && <ProvenanceFooter snapshot={lastSuccessful} />}

@@ -23,6 +23,15 @@ export function agentUpdatePrompt(panel: DashboardPanel, dashboardId: string): s
   return `${task}\n\nReport the result to the panel "${panel.title}" (panel ID "${panel.id}") on dashboard ID "${dashboardId}".`
 }
 
+/** A request from a button inside a panel's output, tied to that panel so the Bot reports back to it. */
+export function panelActionPrompt(
+  panel: DashboardPanel,
+  dashboardId: string,
+  request: string,
+): string {
+  return `${request}\n\nThis comes from the panel "${panel.title}" (panel ID "${panel.id}") on dashboard ID "${dashboardId}". Report any change back to that panel.`
+}
+
 function reporter(provenance: DashboardPanelSnapshot['provenance']): string {
   if (provenance?.reportedByBotId) return t('Updated by Bot')
   if (provenance?.reportedByUserId) return t('Updated by a teammate')

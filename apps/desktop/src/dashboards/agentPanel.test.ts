@@ -5,6 +5,7 @@ import {
   agentUpdatePrompt,
   isAgentPanel,
   isAlertable,
+  panelActionPrompt,
   provenanceLine,
   sourceLinks,
 } from './agentPanel.ts'
@@ -30,6 +31,13 @@ test('an agent panel is told what to gather and exactly where to report it', () 
   assert.ok(prompt.startsWith('List the posts scheduled for the next two weeks.'))
   assert.match(prompt, /panel ID "p1"/)
   assert.match(prompt, /dashboard ID "d1"/)
+})
+
+test('a button in a panel asks for its request and names the panel to report back to', () => {
+  const prompt = panelActionPrompt(panel, 'd1', 'Approve the reel.')
+
+  assert.ok(prompt.startsWith('Approve the reel.'))
+  assert.match(prompt, /panel "Content calendar" \(panel ID "p1"\) on dashboard ID "d1"/)
 })
 
 test('a panel without its own prompt asks for the latest data by title', () => {

@@ -90,11 +90,19 @@ export function platformLabel(channel: string | undefined): string | null {
 }
 
 const FEED_STATUSES: Partial<Record<string, { label: () => string; tone: Tone }>> = {
-  pending_approval: { label: () => t('Pending approval'), tone: 'attention' },
+  pending_approval: { label: () => t('Needs sign-off'), tone: 'attention' },
+  needs_sign_off: { label: () => t('Needs sign-off'), tone: 'attention' },
   scheduled: { label: () => t('Scheduled'), tone: 'neutral' },
   published: { label: () => t('Published'), tone: 'success' },
   draft: { label: () => t('Draft'), tone: 'muted' },
   failed: { label: () => t('Failed'), tone: 'danger' },
+}
+
+/** Whether a feed item waits on someone's sign-off before it can be scheduled. */
+export function needsSignOff(status: string | undefined): boolean {
+  const raw = status?.trim().toLowerCase()
+
+  return raw === 'pending_approval' || raw === 'needs_sign_off'
 }
 
 /** A feed item's status pill; an unknown status reads as its own words, sentence-cased. */
@@ -110,26 +118,11 @@ export function feedStatus(status: string | undefined): { label: string; tone: T
   return { label: words.charAt(0).toUpperCase() + words.slice(1), tone: 'neutral' }
 }
 
-function validDate(iso: string | undefined): Date | null {
+export function validDate(iso: string | undefined): Date | null {
   if (!iso) return null
   const date = new Date(iso)
 
   return Number.isFinite(date.getTime()) ? date : null
-}
-
-/** The calendar badge: "Dec" over "4", and the time of day below. */
-export function dateBadge(
-  iso: string | undefined,
-): { month: string; day: string; time: string } | null {
-  const date = validDate(iso)
-
-  if (!date) return null
-
-  return {
-    month: date.toLocaleDateString(undefined, { month: 'short' }),
-    day: String(date.getDate()),
-    time: date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
-  }
 }
 
 /** A short absolute stamp for dense rows: "Dec 4, 3:05 PM". */

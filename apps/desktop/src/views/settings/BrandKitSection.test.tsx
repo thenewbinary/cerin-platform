@@ -33,15 +33,18 @@ const dom = new Window()
 const calls: { method: string; args: unknown[] }[] = []
 // When set, a save waits for it, so a test can type while the save is in flight.
 let saveGate: Promise<undefined> | null = null
+// What the server holds: a save replaces it, and the next load reads it back.
+let serverContext = saved
 
 Object.assign(dom, {
   api: {
-    atlasGetBusinessContext: async () => ({ configured: true, context: saved }),
+    atlasGetBusinessContext: async () => ({ configured: true, context: serverContext }),
     atlasSaveBusinessContext: async (teamId: string, input: BusinessContextInput) => {
       calls.push({ method: 'save', args: [teamId, input] })
       await saveGate
+      serverContext = { ...serverContext, ...input }
 
-      return { configured: true, context: { ...saved, ...input } }
+      return { configured: true, context: serverContext }
     },
     atlasExtractBusinessContext: async (...args: unknown[]) => {
       calls.push({ method: 'extract', args })
@@ -71,10 +74,16 @@ for (const [key, value] of Object.entries({
 
 const { createRoot } = await import('react-dom/client')
 
-/** Mounts the section; `keepDrafts` keeps the unsaved drafts an earlier mount left behind. */
-async function render({ keepDrafts = false } = {}) {
+/**
+ * Mounts the section; `keepDrafts` keeps the unsaved drafts an earlier mount left behind,
+ * and `client` shares one query cache between mounts as the app does.
+ */
+async function render({ keepDrafts = false, client = new QueryClient() } = {}) {
   calls.length = 0
-  if (!keepDrafts) unsavedDrafts.clear()
+  if (!keepDrafts) {
+    unsavedDrafts.clear()
+    serverContext = saved
+  }
   const container = dom.document.createElement('div')
 
   dom.document.body.append(container)
@@ -82,11 +91,7 @@ async function render({ keepDrafts = false } = {}) {
 
   await act(async () => {
     root.render(
-      createElement(
-        QueryClientProvider,
-        { client: new QueryClient() },
-        createElement(BrandKitSection, { team }),
-      ),
+      createElement(QueryClientProvider, { client }, createElement(BrandKitSection, { team })),
     )
   })
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -220,4 +225,64 @@ test('leaving and coming back keeps an unsaved draft until Save or Discard', asy
   await settle()
   await third.unmount()
   assert.equal(unsavedDrafts.has('team-1'), false)
+})
+
+test('an edit reverted while Save is in flight survives leaving before the save lands', async () => {
+  const first = await render()
+  const tagline = () => first.input('The one line you lead with')
+  const gate = Promise.withResolvers<undefined>()
+
+  await act(() => type(tagline(), 'Original'))
+  await act(() => first.button('Save changes')?.click())
+  await settle()
+  assert.equal(serverContext.tagline, 'Original')
+
+  saveGate = gate.promise
+  await act(() => type(tagline(), 'Submitted'))
+  await act(() => first.button('Save changes')?.click())
+  await act(() => type(tagline(), 'Original'))
+  await first.unmount()
+  await act(async () => {
+    gate.resolve(undefined)
+    await gate.promise
+  })
+  saveGate = null
+  await settle()
+  assert.equal(serverContext.tagline, 'Submitted')
+
+  const second = await render({ keepDrafts: true })
+
+  assert.equal(second.input('The one line you lead with').value, 'Original')
+  assert.equal(second.button('Save changes')?.disabled, false)
+  await second.unmount()
+})
+
+test('an edit reverted while Save is in flight survives coming back before the save lands', async () => {
+  const client = new QueryClient()
+  const first = await render({ client })
+  const gate = Promise.withResolvers<undefined>()
+
+  await act(() => type(first.input('The one line you lead with'), 'Original'))
+  await act(() => first.button('Save changes')?.click())
+  await settle()
+
+  saveGate = gate.promise
+  await act(() => type(first.input('The one line you lead with'), 'Submitted'))
+  await act(() => first.button('Save changes')?.click())
+  await act(() => type(first.input('The one line you lead with'), 'Original'))
+  await first.unmount()
+
+  const second = await render({ keepDrafts: true, client })
+
+  await act(async () => {
+    gate.resolve(undefined)
+    await gate.promise
+  })
+  saveGate = null
+  await settle()
+
+  assert.equal(serverContext.tagline, 'Submitted')
+  assert.equal(second.input('The one line you lead with').value, 'Original')
+  assert.equal(second.button('Save changes')?.disabled, false)
+  await second.unmount()
 })

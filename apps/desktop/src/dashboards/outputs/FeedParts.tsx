@@ -1,6 +1,4 @@
-import { useState } from 'react'
-
-import { feedStatus, metricEntries, platformLabel, safeHref } from './outputFormat'
+import { feedStatus, metricEntries, platformLabel } from './outputFormat'
 import { Pill } from './Pill'
 
 import type { DashboardFeedItem } from '../schema'
@@ -32,24 +30,6 @@ export function Metrics({ metrics, max }: { metrics: DashboardFeedItem['metrics'
         </div>
       ))}
     </dl>
-  )
-}
-
-/** A square media preview; a missing or broken image leaves no box behind. */
-export function MediaThumb({ url, className }: { url: string | undefined; className: string }) {
-  const src = safeHref(url)
-  const [broken, setBroken] = useState(false)
-
-  if (!src || broken) return null
-
-  return (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      onError={() => setBroken(true)}
-      className={`shrink-0 rounded-md border border-line-control bg-surface-sunken object-cover ${className}`}
-    />
   )
 }
 

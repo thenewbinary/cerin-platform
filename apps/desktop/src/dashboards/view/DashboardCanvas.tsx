@@ -2,7 +2,7 @@ import { Loader2, Plus } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
-import { agentUpdatePrompt } from '../agentPanel'
+import { agentUpdatePrompt, panelActionPrompt } from '../agentPanel'
 import { PanelCard } from '../PanelCard'
 
 import type { CerinDashboardDetail, DashboardPanel, OpenAgentChat } from '../schema'
@@ -146,6 +146,9 @@ export function DashboardCanvas({
                     onAskBotUpdate(p)
                     onOpenAgentChat(agentUpdatePrompt(p, selectedId))
                   }}
+                  onPanelAction={(p, prompt, options) =>
+                    onOpenAgentChat(panelActionPrompt(p, selectedId, prompt), options)
+                  }
                   dragHandleProps={
                     editingLayout
                       ? {

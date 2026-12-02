@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { api } from '../../api'
 import { Button } from '../../components/ui/button'
@@ -9,13 +9,21 @@ import { t } from '../../i18n'
 import { businessContextQuery } from '../../lib/query/businessContext'
 import { queryKeys } from '../../lib/query/keys'
 
-import { isDirty, LIMITS, mergeExtractedDraft, toDraft, toInput, unsavedDrafts } from './brandKit'
+import {
+  editCounts,
+  isDirty,
+  mergeExtractedDraft,
+  toDraft,
+  toInput,
+  unsavedDrafts,
+} from './brandKit'
+import { BrandKitAssets } from './BrandKitAssets'
 import { BrandKitExtractBar } from './BrandKitExtractBar'
-import { BrandKitCard, ChipListField } from './BrandKitFields'
+import { IdentityCard, VoiceRow } from './BrandKitIdentity'
 import { CompetitorsList, ProductsList, SocialHandlesList } from './BrandKitLists'
-import { BrandKitVisuals } from './BrandKitVisuals'
-import { Field, LoadFailed, SectionHeader } from './shared'
-import { inputClasses } from './styles'
+import { BrandKitPalette } from './BrandKitPalette'
+import { BrandKitSpecimen } from './BrandKitSpecimen'
+import { LoadFailed, SectionHeader } from './shared'
 
 import type { BrandKitDraft } from './brandKit'
 import type { AtlasTeam } from '../../types'
@@ -27,38 +35,47 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
   const query = useQuery({ ...businessContextQuery(teamId), enabled: Boolean(teamId) })
   const queryClient = useQueryClient()
   const record = query.data?.context ?? null
-  // The record the draft was last loaded from; a refetch only replaces an untouched draft.
+  // The record the draft was last loaded from; a new record only replaces a draft the user
+  // holds no edit in, and an edit kept in `unsavedDrafts` outlives the record it was made on.
   const [base, setBase] = useState<BusinessContextRecord | null | undefined>(undefined)
   const [draft, setDraft] = useState<BrandKitDraft>(() => toDraft(null))
-  // Counts the user's edits, so a save that returns after a newer edit leaves that edit alone.
-  const editSeq = useRef(0)
+  const mutationKey = ['brand-kit-save', teamId]
+  // Counted in the shared cache, so a save started before leaving still counts after coming back.
+  const saving = useIsMutating({ mutationKey }) > 0
   const dirty = base !== undefined && isDirty(draft, base)
 
-  if (query.data && record !== base && !dirty) {
+  if (query.data && record !== base && (!dirty || !isDirty(draft, record))) {
     setBase(record)
-    setDraft(base === undefined ? (unsavedDrafts.get(teamId) ?? toDraft(record)) : toDraft(record))
+    setDraft(unsavedDrafts.get(teamId) ?? toDraft(record))
   }
 
-  useEffect(() => {
-    if (base === undefined) return
-    if (dirty) unsavedDrafts.set(teamId, draft)
-    else unsavedDrafts.delete(teamId)
-  }, [teamId, base, draft, dirty])
-
   const save = useMutation({
+    mutationKey,
     mutationFn: ({ next }: { next: BrandKitDraft; seq: number }) =>
       api.atlasSaveBusinessContext(teamId, toInput(next, base ?? null)),
     onSuccess: (response, { seq }) => {
       queryClient.setQueryData(queryKeys.businessContext(teamId), response)
       setBase(response.context)
-      if (editSeq.current === seq) setDraft(toDraft(response.context))
+      // A newer edit stays stored, so it survives leaving before the save lands.
+      if ((editCounts.get(teamId) ?? 0) === seq) {
+        unsavedDrafts.delete(teamId)
+        setDraft(toDraft(response.context))
+      }
       toast.success(t('Brand kit saved'))
     },
     onError: (err) => toast.apiError(t('Couldn’t save the brand kit'), err),
   })
 
+  // While a save is in flight the draft is kept even when it matches the old record:
+  // the save may replace that record after this view is gone.
+  useEffect(() => {
+    if (base === undefined) return
+    if (dirty || saving) unsavedDrafts.set(teamId, draft)
+    else unsavedDrafts.delete(teamId)
+  }, [teamId, base, draft, dirty, saving])
+
   const edit = (next: (current: BrandKitDraft) => BrandKitDraft) => {
-    editSeq.current += 1
+    editCounts.set(teamId, (editCounts.get(teamId) ?? 0) + 1)
     setDraft(next)
   }
   const update = (patch: Partial<BrandKitDraft>) => edit((current) => ({ ...current, ...patch }))
@@ -79,7 +96,7 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
   })
 
   return (
-    <div className="pb-20">
+    <div className={dirty ? 'pb-6' : undefined}>
       <SectionHeader
         title={t('Brand Kit & Business')}
         description={t(
@@ -105,28 +122,45 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
             extractedAt={base?.extractedAt}
             onExtract={(url) => extract.mutate(url)}
           />
-          <div className="space-y-5">
-            <OverviewCard draft={draft} update={update} />
-            <BrandKitVisuals draft={draft} update={update} />
-            <VoiceCard draft={draft} update={update} />
-            <ProductsList items={draft.products} onChange={(products) => update({ products })} />
-            <SocialHandlesList
-              items={draft.socialHandles}
-              onChange={(socialHandles) => update({ socialHandles })}
-            />
-            <CompetitorsList
-              items={draft.competitors}
-              onChange={(competitors) => update({ competitors })}
-            />
+          {/* Pairs below 1100px of content and stacks below 800px, keeping the reading order. */}
+          <div className="@container">
+            <div className="grid gap-6 @[800px]:grid-cols-2 @[1100px]:grid-cols-12">
+              <div className="@[1100px]:col-span-7 [&>section]:h-full">
+                <BrandKitSpecimen draft={draft} update={update} />
+              </div>
+              <div className="@[1100px]:col-span-5 [&>section]:h-full">
+                <BrandKitPalette draft={draft} update={update} />
+              </div>
+              <div className="@[1100px]:col-span-8 [&>section]:h-full">
+                <BrandKitAssets draft={draft} update={update} />
+              </div>
+              <div className="@[1100px]:col-span-4 [&>section]:h-full">
+                <IdentityCard draft={draft} update={update} />
+              </div>
+            </div>
+            <div className="mt-6 grid gap-6 @[800px]:grid-cols-3">
+              <VoiceRow draft={draft} update={update} />
+            </div>
+            <div className="mt-6 grid gap-6 @[800px]:grid-cols-2 @[1100px]:grid-cols-3">
+              <ProductsList items={draft.products} onChange={(products) => update({ products })} />
+              <SocialHandlesList
+                items={draft.socialHandles}
+                onChange={(socialHandles) => update({ socialHandles })}
+              />
+              <CompetitorsList
+                items={draft.competitors}
+                onChange={(competitors) => update({ competitors })}
+              />
+            </div>
           </div>
           {dirty && (
-            <div className="sticky bottom-4 mt-6 flex items-center justify-end gap-3 rounded-xl border border-line-control bg-surface-sheet px-4 py-3 shadow-lg">
+            <div className="sticky bottom-4 z-10 mt-6 flex items-center justify-end gap-3 rounded-xl border border-line-control bg-surface-sheet px-4 py-3 shadow-lg">
               <span className="mr-auto text-[12px] text-tertiary">{t('Unsaved changes')}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="md"
-                disabled={save.isPending}
+                disabled={saving}
                 onClick={() => edit(() => toDraft(base ?? null))}
               >
                 {t('Discard')}
@@ -134,97 +168,16 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
               <Button
                 type="button"
                 size="md"
-                disabled={save.isPending}
-                onClick={() => save.mutate({ next: draft, seq: editSeq.current })}
+                disabled={saving}
+                onClick={() => save.mutate({ next: draft, seq: editCounts.get(teamId) ?? 0 })}
               >
-                {save.isPending && <Loader2 className="size-4 animate-spin" />}
-                {save.isPending ? t('Saving…') : t('Save changes')}
+                {saving && <Loader2 className="size-4 animate-spin" />}
+                {saving ? t('Saving…') : t('Save changes')}
               </Button>
             </div>
           )}
         </>
       )}
     </div>
-  )
-}
-
-type CardProps = { draft: BrandKitDraft; update: (patch: Partial<BrandKitDraft>) => void }
-
-function OverviewCard({ draft, update }: CardProps) {
-  return (
-    <BrandKitCard title={t('Overview')}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t('Company name')}>
-          <input
-            value={draft.companyName}
-            maxLength={LIMITS.companyName}
-            placeholder={t('Acme Inc.')}
-            className={inputClasses}
-            onChange={(event) => update({ companyName: event.target.value })}
-          />
-        </Field>
-        <Field label={t('Tagline')}>
-          <input
-            value={draft.tagline}
-            maxLength={LIMITS.tagline}
-            placeholder={t('The one line you lead with')}
-            className={inputClasses}
-            onChange={(event) => update({ tagline: event.target.value })}
-          />
-        </Field>
-      </div>
-      <Field label={t('Overview')} hint={t('What the company does, in a few sentences.')}>
-        <textarea
-          rows={4}
-          value={draft.overview}
-          maxLength={LIMITS.overview}
-          className={`${inputClasses} h-auto py-2 leading-relaxed`}
-          onChange={(event) => update({ overview: event.target.value })}
-        />
-      </Field>
-      <Field label={t('Target audience')} hint={t('Who you sell to, and what they care about.')}>
-        <input
-          value={draft.audience}
-          maxLength={LIMITS.audience}
-          placeholder={t('Heads of growth at Series A SaaS companies')}
-          className={inputClasses}
-          onChange={(event) => update({ audience: event.target.value })}
-        />
-      </Field>
-    </BrandKitCard>
-  )
-}
-
-function VoiceCard({ draft, update }: CardProps) {
-  return (
-    <BrandKitCard
-      title={t('Voice')}
-      description={t('How Bots sound when they write as you, and the words they never use.')}
-    >
-      <ChipListField
-        label={t('Tone of voice')}
-        placeholder={t('Confident, warm, plain-spoken…')}
-        values={draft.toneOfVoice}
-        max={LIMITS.toneOfVoice}
-        onChange={(toneOfVoice) => update({ toneOfVoice })}
-      />
-      <ChipListField
-        label={t('Preferred phrasing')}
-        placeholder={t('Phrases you like to use')}
-        values={draft.doSay}
-        max={LIMITS.phrasing}
-        tone="positive"
-        onChange={(doSay) => update({ doSay })}
-      />
-      <ChipListField
-        label={t('Never say')}
-        hint={t('Bots leave these out of everything they write for you.')}
-        placeholder={t('Game-changer, synergy, delve…')}
-        values={draft.neverSay}
-        max={LIMITS.phrasing}
-        tone="negative"
-        onChange={(neverSay) => update({ neverSay })}
-      />
-    </BrandKitCard>
   )
 }

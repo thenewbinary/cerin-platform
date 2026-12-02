@@ -77,7 +77,7 @@ export type DashboardPanelOutput =
   | {
       kind: 'feed'
       title: string
-      view: 'calendar' | 'cards' | 'list'
+      view: 'calendar' | 'cards' | 'list' | 'media'
       items: DashboardFeedItem[]
     }
   | {
@@ -111,6 +111,12 @@ export type DashboardFeedItem = {
   url?: string
   mediaUrl?: string
   tags?: string[]
+  format?: 'reel' | 'tiktok' | 'short' | 'carousel' | 'thread' | 'post'
+  aspectRatio?: '9:16' | '4:5' | '16:9' | '1:1'
+  durationSec?: number
+  slideCount?: number
+  outlierMultiplier?: number
+  unread?: boolean
 }
 
 export type DashboardBriefTone = 'neutral' | 'positive' | 'warn' | 'negative'

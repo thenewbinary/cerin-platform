@@ -9,7 +9,7 @@ import { BriefView } from './outputs/BriefView'
 import { FeedView } from './outputs/FeedView'
 import { StatusListView } from './outputs/StatusListView'
 
-import type { DashboardPanelOutput } from './schema'
+import type { DashboardPanelOutput, OpenAgentChat } from './schema'
 import type { Column } from '../components/Table'
 
 function formatValue(value: number, unit: 'usd' | 'count' | 'percent'): string {
@@ -109,17 +109,20 @@ export const PanelOutputView = memo(
     output,
     storageKey,
     fill = false,
+    onAction,
   }: {
     output: DashboardPanelOutput
     storageKey?: string
     /** Fill the parent's height, as a resizable home card does. */
     fill?: boolean
+    /** Sends a button's request to the Bot; without it the output shows no actions. */
+    onAction?: OpenAgentChat
   }) => {
     if (output.kind === 'scalar') return <ScalarView output={output} />
     if (output.kind === 'table')
       return <TableView output={output} storageKey={storageKey} fill={fill} />
-    if (output.kind === 'status_list') return <StatusListView output={output} />
-    if (output.kind === 'feed') return <FeedView output={output} />
+    if (output.kind === 'status_list') return <StatusListView output={output} onAction={onAction} />
+    if (output.kind === 'feed') return <FeedView output={output} onAction={onAction} />
     if (output.kind === 'brief') return <BriefView output={output} />
     // chart
     const payload = tryParseChartPayload(output)

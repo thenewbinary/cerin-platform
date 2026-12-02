@@ -1,30 +1,76 @@
+import { Toggle } from '@base-ui/react/toggle'
+import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 
 import { IconButton } from '../../components/ui/icon-button'
 import { t } from '../../i18n'
 
-import { addChips, normalizeHex } from './brandKit'
+import { addChips } from './brandKit'
 import { inputClasses } from './styles'
 
 import type { ReactNode } from 'react'
 
-/** One titled block of the Brand Kit page. */
+/** One titled block of the Brand Kit board; `actions` sit on the right of its title. */
 export function BrandKitCard({
   title,
   description,
+  actions,
+  className = 'border-line-control bg-surface',
   children,
 }: {
   title: string
   description?: string
+  actions?: ReactNode
+  className?: string
   children: ReactNode
 }) {
   return (
-    <section className="rounded-xl border border-line-control bg-surface p-5">
-      <h2 className="text-[15px] font-semibold text-main">{title}</h2>
-      {description && <p className="mt-1 text-[12.5px] text-tertiary">{description}</p>}
-      <div className="mt-4 space-y-4">{children}</div>
+    <section className={`@container flex flex-col rounded-2xl border p-5 ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold text-main">{title}</h2>
+          {description && <p className="mt-1 text-[12.5px] text-tertiary">{description}</p>}
+        </div>
+        {actions}
+      </div>
+      <div className="mt-4 flex flex-1 flex-col gap-4">{children}</div>
     </section>
+  )
+}
+
+const SEGMENT =
+  'inline-flex h-7 items-center px-2.5 text-[12px] text-secondary outline-none transition-colors duration-[120ms] motion-reduce:transition-none hover:text-main focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus data-[pressed]:bg-state-selected data-[pressed]:text-main'
+
+/** A small one-of-several switch, such as the backdrop a preview is shown on. */
+export function Segments<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <ToggleGroup
+      value={[value]}
+      onValueChange={(next) => {
+        const chosen = next[0] as T | undefined
+
+        if (chosen) onChange(chosen)
+      }}
+      aria-label={label}
+      className="inline-flex shrink-0 divide-x divide-line-control overflow-hidden rounded-md border border-line-control"
+    >
+      {options.map((option) => (
+        <Toggle key={option.value} value={option.value} className={SEGMENT}>
+          {option.label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
   )
 }
 
@@ -109,50 +155,6 @@ export function ChipListField({
         onBlur={commit}
       />
       {hint && <p className="mt-1.5 text-[12px] text-tertiary">{hint}</p>}
-    </div>
-  )
-}
-
-/** A brand color: a swatch that opens the system picker, beside its hex value. */
-export function ColorField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  const hex = normalizeHex(value)
-
-  return (
-    <div>
-      <span className="mb-1.5 block text-[12.5px] font-medium text-secondary">{label}</span>
-      <div className="flex items-center gap-2">
-        <label
-          className="relative size-10 shrink-0 cursor-pointer overflow-hidden rounded-md border border-line-control bg-surface-sunken"
-          style={hex ? { backgroundColor: hex } : undefined}
-        >
-          <input
-            type="color"
-            aria-label={t('Pick the {label} color', { label })}
-            value={hex ?? '#000000'}
-            onChange={(event) => onChange(event.target.value)}
-            className="absolute inset-0 size-full cursor-pointer opacity-0"
-          />
-        </label>
-        <input
-          value={value}
-          placeholder="#1a1a1a"
-          spellCheck={false}
-          aria-label={t('{label} hex value', { label })}
-          className={`${inputClasses} font-mono tabular-nums`}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={() => {
-            if (hex && hex !== value) onChange(hex)
-          }}
-        />
-      </div>
     </div>
   )
 }

@@ -232,6 +232,9 @@ export function mergeExtractedDraft(
  */
 export const unsavedDrafts = new Map<string, BrandKitDraft>()
 
+/** Edits made to each team's draft, so a save that lands after a newer edit leaves that edit alone. */
+export const editCounts = new Map<string, number>()
+
 /** Whether saving the draft would change what is stored. */
 export function isDirty(draft: BrandKitDraft, base: BusinessContextInput | null): boolean {
   return JSON.stringify(toInput(draft, base)) !== JSON.stringify(toInput(toDraft(base), base))

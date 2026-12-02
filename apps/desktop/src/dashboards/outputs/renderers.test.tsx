@@ -5,6 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { BriefView } from './BriefView'
+import { CalendarView } from './CalendarView'
 import { FeedView } from './FeedView'
 import { StatusListView } from './StatusListView'
 
@@ -23,7 +24,7 @@ const items: DashboardFeedItem[] = [
     title: 'Holiday launch thread',
     channel: 'twitter',
     status: 'scheduled',
-    scheduledAt: '2026-12-09T15:00:00Z',
+    scheduledAt: '2026-12-05T15:00:00Z',
     metrics: { likes: 1200 },
     url: 'https://x.com/cerin/status/2',
   },
@@ -57,7 +58,7 @@ test('status list rows carry a labelled status dot, a value and only web links',
       { id: 'tt', label: 'TikTok', status: 'error', url: SCRIPT_URL },
     ],
   }
-  const markup = html(createElement(StatusListView, { output }))
+  const markup = html(createElement(StatusListView, { output, onAction: () => undefined }))
 
   assert.match(markup, /aria-label="OK"/)
   assert.match(markup, /aria-label="Needs attention"/)
@@ -66,6 +67,11 @@ test('status list rows carry a labelled status dot, a value and only web links',
   assert.match(markup, /Token expires Friday/)
   assert.match(markup, /href="https:\/\/x.com\/cerin"/)
   assert.doesNotMatch(markup, /javascript/)
+  // Healthy channels stay quiet; the two that need work offer the fix in place.
+  assert.equal((markup.match(/Fix with Bot/g) ?? []).length, 2)
+  assert.match(markup, /bg-status-warning\/10/)
+  assert.match(markup, /bg-status-danger\/10/)
+  assert.doesNotMatch(html(createElement(StatusListView, { output })), /Fix with Bot/)
 })
 
 test('an empty status list says so', () => {
@@ -78,20 +84,27 @@ test('an empty status list says so', () => {
   assert.match(markup, /Nothing to report\./)
 })
 
-test('the calendar feed lists the soonest post first with its date, platform and status', () => {
-  const markup = html(createElement(FeedView, { output: feed('calendar') }))
+test('the calendar shows the week with the soonest post first, its platform and status', () => {
+  const markup = html(createElement(CalendarView, { items, today: new Date(2026, 11, 2, 12) }))
 
   assert.ok(markup.indexOf('Behind the scenes reel') < markup.indexOf('Holiday launch thread'))
   assert.match(markup, /<ol/)
   assert.match(markup, /Instagram/)
   assert.match(markup, />X</)
-  assert.match(markup, /Pending approval/)
+  assert.match(markup, /Needs sign-off/)
   assert.match(markup, /Scheduled/)
   assert.match(markup, /1.2K/)
   assert.match(markup, /tabular-nums/)
-  // A media URL that is not a web link renders nothing.
+  // A media URL that is not a web link renders placeholder art, never the URL.
   assert.doesNotMatch(markup, /<img/)
   assert.doesNotMatch(markup, /javascript/)
+})
+
+test('a calendar feed renders the calendar', () => {
+  assert.match(
+    html(createElement(FeedView, { output: feed('calendar') })),
+    /aria-label="Calendar view"/,
+  )
 })
 
 test('the cards feed keeps reported order and shows authors and tags', () => {
@@ -108,13 +121,13 @@ test('the cards feed keeps reported order and shows authors and tags', () => {
 test('the list feed renders dense rows with a machine-readable time', () => {
   const markup = html(createElement(FeedView, { output: feed('list') }))
 
-  assert.equal((markup.match(/<li/g) ?? []).length, 2)
-  assert.match(markup, /<time dateTime="2026-12-09T15:00:00Z"/)
+  assert.equal((markup.match(/<li[ >]/g) ?? []).length, 2)
+  assert.match(markup, /<time dateTime="2026-12-05T15:00:00Z"/)
   assert.match(markup, /Studio tour, 30 seconds\./)
 })
 
 test('an empty feed says so in every view', () => {
-  for (const view of ['calendar', 'cards', 'list'] as const) {
+  for (const view of ['calendar', 'cards', 'list', 'media'] as const) {
     const markup = html(
       createElement(FeedView, { output: { kind: 'feed', title: 'Posts', view, items: [] } }),
     )
@@ -149,4 +162,23 @@ test('a brief shows its headline, toned highlights, the prose and its sources', 
   assert.match(markup, /href="https:\/\/x.com\/i\/analytics"/)
   assert.match(markup, /Notes/)
   assert.doesNotMatch(markup, /file:/)
+})
+
+test('three or more highlights become an unboxed KPI strip', () => {
+  const output: Output<'brief'> = {
+    kind: 'brief',
+    title: 'Weekly brief',
+    bodyMarkdown: 'A steady week.',
+    highlights: [
+      { label: 'Reach', value: '84K', tone: 'positive' },
+      { label: 'Engagement', value: '6.1%' },
+      { label: 'Replies waiting', value: '7', tone: 'warn' },
+    ],
+  }
+  const markup = html(createElement(BriefView, { output }))
+
+  assert.match(markup, /<dl/)
+  assert.equal((markup.match(/text-\[30px\]/g) ?? []).length, 3)
+  assert.match(markup, /<dt[^>]*>Replies waiting<\/dt>/)
+  assert.doesNotMatch(markup, /bg-surface-sunken/)
 })

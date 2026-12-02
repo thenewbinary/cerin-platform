@@ -3,7 +3,6 @@ import { test } from 'node:test'
 
 import {
   byScheduledTime,
-  dateBadge,
   feedStatus,
   formatMetric,
   metricEntries,
@@ -34,7 +33,8 @@ test('platformLabel names the networks a Bot reports and passes others through',
 })
 
 test('feedStatus gives each workflow state its tone and sentence-cases unknown ones', () => {
-  assert.deepEqual(feedStatus('pending_approval'), { label: 'Pending approval', tone: 'attention' })
+  assert.deepEqual(feedStatus('pending_approval'), { label: 'Needs sign-off', tone: 'attention' })
+  assert.deepEqual(feedStatus('needs_sign_off'), { label: 'Needs sign-off', tone: 'attention' })
   assert.equal(feedStatus('published')?.tone, 'success')
   assert.equal(feedStatus('FAILED')?.tone, 'danger')
   assert.deepEqual(feedStatus('in_review'), { label: 'In review', tone: 'neutral' })
@@ -56,15 +56,6 @@ test('metrics are compact, labelled from their keys, and capped', () => {
     { key: 'link_clicks', label: 'link clicks', value: '87' },
   ])
   assert.deepEqual(metricEntries(undefined), [])
-})
-
-test('dateBadge reads a valid timestamp and rejects a bad one', () => {
-  const badge = dateBadge('2026-12-04T15:05:00')
-
-  assert.equal(badge?.day, '4')
-  assert.ok(badge?.month)
-  assert.equal(dateBadge('not a date'), null)
-  assert.equal(dateBadge(undefined), null)
 })
 
 test('byScheduledTime puts the soonest first and undated items last, in order', () => {
