@@ -1,6 +1,6 @@
 ---
 name: helm
-description: Install or upgrade chart-based apps on a Cerin-managed Kubernetes cluster with helm ("install Inngest", "deploy ingress-nginx"). Includes an install script for helm.
+description: "Install or upgrade chart-based apps with helm (\"install Inngest\", \"deploy ingress-nginx\")."
 ---
 
 # helm

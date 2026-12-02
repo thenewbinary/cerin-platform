@@ -44,6 +44,7 @@ android {
         versionName = releaseVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["listener"] = "ai.cerin.android.FreshLaunchLists"
         manifestPlaceholders["contentInputFixtureAuthority"] = "ai.cerin.content-input-fixture"
         buildConfigField("String", "PUSH_BASE_URL", "\"https://platform.cerin.ai\"")
         buildConfigField("String", "API_BASE_URL", "\"https://platform.cerin.ai\"")

@@ -1,6 +1,6 @@
 // On a Linux Box the host sets CERIN_DESKTOP_SESSION (the wrapper's path) and
 // CERIN_DESKTOP_POOL; every Claude session then gets a `cerin-desktop` MCP server
-// that serves it on its own desktop. Not `computer-use`: Claude Code reserves that
+// that serves it on the computer's one desktop. Not `computer-use`: Claude Code reserves that
 // name for its own server and silently drops a configured one. The function body is injected into the
 // adapter, so it must stand alone (adapter-patches.mjs).
 export function cerinBoxDesktopMcpServers(servers, sessionEnv, env = process.env) {
@@ -20,7 +20,6 @@ export function cerinBoxDesktopMcpServers(servers, sessionEnv, env = process.env
       env: [
         { name: 'CERIN_SESSION_ID', value: sessionId },
         { name: 'CERIN_DESKTOP_POOL', value: pool },
-        { name: 'CERIN_DESKTOP_POOL_SIZE', value: env.CERIN_DESKTOP_POOL_SIZE ?? '' },
         { name: 'HOME', value: cerinSessionHomeEnv(sessionEnv, env).HOME },
         { name: 'PATH', value: env.PATH ?? '/usr/local/bin:/usr/bin:/bin' },
         { name: 'ELECTRON_RUN_AS_NODE', value: '1' },

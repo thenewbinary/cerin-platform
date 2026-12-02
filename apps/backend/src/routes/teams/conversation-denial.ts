@@ -31,6 +31,8 @@ export const CONNECTOR_COLLECTIONS = new Set([
   'sonarqube-integrations',
   'notion-integrations',
   'upstash-accounts',
+  'figma-integrations',
+  'supabase-integrations',
   'slack-installations',
   'lark-installations',
 ])

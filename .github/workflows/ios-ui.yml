@@ -76,15 +76,12 @@ jobs:
     name: iOS UI tests (simulator)
     needs: scope
     if: needs.scope.outputs.run == 'true'
-    # One run at a time across all pull requests and manual runs, so they hold at most
-    # one of the org's macOS runners and leave the rest to merge groups and releases.
-    # The others wait their turn in order. The nightly run keeps a group of its own.
+    # Temporarily use one hosted runner at a time until cerin-m1 is back.
     concurrency:
-      group: ios-ui-${{ inputs.nightly && 'nightly' || 'shared' }}
+      group: ios-ui-shared
       queue: max
-    # Same Xcode as the iOS build in ci.yml.
     runs-on: xcode-27
-    timeout-minutes: 150
+    timeout-minutes: 200
     permissions:
       contents: read
       # To download main's latest nightly results on a pull request.
@@ -145,8 +142,9 @@ jobs:
           xcrun simctl ui "$udid" appearance light
           # The shell stops at the first failed command, so keep the test status for the end.
           status=0
+          # In English whatever the Mac's own language, which a new simulator would take.
           xcodebuild test -project cerin-ios.xcodeproj -scheme cerin-ios -destination "id=$udid" \
-            -parallel-testing-enabled NO "${only[@]}" \
+            -testLanguage en -testRegion US -parallel-testing-enabled NO "${only[@]}" \
             -resultBundlePath "$RUNNER_TEMP/ui.xcresult" > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || status=$?
           xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/ui.xcresult" > "$RUNNER_TEMP/tests.json"
           grep -E "^Test Case .*(passed|failed)|TEST (FAILED|SUCCEEDED)" "$RUNNER_TEMP/xcodebuild.log" || true
@@ -189,12 +187,15 @@ jobs:
           name: ios-ui-results${{ inputs.tests != '' && '-partial' || '' }}
           path: ${{ runner.temp }}/tests.json
           retention-days: 7
-      # The full result bundle, with screen recordings, only when something failed.
+      # The full result bundle, with screen recordings, and xcodebuild's log, only when
+      # something failed or the run timed out, so a slow run shows where the time went.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: ios-ui-xcresult
-          path: ${{ runner.temp }}/ui.xcresult
+          path: |
+            ${{ runner.temp }}/ui.xcresult
+            ${{ runner.temp }}/xcodebuild.log
           retention-days: 7
 
   report:

@@ -1,7 +1,7 @@
 import { upgradeWebSocket } from 'hono/bun'
 
 import { isBrowserProfileId } from '@/lib/claude-code-preview/browser-profile-id'
-import { runtimeDesktopEvents } from '@/lib/claude-code-preview/runtime-desktop'
+import { runtimeDesktopEvents } from '@/lib/claude-code-preview/runtime-desktop-stream'
 import {
   browserTabsOf,
   closeSessionDockTab,

@@ -116,10 +116,7 @@ function TeamSessionPane({
             onOpenTask={onOpenTask}
             onOpenSession={(agentId) => ws.workspaceActions.selectSession(agentId, { teamId })}
             onOpenCerinLink={ws.stableOpenCerinLinkFromChat}
-            fixes={{
-              isTeamAdmin: ws.currentTeam?.role === 'ADMINISTRATOR',
-              onOpenAgentSettings: () => ws.openSettingsSection('workspace.computers'),
-            }}
+            onOpenAgentSettings={() => ws.openSettingsSection('workspace.computers')}
           />
         </main>
       )}

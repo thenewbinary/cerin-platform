@@ -29,8 +29,16 @@ const http = (name, value) => ({
 })
 
 test('bearer-only Cerin MCP servers are bridged only when credential files exist', () => {
+  const proxyServer = {
+    name: 'homelab',
+    type: 'http',
+    url: 'https://backend.example/agent-sessions/conv-1/teams/team-1/mcp-servers/srv-1',
+    headers: [{ name: 'Authorization', value: 'Bearer s3cret-value' }],
+  }
   const servers = [
     http('cerin-tools', 'Bearer spawn'),
+    http('cerin', 'Bearer spawn'),
+    proxyServer,
     http('other', 'Basic x'),
     {
       ...http('multi', 'Bearer y'),
@@ -39,20 +47,35 @@ test('bearer-only Cerin MCP servers are bridged only when credential files exist
   ]
 
   assert.equal(cerinBridgeMcpServers(servers, {}, '/node'), servers)
-  const [bridged, basic, multi] = cerinBridgeMcpServers(
+  const [bridgedTools, bridgedCerin, homelab, basic, multi] = cerinBridgeMcpServers(
     servers,
     { OPENAB_CREDENTIALS_DIR: '/c' },
     '/node',
   )
 
-  assert.deepEqual(bridged, {
+  assert.deepEqual(bridgedTools, {
     name: 'cerin-tools',
     command: '/node',
     args: ['/opt/cerin-runtime/mcp-http-bridge.mjs', 'http://backend/cerin-tools'],
     env: [{ name: 'OPENAB_CREDENTIALS_DIR', value: '/c' }],
   })
-  assert.equal(basic, servers[1])
-  assert.equal(multi, servers[2])
+  assert.deepEqual(bridgedCerin, {
+    name: 'cerin',
+    command: '/node',
+    args: ['/opt/cerin-runtime/mcp-http-bridge.mjs', 'http://backend/cerin'],
+    env: [{ name: 'OPENAB_CREDENTIALS_DIR', value: '/c' }],
+  })
+  // Backend-proxied custom MCP servers keep HTTP/SSE directly instead of the JSON-only bridge.
+  assert.equal(homelab, servers[2])
+  assert.equal(homelab.headers[0].value, 'Bearer s3cret-value')
+  assert.equal(basic, servers[3])
+  assert.equal(multi, servers[4])
+  const [credentials] = cerinBridgeMcpServers(
+    [http('cerin-credentials', 'Bearer spawn')],
+    { OPENAB_CREDENTIALS_DIR: '/c' },
+    '/node',
+  )
+  assert.equal(credentials.command, '/node')
 })
 
 test('the MCP bridge authorizes every request with the token current at call time', async () => {

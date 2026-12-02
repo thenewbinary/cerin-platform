@@ -1,6 +1,6 @@
 ---
 name: azure
-description: Inspect or change Microsoft Azure resources with the ARM REST API or az CLI. Includes a script that loads a short-lived ARM token for a Cerin-bound subscription.
+description: "Azure resources with the ARM REST API or az CLI, using a Cerin-bound subscription."
 ---
 
 # Microsoft Azure (ARM)

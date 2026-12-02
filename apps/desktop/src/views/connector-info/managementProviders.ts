@@ -28,6 +28,8 @@ export const ACCESS_EDITABLE_PROVIDERS: Partial<
   sentry: 'sentry',
   slack: 'slack',
   notion: 'notion',
+  figma: 'figma',
+  supabase: 'supabase',
   resend: 'resend',
   sonarqube: 'sonarqube',
   vanta: 'vanta',

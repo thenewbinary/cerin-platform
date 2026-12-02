@@ -26,6 +26,10 @@ export const appApi = {
   homeCalendar: (teamId: string) => window.api.homeCalendar(teamId),
   authUpdateProfile: (input: { name: string; username: string; avatarURL: string }) =>
     window.api.authUpdateProfile(input),
+  authAIConsent: () => window.api.authAIConsent(),
+  authSetAIConsent: (accepted: boolean) => window.api.authSetAIConsent(accepted),
+  appRequestNotifications: () => window.api.appRequestNotifications(),
+  appOpenNotificationSettings: () => window.api.appOpenNotificationSettings(),
   atlasListPersonalCredentials: () => window.api.atlasListPersonalCredentials(),
   atlasStartPersonalCredential: (provider: PersonalCredentialProvider, teamId?: string) =>
     window.api.atlasStartPersonalCredential(provider, teamId),
@@ -73,6 +77,7 @@ export const appApi = {
   appSetNativeTheme: (source: 'system' | 'light' | 'dark') => window.api.appSetNativeTheme(source),
   appGetAppIcon: () => window.api.appGetAppIcon(),
   appSetAppIcon: (icon: string) => window.api.appSetAppIcon(icon),
+  appSetDockBadge: (count: number) => window.api.appSetDockBadge(count),
   appGetLoginItem: () => window.api.appGetLoginItem(),
   appSetLoginItem: (openAtLogin: boolean) => window.api.appSetLoginItem(openAtLogin),
   onNativeThemeUpdated: (cb: (payload: { shouldUseDarkColors: boolean }) => void) =>
@@ -89,6 +94,8 @@ export const appApi = {
     window.api.onAgentChatDeepLink(cb),
   onAppOpenDeepLink: (cb: (payload: AppOpenDeepLinkPayload) => void) =>
     window.api.onAppOpenDeepLink(cb),
+  onBotTemplateDeepLink: (cb: (payload: { id: string; version: string }) => void) =>
+    window.api.onBotTemplateDeepLink(cb),
   onConnectAgentDeepLink: (cb: (payload: ConnectAgentLink) => void) =>
     window.api.onConnectAgentDeepLink(cb),
   onConnectorStaleDeepLink: (cb: (payload: { name: string }) => void) =>

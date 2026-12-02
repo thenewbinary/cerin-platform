@@ -1,6 +1,6 @@
 ---
 name: cerin-dashboards
-description: "Build and update Cerin Dashboards (not Grafana): panels backed by JavaScript that pull Cerin or provider data and chart spend, AI usage, inventory or any metric."
+description: "Build and update Cerin Dashboards (not Grafana) of script-driven panels."
 ---
 
 # Cerin Dashboards

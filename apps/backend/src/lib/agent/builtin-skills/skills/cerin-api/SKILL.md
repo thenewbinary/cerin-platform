@@ -1,6 +1,6 @@
 ---
 name: cerin-api
-description: Live reference for Cerin-native REST routes. Use when a task needs a Cerin API operation or route contract; for provider work use that provider's skill first.
+description: "Reference for Cerin-native REST routes, when a task needs a Cerin API operation."
 ---
 
 # cerin-api

@@ -30,6 +30,8 @@ const PROVIDERS: Record<string, string> = {
   upstashAccounts: 'upstash',
   resendIntegrations: 'resend',
   trelloIntegrations: 'trello',
+  figmaIntegrations: 'figma',
+  supabaseIntegrations: 'supabase',
   instaboxAccounts: 'instabox',
   tencentAccounts: 'tencent',
   aliyunAccounts: 'aliyun',

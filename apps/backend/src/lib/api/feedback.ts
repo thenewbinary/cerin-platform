@@ -35,7 +35,7 @@ export const feedbackApiOperations = [
     summary: 'Report a Cerin bug or request a feature',
     description:
       'Public, unauthenticated. Any person or agent that hits a problem using Cerin, or misses a ' +
-      'capability, can file it here. Reports are recorded for the Cerin team to triage by hand. ' +
+      'capability, can file it here. Reports are stored for triage. Deployments may notify a webhook with the saved report ID. ' +
       'Rate limited per client; 429 means retry later.',
     auth: 'none',
     requestSchema: feedbackRequestSchema,

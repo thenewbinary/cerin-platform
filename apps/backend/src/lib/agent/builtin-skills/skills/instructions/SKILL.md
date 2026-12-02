@@ -1,6 +1,6 @@
 ---
 name: instructions
-description: List, add, edit, disable or delete the user's personal and the team's shared Cerin Instructions (standing guidance in every conversation) through the team REST API.
+description: "List, add, edit or delete personal and team Cerin Instructions."
 ---
 
 # Cerin Instructions

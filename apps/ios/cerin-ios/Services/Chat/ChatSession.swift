@@ -83,7 +83,13 @@ final class ChatSession {
     private(set) var sessionConfig: SessionConfigState?
     private(set) var sessionConfigError: String?
     private(set) var sessionConfigSaving = false
-    private(set) var pendingModelSettings: [String: String] = [:]
+    /// Choices held until the reply ends. Kept on disk, so quitting before then does not drop them (#5613).
+    private(set) var pendingModelSettings: [String: String] = [:] {
+        didSet {
+            guard pendingModelSettings != oldValue, let data = try? JSONEncoder().encode(pendingModelSettings) else { return }
+            LaunchCache.storeChat(data, as: "\(sessionId).model", token: token)
+        }
+    }
     private var sessionConfigRequest = UUID()
 
     private(set) var initialModelTitle: String?
@@ -320,22 +326,26 @@ final class ChatSession {
         backlogFlushTask = nil
     }
 
-    /// A run we aborted; the idle poll must not re-attach to it.
-    private var lastStoppedStreamId: String?
+    /// A run we aborted, or one whose stream ended or is gone. The conversation
+    /// can go on naming it as active; neither the idle poll nor a reread
+    /// attaches to it again, or each attach would end the same way (#5248).
+    /// A connection that failed says nothing about the run, so it stays followable.
+    private var endedStreamId: String?
     /// The server said it owns this transcript (native runtime or Slack);
     /// PUTs are pointless from then on.
     private var transcriptOwnedByServer = false
 
-    /// `agentRuntime` / `runtimeLabel` are what the list already knows about
-    /// the conversation; carrying them in means the chat can say which agent
-    /// answers before its detail arrives. `load()` refines them.
+    /// `agentRuntime` / `runtimeLabel` / `isBot` are what the list already knows
+    /// about the conversation; carrying them in means the chat can say which agent
+    /// answers before its detail arrives, or if it never does. `load()` refines them.
     init(
         token: String,
         teamId: String,
         sessionId: String = UUID().uuidString.lowercased(),
         title: String = String(localized: "New task"),
         agentRuntime: String? = nil,
-        runtimeLabel: String? = nil
+        runtimeLabel: String? = nil,
+        isBot: Bool = false
     ) {
         self.token = token
         observations = RuntimeObservations.forAccount(token)
@@ -344,6 +354,7 @@ final class ChatSession {
         self.title = title
         self.agentRuntime = agentRuntime
         self.runtimeLabel = runtimeLabel
+        self.isBot = isBot
         // The chat opens on its last read, as a messaging app does; `load()` reads it again.
         if let cached = CerinAPI.cachedConversationDetail(token: token, sessionId: sessionId) {
             adopt(cached)
@@ -351,6 +362,10 @@ final class ChatSession {
             loaded = true
             // What the server sent is never written back to it.
             lastSyncedSignature = signature()
+        }
+        if let data = LaunchCache.chat("\(sessionId).model", token: token),
+           let pending = try? JSONDecoder().decode([String: String].self, from: data) {
+            pendingModelSettings = pending
         }
     }
 
@@ -396,7 +411,7 @@ final class ChatSession {
                 permissionMode = bypass ? .bypass : .auto
             }
 
-            if let run = detail.activeRun {
+            if let run = detail.activeRun, run.streamId != endedStreamId {
                 // Whatever assistant content is stored may be stale; the
                 // replay from frame 0 rebuilds it.
                 if !isNativeRuntime, let lastUser = msgs.lastIndex(where: { $0.role == .user }) {
@@ -682,7 +697,7 @@ final class ChatSession {
 
     func refreshSessionConfig() async {
         // Reading model settings is allowed for conversation participants; writes remain owner-only.
-        guard loaded, (!isNew || isBot), isNativeRuntime, !sessionConfigSaving else { return }
+        guard !isNew || isBot, isNativeRuntime, !sessionConfigSaving else { return }
         let request = UUID()
         sessionConfigRequest = request
         do {
@@ -765,11 +780,7 @@ final class ChatSession {
     }
 
     func access<B: Encodable>(_ method: String, _ path: String = "participants", body: B?) async throws -> SessionAccess {
-        let data = try await AgentChatAPI.send(
-            method, "agent/conversations/\(sessionId)/\(path)",
-            query: [URLQueryItem(name: "teamId", value: teamId)], token: token, body: body, timeout: 12
-        )
-        return try JSONDecoder().decode(SessionAccess.self, from: data)
+        try await AgentChatAPI.access(method, path, body: body, token: token, teamId: teamId, sessionId: sessionId)
     }
 
     /// Asks whoever can sign this conversation's agent in; answers with whom it asked.
@@ -927,7 +938,7 @@ final class ChatSession {
         phaseLabel = "Stopping…"
         queued = []
         guard let streamId = currentStreamId else { forceLocalStop(); return }
-        lastStoppedStreamId = streamId
+        endedStreamId = streamId
         Task { [weak self] in
             guard let self else { return }
             let status = await AgentChatAPI.abort(token: token, streamId: streamId)
@@ -1021,6 +1032,7 @@ final class ChatSession {
             while true {
                 let result = await runTurn(options)
                 guard !Task.isCancelled, currentStreamId == options.streamId else { return }
+                if case .completed = result { endedStreamId = options.streamId }
                 switch result {
                 case .aborted:
                     // A cancelled URL request without task cancellation is only a lost subscription.
@@ -1185,16 +1197,17 @@ final class ChatSession {
             // tail (hundreds of KB, decoded on the main thread) is read only
             // when the conversation moved or a run is live.
             guard let head = try? await CerinAPI.conversationDetail(token: token, teamId: teamId, sessionId: sessionId, tail: 1, displayed: false) else { continue }
-            let moved = head.activeRun != nil || ServerTail(head) != serverTail
+            let moved = (head.activeRun.map { $0.streamId != endedStreamId } ?? false) || ServerTail(head) != serverTail
             guard let detail = moved ? try? await CerinAPI.conversationDetail(token: token, teamId: teamId, sessionId: sessionId) : head else { continue }
             guard !Task.isCancelled else { return }
             receiveRuntime(detail.runtimeState, observedAt: observedAt)
             adoptRuntime(from: detail)
-            // A waiting message leaves the strip once its turn starts.
-            if !serverQueued.isEmpty { await refreshQueue() }
+            // A waiting message leaves the strip once its turn starts, and a usage hold once it lifts.
+            // A Trigger's turn can be held before it shows here, so a moved transcript reads it too.
+            if moved || !serverQueued.isEmpty || queueHold != nil { await refreshQueue() }
             if !pendingModelSettings.isEmpty { await refreshSessionConfig() }
             guard moved, !submitting, attachedStreamId == attached else { continue }
-            let follow = RuntimeTranscript.runToFollow(active: detail.activeRun?.streamId, attached: attached, stopped: lastStoppedStreamId)
+            let follow = RuntimeTranscript.runToFollow(active: detail.activeRun?.streamId, attached: attached, stopped: endedStreamId)
             let mayMove = attached == nil ? signature() == previousSignature : isNativeRuntime && !awaitingAdmission
             if let follow, mayMove {
                 RuntimeTranscript.adopt(
@@ -1289,6 +1302,7 @@ final class ChatSession {
                     resumeFrom += 1
                     if type == "error" {
                         let code = frame["errorCode"]?.stringValue
+                        if code == "stream_unresumable" { endedStreamId = options.streamId }
                         if code == "stream_unresumable", sawTurnComplete { continue }
                         lastErrorText = frame["errorText"]?.stringValue ?? "The agent hit an error."
                         // A signed-out or out-of-usage agent runtime is not transient:
@@ -1385,6 +1399,7 @@ final class ChatSession {
                     await adoptServerTranscript()
                     return .failed("This task changed elsewhere and was reloaded. Retry to send your message.")
                 default:
+                    if case .streamNotResumable = conflict { endedStreamId = options.streamId }
                     // Only a send the server refused, never one it queued or already runs.
                     if !accepted && !shouldResume && reconnects == 0 { rejectUnadmittedSubmission(options.submission) }
                     return .failed(conflict.localizedDescription)

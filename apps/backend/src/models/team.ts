@@ -33,6 +33,8 @@ import type {
   PlaudAccountBinding,
   PosthogIntegrationBinding,
   ResendIntegrationBinding,
+  FigmaIntegrationBinding,
+  SupabaseIntegrationBinding,
   TrelloIntegrationBinding,
   SecureframeIntegrationBinding,
   SlackIntegrationBinding,
@@ -115,6 +117,8 @@ export type TeamByosBindings = {
   trelloIntegrations?: TrelloIntegrationBinding[]
   // Optional: Composio-managed Slack connections for the agent (not the bot).
   slackIntegrations?: SlackIntegrationBinding[]
+  figmaIntegrations?: FigmaIntegrationBinding[]
+  supabaseIntegrations?: SupabaseIntegrationBinding[]
   posthogIntegrations?: PosthogIntegrationBinding[]
   plaudAccounts?: PlaudAccountBinding[]
   instaboxAccounts?: InstaboxAccountBinding[]
@@ -159,6 +163,7 @@ export function emptyTeamByosBindings(): Omit<TeamByosBindings, '_id' | 'updated
     notionIntegrations: [],
     upstashAccounts: [],
     posthogIntegrations: [],
+    figmaIntegrations: [],
     plaudAccounts: [],
   }
 }

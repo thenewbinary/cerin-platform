@@ -16,7 +16,6 @@ const bridge = [
 const box = {
   CERIN_DESKTOP_SESSION: '/bundle/desktop-session.mjs',
   CERIN_DESKTOP_POOL: '/agent/desktops',
-  CERIN_DESKTOP_POOL_SIZE: '4',
   PATH: '/usr/bin',
 }
 
@@ -31,7 +30,6 @@ test('a session on a Box gets a cerin-desktop server on its own desktop', () => 
     env: [
       { name: 'CERIN_SESSION_ID', value: 's1' },
       { name: 'CERIN_DESKTOP_POOL', value: '/agent/desktops' },
-      { name: 'CERIN_DESKTOP_POOL_SIZE', value: '4' },
       { name: 'HOME', value: '/homes/s1' },
       { name: 'PATH', value: '/usr/bin' },
       { name: 'ELECTRON_RUN_AS_NODE', value: '1' },

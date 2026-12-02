@@ -3,7 +3,6 @@ import { Hono } from 'hono'
 
 import { isBrowserProfileId } from '@/lib/claude-code-preview/browser-profile-id'
 import { errorHandler } from '@/lib/errors'
-import { useRuntimeDesktop } from '@/lib/test/doubles/claude-code-preview-runtime-desktop'
 import { useSessionBrowserTabs } from '@/lib/test/doubles/claude-code-preview-session-browser-tabs'
 import { useSessionDockProxy } from '@/lib/test/doubles/claude-code-preview-session-dock-proxy'
 
@@ -13,9 +12,6 @@ const workProfileId = '11111111-1111-4111-8111-111111111111'
 const openCalls: { target: Record<string, unknown> }[] = []
 const fetchCalls: { request: Record<string, unknown> }[] = []
 
-useRuntimeDesktop({
-  runtimeDesktopEvents: () => ({}),
-})
 useSessionBrowserTabs({
   browserTabsOf: () => [],
   closeSessionDockTab: async () => {},
