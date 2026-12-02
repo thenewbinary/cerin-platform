@@ -97,6 +97,14 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
     method: 'POST',
     path: /^\/database-connections\/[^/]+\/query\/mongodb$/u,
   },
+  // Hidden Cerin Model Router: Bots can check team credit balance, list public
+  // `cerin/*` models, and run inference through the server-side proxy. Credit
+  // grants (`POST /model-router/credits`) remain administrator-only.
+  { method: 'GET', path: /^\/model-router\/(?:balance|v1\/models)$/u },
+  {
+    method: 'POST',
+    path: /^\/model-router\/v1\/(?:chat\/completions|responses|messages)$/u,
+  },
 ]
 
 // Connector discovery and read/proxy surfaces stay on their canonical
