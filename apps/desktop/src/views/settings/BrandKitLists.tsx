@@ -6,7 +6,6 @@ import { IconButton } from '../../components/ui/icon-button'
 import { t } from '../../i18n'
 
 import { LIMITS, newItemId } from './brandKit'
-import { BrandKitCard } from './BrandKitFields'
 import { inputClasses } from './styles'
 
 import type {
@@ -32,7 +31,7 @@ type ItemListProps<T> = {
   onChange: (items: T[]) => void
 }
 
-/** A short list read at a glance, with one row to add an item and a remove button on each. */
+/** A directory section: hairline rows read at a glance, and an add row opened on demand. */
 function ItemList<T>({
   title,
   description,
@@ -45,6 +44,7 @@ function ItemList<T>({
   create,
   onChange,
 }: ItemListProps<T>) {
+  const [adding, setAdding] = useState(false)
   const [values, setValues] = useState<Record<string, string>>({})
   const ready = fields.every((f) => !f.required || values[f.key]?.trim())
   const full = items.length >= max
@@ -55,64 +55,87 @@ function ItemList<T>({
   }
 
   return (
-    <BrandKitCard title={title} description={description}>
-      {items.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line-control px-4 py-3 text-[12.5px] text-tertiary">
-          {emptyText}
-        </p>
-      ) : (
-        <ul className="divide-y divide-line-control rounded-lg border border-line-control">
-          {items.map((item, index) => {
-            const row = describe(item)
-
-            return (
-              <li key={index} className="flex items-start gap-3 px-3.5 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-baseline gap-2 text-[13px] text-main">
-                    <span className="truncate font-medium">{row.title}</span>
-                    {row.meta && (
-                      <span className="shrink-0 text-[12px] tabular-nums text-tertiary">
-                        {row.meta}
-                      </span>
-                    )}
-                  </p>
-                  {row.detail && (
-                    <p className="mt-0.5 line-clamp-2 text-[12px] text-tertiary">{row.detail}</p>
-                  )}
-                </div>
-                <IconButton
-                  size="sm"
-                  label={t('Remove {name}', { name: row.title })}
-                  icon={<X />}
-                  onClick={() => onChange(items.filter((_, i) => i !== index))}
-                />
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {fields.map((field) => (
-          <input
-            key={field.key}
-            value={values[field.key] ?? ''}
-            placeholder={field.placeholder}
-            aria-label={field.label}
-            disabled={full}
-            className={`${inputClasses} min-w-[8rem] flex-1 basis-32`}
-            onChange={(event) => setValues((v) => ({ ...v, [field.key]: event.target.value }))}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              add()
-            }}
-          />
-        ))}
-        <Button type="button" size="sm" variant="secondary" disabled={!ready || full} onClick={add}>
-          <Plus className="size-3.5" /> {addLabel}
+    <section>
+      <div className="flex items-baseline gap-2 border-b border-line-control pb-2">
+        <h3 className="text-[13px] font-semibold text-main">{title}</h3>
+        <span className="text-[12px] tabular-nums text-tertiary">{items.length}</span>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="ml-auto"
+          aria-expanded={adding}
+          disabled={full && !adding}
+          onClick={() => setAdding((open) => !open)}
+        >
+          {adding ? <X className="size-3.5" /> : <Plus className="size-3.5" />}
+          {adding ? t('Done') : addLabel}
         </Button>
       </div>
-    </BrandKitCard>
+      <p className="mt-1.5 text-[12px] text-tertiary">{description}</p>
+      <ul className="mt-2 divide-y divide-line-control/70">
+        {items.length === 0 && !adding && (
+          <li className="py-2.5 text-[12.5px] text-tertiary">{emptyText}</li>
+        )}
+        {items.map((item, index) => {
+          const row = describe(item)
+
+          return (
+            <li key={index} className="group flex items-start gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-baseline gap-2 text-[13px] text-main">
+                  <span className="truncate font-medium">{row.title}</span>
+                  {row.meta && (
+                    <span className="shrink-0 text-[12px] tabular-nums text-tertiary">
+                      {row.meta}
+                    </span>
+                  )}
+                </p>
+                {row.detail && (
+                  <p className="mt-0.5 line-clamp-2 text-[12px] text-tertiary">{row.detail}</p>
+                )}
+              </div>
+              <IconButton
+                size="sm"
+                label={t('Remove {name}', { name: row.title })}
+                icon={<X />}
+                className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                onClick={() => onChange(items.filter((_, i) => i !== index))}
+              />
+            </li>
+          )
+        })}
+      </ul>
+      {adding && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-surface-sunken p-2">
+          {fields.map((field) => (
+            <input
+              key={field.key}
+              value={values[field.key] ?? ''}
+              placeholder={field.placeholder}
+              aria-label={field.label}
+              disabled={full}
+              className={`${inputClasses} !h-9 min-w-[8rem] flex-1 basis-32`}
+              onChange={(event) => setValues((v) => ({ ...v, [field.key]: event.target.value }))}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                add()
+              }}
+            />
+          ))}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={!ready || full}
+            onClick={add}
+          >
+            {t('Add')}
+          </Button>
+        </div>
+      )}
+    </section>
   )
 }
 

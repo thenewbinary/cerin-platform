@@ -4,6 +4,8 @@ import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
 import { agentUpdatePrompt, panelActionPrompt } from '../agentPanel'
 import { PanelCard } from '../PanelCard'
+import { SocialStudioView } from '../studio/SocialStudioView'
+import { isSocialStudioDashboard } from '../studio/studioModel'
 
 import type { CerinDashboardDetail, DashboardPanel, OpenAgentChat } from '../schema'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
@@ -56,6 +58,22 @@ export function DashboardCanvas({
   setPanelToDelete,
   setAlertPanel,
 }: Props) {
+  if (detail && !editingLayout && isSocialStudioDashboard(panels))
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <SocialStudioView
+          key={selectedId}
+          panels={panels}
+          dashboardId={selectedId}
+          onOpenAgentChat={onOpenAgentChat}
+          onAskBotUpdate={(p) => {
+            onAskBotUpdate(p)
+            onOpenAgentChat(agentUpdatePrompt(p, selectedId))
+          }}
+        />
+      </div>
+    )
+
   return (
     <div className="@container flex-1 overflow-auto p-4">
       {!detail ? (

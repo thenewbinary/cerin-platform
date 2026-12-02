@@ -3,7 +3,20 @@
 
 import { t } from '../../i18n/index.ts'
 
-import type { DashboardBriefTone, DashboardStatusListItem } from '../schema'
+import type { DashboardBriefTone, DashboardFeedItem, DashboardStatusListItem } from '../schema'
+
+const FORMAT_LABELS: Record<NonNullable<DashboardFeedItem['format']>, () => string> = {
+  reel: () => t('Reel'),
+  tiktok: () => 'TikTok',
+  short: () => t('Short'),
+  carousel: () => t('Carousel'),
+  thread: () => t('Thread'),
+  post: () => t('Post'),
+}
+
+/** A post's format in the app's language: "Carousel", not `carousel`. */
+export const formatLabel = (format: NonNullable<DashboardFeedItem['format']>) =>
+  FORMAT_LABELS[format]()
 
 /** Only web links leave the app: the main window hands every _blank navigation
  *  to shell.openExternal, so a reported URL must not carry another scheme. */

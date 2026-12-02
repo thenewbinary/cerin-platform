@@ -1,5 +1,6 @@
+import { Tabs } from '@base-ui/react/tabs'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { ChevronDown, Loader2, Pencil } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { api } from '../../api'
@@ -9,6 +10,9 @@ import { t } from '../../i18n'
 import { businessContextQuery } from '../../lib/query/businessContext'
 import { queryKeys } from '../../lib/query/keys'
 
+import { PaletteTile, TypeTile } from './BrandBoard'
+import { ContextStrip, LogoTile, VoiceTile } from './BrandBoardMore'
+import { BrandInspector } from './BrandInspector'
 import {
   editCounts,
   isDirty,
@@ -17,17 +21,16 @@ import {
   toInput,
   unsavedDrafts,
 } from './brandKit'
-import { BrandKitAssets } from './BrandKitAssets'
 import { BrandKitExtractBar } from './BrandKitExtractBar'
-import { IdentityCard, VoiceRow } from './BrandKitIdentity'
-import { CompetitorsList, ProductsList, SocialHandlesList } from './BrandKitLists'
-import { BrandKitPalette } from './BrandKitPalette'
-import { BrandKitSpecimen } from './BrandKitSpecimen'
-import { LoadFailed, SectionHeader } from './shared'
+import { BusinessContextPanel } from './BusinessContextPanel'
+import { LoadFailed } from './shared'
 
+import type { BrandSection } from './BrandBoard'
 import type { BrandKitDraft } from './brandKit'
 import type { AtlasTeam } from '../../types'
 import type { BusinessContextRecord } from '../../types/business-context'
+
+type Tab = 'board' | 'context'
 
 /** The team's company profile, brand kit and voice, which every Bot on the team writes with. */
 export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
@@ -43,6 +46,14 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
   // Counted in the shared cache, so a save started before leaving still counts after coming back.
   const saving = useIsMutating({ mutationKey }) > 0
   const dirty = base !== undefined && isDirty(draft, base)
+  const [tab, setTab] = useState<Tab>('board')
+  const [inspector, setInspector] = useState<{ open: boolean; section: BrandSection }>({
+    open: false,
+    section: 'identity',
+  })
+  // Opens by itself only for an empty kit, where importing is the fastest start.
+  const [importing, setImporting] = useState<boolean | null>(null)
+  const importOpen = importing ?? (base !== undefined && !base?.companyName && !base?.websiteUrl)
 
   if (query.data && record !== base && (!dirty || !isDirty(draft, record))) {
     setBase(record)
@@ -79,6 +90,7 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
     setDraft(next)
   }
   const update = (patch: Partial<BrandKitDraft>) => edit((current) => ({ ...current, ...patch }))
+  const inspect = (section: BrandSection) => setInspector({ open: true, section })
 
   // Only fills the form: nothing is stored until the user reviews it and saves.
   const extract = useMutation({
@@ -96,13 +108,75 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
   })
 
   return (
-    <div className={dirty ? 'pb-6' : undefined}>
-      <SectionHeader
-        title={t('Brand Kit & Business')}
-        description={t(
-          'Who you are, who you sell to and how you sound. Every Bot on the team reads this before it writes a post, a reply or a page for you.',
+    <Tabs.Root value={tab} onValueChange={(value: Tab) => setTab(value)}>
+      <header className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line-control/70 pb-4 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div className="min-w-0">
+          <h1 className="truncate text-[20px] font-semibold text-main">
+            {draft.companyName.trim() || t('Brand Kit & Business')}
+          </h1>
+          <p className="mt-0.5 truncate text-[13px] text-tertiary">
+            {[t('Shared with every Bot on your team'), siteName(draft.websiteUrl)]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
+        <Tabs.List className="order-last col-span-2 flex justify-self-center rounded-full bg-surface-sunken p-0.5 xl:order-none xl:col-span-1">
+          <Tabs.Tab value="board" className={PILL}>
+            {t('Brand Board')}
+          </Tabs.Tab>
+          <Tabs.Tab value="context" className={PILL}>
+            {t('Business Context')}
+          </Tabs.Tab>
+        </Tabs.List>
+        {query.data && (
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-expanded={importOpen}
+              onClick={() => setImporting(!importOpen)}
+            >
+              {t('Import from URL')}
+              <ChevronDown
+                className={`size-3.5 transition-transform ${importOpen ? 'rotate-180' : ''}`}
+              />
+            </Button>
+            {dirty ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={saving}
+                  onClick={() => edit(() => toDraft(base ?? null))}
+                >
+                  {t('Discard')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={saving}
+                  onClick={() => save.mutate({ next: draft, seq: editCounts.get(teamId) ?? 0 })}
+                >
+                  {saving && <Loader2 className="size-4 animate-spin" />}
+                  {saving ? t('Saving…') : t('Save changes')}
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => inspect(inspector.section)}
+              >
+                <Pencil className="size-3.5" />
+                {t('Edit brand')}
+              </Button>
+            )}
+          </div>
         )}
-      />
+      </header>
       {query.isPending && teamId && (
         <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-state-selected" />
       )}
@@ -114,70 +188,59 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
       )}
       {query.data && (
         <>
-          <BrandKitExtractBar
-            key={base?.websiteUrl ?? ''}
-            initialUrl={base?.websiteUrl ?? ''}
-            extracting={extract.isPending}
-            extractedFrom={base?.extractedFromUrl}
-            extractedAt={base?.extractedAt}
-            onExtract={(url) => extract.mutate(url)}
-          />
-          {/* Pairs below 1100px of content and stacks below 800px, keeping the reading order. */}
-          <div className="@container">
-            <div className="grid gap-6 @[800px]:grid-cols-2 @[1100px]:grid-cols-12">
-              <div className="@[1100px]:col-span-7 [&>section]:h-full">
-                <BrandKitSpecimen draft={draft} update={update} />
-              </div>
-              <div className="@[1100px]:col-span-5 [&>section]:h-full">
-                <BrandKitPalette draft={draft} update={update} />
-              </div>
-              <div className="@[1100px]:col-span-8 [&>section]:h-full">
-                <BrandKitAssets draft={draft} update={update} />
-              </div>
-              <div className="@[1100px]:col-span-4 [&>section]:h-full">
-                <IdentityCard draft={draft} update={update} />
-              </div>
-            </div>
-            <div className="mt-6 grid gap-6 @[800px]:grid-cols-3">
-              <VoiceRow draft={draft} update={update} />
-            </div>
-            <div className="mt-6 grid gap-6 @[800px]:grid-cols-2 @[1100px]:grid-cols-3">
-              <ProductsList items={draft.products} onChange={(products) => update({ products })} />
-              <SocialHandlesList
-                items={draft.socialHandles}
-                onChange={(socialHandles) => update({ socialHandles })}
-              />
-              <CompetitorsList
-                items={draft.competitors}
-                onChange={(competitors) => update({ competitors })}
-              />
-            </div>
+          <div hidden={!importOpen}>
+            <BrandKitExtractBar
+              key={base?.websiteUrl ?? ''}
+              initialUrl={base?.websiteUrl ?? ''}
+              extracting={extract.isPending}
+              extractedFrom={base?.extractedFromUrl}
+              extractedAt={base?.extractedAt}
+              onExtract={(url) => extract.mutate(url)}
+            />
           </div>
-          {dirty && (
-            <div className="sticky bottom-4 z-10 mt-6 flex items-center justify-end gap-3 rounded-xl border border-line-control bg-surface-sheet px-4 py-3 shadow-lg">
-              <span className="mr-auto text-[12px] text-tertiary">{t('Unsaved changes')}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="md"
-                disabled={saving}
-                onClick={() => edit(() => toDraft(base ?? null))}
-              >
-                {t('Discard')}
-              </Button>
-              <Button
-                type="button"
-                size="md"
-                disabled={saving}
-                onClick={() => save.mutate({ next: draft, seq: editCounts.get(teamId) ?? 0 })}
-              >
-                {saving && <Loader2 className="size-4 animate-spin" />}
-                {saving ? t('Saving…') : t('Save changes')}
-              </Button>
+          <div className="flex items-start">
+            <div className="min-w-0 flex-1">
+              <Tabs.Panel value="board" className="outline-none">
+                <div className="grid grid-cols-12 gap-4">
+                  <TypeTile draft={draft} onEdit={inspect} />
+                  <PaletteTile draft={draft} onEdit={inspect} />
+                  <LogoTile draft={draft} onEdit={inspect} />
+                  <VoiceTile draft={draft} onEdit={inspect} />
+                  <ContextStrip draft={draft} onManage={() => setTab('context')} />
+                </div>
+              </Tabs.Panel>
+              {/* Kept mounted, so the products and handles stay part of the page while hidden. */}
+              <Tabs.Panel value="context" keepMounted className="outline-none">
+                <BusinessContextPanel draft={draft} update={update} />
+              </Tabs.Panel>
             </div>
-          )}
+            <BrandInspector
+              open={inspector.open}
+              section={inspector.section}
+              draft={draft}
+              update={update}
+              onSection={inspect}
+              onClose={() => setInspector((current) => ({ ...current, open: false }))}
+            />
+          </div>
         </>
       )}
-    </div>
+    </Tabs.Root>
   )
+}
+
+const PILL =
+  'rounded-full px-3.5 py-1 text-[12.5px] font-medium text-secondary outline-none transition-colors duration-[120ms] hover:text-main focus-visible:ring-2 focus-visible:ring-line-focus data-[active]:bg-surface-raised data-[active]:text-main data-[active]:shadow-sm'
+
+/** The site's host for the subtitle, such as northwind.studio. */
+function siteName(url: string): string | undefined {
+  if (!url.trim()) return undefined
+  try {
+    return new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.replace(
+      /^www\./,
+      '',
+    )
+  } catch {
+    return undefined
+  }
 }

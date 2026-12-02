@@ -6,7 +6,6 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 
 import { LIMITS, normalizeHex } from './brandKit'
-import { BrandKitCard } from './BrandKitFields'
 
 import type { BrandKitDraft, ColorRole } from './brandKit'
 
@@ -15,44 +14,30 @@ type Props = {
   update: (patch: Partial<BrandKitDraft>) => void
 }
 
-const ROLES: { role: ColorRole; label: string; height: string }[] = [
-  { role: 'primary', label: t('Primary'), height: 'h-28' },
-  { role: 'secondary', label: t('Secondary'), height: 'h-[72px]' },
-  { role: 'accent', label: t('Accent'), height: 'h-[72px]' },
-]
+/** The three brand colors, each a picker, an exact hex field and a copy button. */
+export function ColorFields({ draft, update }: Props) {
+  const roles: { role: ColorRole; label: string }[] = [
+    { role: 'primary', label: t('Primary') },
+    { role: 'secondary', label: t('Secondary') },
+    { role: 'accent', label: t('Accent') },
+  ]
 
-/** The brand colors as large exact swatches: primary across the top, the others below it. */
-export function BrandKitPalette({ draft, update }: Props) {
-  const [primary, ...supporting] = ROLES.map(({ role, label, height }) => (
+  return roles.map(({ role, label }) => (
     <Swatch
       key={role}
       label={label}
-      height={height}
       value={draft.colors[role]}
       onChange={(value) => update({ colors: { ...draft.colors, [role]: value } })}
     />
   ))
-
-  return (
-    <BrandKitCard
-      title={t('Color palette')}
-      description={t('Exact colors, the same in light and dark.')}
-      className="border-line-control bg-surface-raised"
-    >
-      {primary}
-      <div className="grid grid-cols-2 gap-2">{supporting}</div>
-    </BrandKitCard>
-  )
 }
 
 function Swatch({
   label,
-  height,
   value,
   onChange,
 }: {
   label: string
-  height: string
   value: string
   onChange: (value: string) => void
 }) {
@@ -77,10 +62,10 @@ function Swatch({
   }
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-lg border border-line-control">
+    <div className="flex min-w-0 items-center overflow-hidden rounded-lg border border-line-control">
       {/* The color itself is the picker; it keeps its exact value in either theme. */}
       <label
-        className={`relative block cursor-pointer ${height} ${hex ? '' : 'bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(127_127_127/0.18)_6px_7px)]'} shadow-[inset_0_-1px_0_rgb(0_0_0/0.08)] focus-within:ring-2 focus-within:ring-inset focus-within:ring-line-focus`}
+        className={`relative block size-10 shrink-0 cursor-pointer ${hex ? '' : 'bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(127_127_127/0.18)_6px_7px)]'} shadow-[inset_0_-1px_0_rgb(0_0_0/0.08)] focus-within:ring-2 focus-within:ring-inset focus-within:ring-line-focus`}
         style={hex ? { backgroundColor: hex } : undefined}
       >
         <input
@@ -91,7 +76,7 @@ function Swatch({
           className="absolute inset-0 size-full cursor-pointer opacity-0"
         />
       </label>
-      <div className="flex h-10 items-center gap-1 bg-surface-sheet pl-2.5 pr-1">
+      <div className="flex h-10 min-w-0 flex-1 items-center gap-1 border-l border-line-control bg-surface-sheet pl-2.5 pr-1">
         <span className="shrink-0 text-[12px] font-medium text-secondary">{label}</span>
         <input
           value={value}
