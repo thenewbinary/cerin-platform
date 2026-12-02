@@ -1,6 +1,6 @@
 ---
 name: business-context
-description: Read, extract from a website URL, or update the team's Shared Business Context & Brand Kit (overview, ICP, brand colors/fonts, voice, anti-slop rules, products, social handles, competitors, assets).
+description: Read, extract from a URL, or update the team Shared Business Context and Brand Kit.
 ---
 
 # Shared Business Context & Brand Kit
