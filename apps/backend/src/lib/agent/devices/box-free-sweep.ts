@@ -13,8 +13,8 @@ import { teams } from '@/lib/identity/shared'
 import { logError, logEvent } from '@/lib/observability'
 import { claimRun } from '@/lib/redis'
 
+import { pauseManagedBox } from './box-dispatch'
 import { IDLE_PAUSE_MS, freeAllowance, monthVcpuHours } from './box-free'
-import { pauseBox } from './box-instabox'
 import { QUICK_TIMEOUT_MS, connection } from './box-instabox-client'
 import { noteBoxUsage } from './box-usage-history'
 import { isRunning } from './box-vcpu'
@@ -71,7 +71,7 @@ const defaultDeps: FreeSweepDeps = {
 
     return false
   },
-  pause: pauseBox,
+  pause: pauseManagedBox,
   noteUsage: noteBoxUsage,
 }
 

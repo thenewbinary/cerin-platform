@@ -13,6 +13,7 @@ import { InstaboxError, Sandbox } from '@insforge/instabox-sdk'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
+import { resumeFlyBox } from './box-fly'
 import { boxConnection } from './box-instabox-account'
 import {
   AGENT_COMMAND,
@@ -213,7 +214,10 @@ export async function wakeBox(userId: string, deviceId: string): Promise<boolean
   const device = await getAgentDevice(userId, deviceId)
 
   if (!device?.box?.sandboxId) return false
-  if (!boxUpdatingSince(device)) await resumeBox(userId, deviceId)
+  if (!boxUpdatingSince(device)) {
+    if (device.box.provider === 'fly') await resumeFlyBox(userId, deviceId)
+    else await resumeBox(userId, deviceId)
+  }
 
   return waitForPresence(userId, deviceId, WAKE_TIMEOUT_MS)
 }
