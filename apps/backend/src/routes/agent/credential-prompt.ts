@@ -64,6 +64,7 @@ export function renderAgentCredentialPrompt(
     "Run a credential's setupCommand exactly as shown before using that provider (never hand-write Cerin credential API URLs), then follow the provider's skill for its CLI, API and Cerin endpoints (skills/<name>/SKILL.md; read it there when a credential selected mid-conversation has no skill in your list). Entries without a setupCommand are proxied by Cerin with server-side credentials.",
     'Never print or paste a token, key or password into chat. Do not describe or guess where the credential selector appears in the Cerin UI.',
   ]
+
   appendAwsRoleLines(lines, selected.awsRoles, teamId)
   appendGcpServiceAccountLines(lines, selected.gcpServiceAccounts, teamId)
   appendLinodeAccountLines(lines, selected.linodeAccounts, teamId)

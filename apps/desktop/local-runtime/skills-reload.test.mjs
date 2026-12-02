@@ -36,10 +36,11 @@ const file = (path, text) => ({ path, contentBase64: Buffer.from(text).toString(
 /** The backend's bundle: its revision is a hash of the files. */
 function bundleOf(files) {
   const hash = createHash('sha256')
+  const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path))
 
-  for (const { path, contentBase64 } of files) hash.update(`${path}\0${contentBase64}\0`)
+  for (const { path, contentBase64 } of sorted) hash.update(`${path}\0${contentBase64}\0`)
 
-  return { revision: hash.digest('hex'), files }
+  return { revision: hash.digest('hex'), files: sorted }
 }
 
 /** A live session on the team skills `files`, and a backend whose skills can change. */
@@ -89,7 +90,7 @@ test('a team skill created mid-conversation is loaded and listed as the turn end
   session.publish([deploy, file('cerin-visualize/SKILL.md', '# Visualize')])
   const reloaded = await session.refresh(true)
 
-  assert.deepEqual(session.links(), ['deploy', 'cerin-visualize'])
+  assert.deepEqual(session.links(), ['cerin-visualize', 'deploy'])
   assert.deepEqual(session.calls.reloads, [{ refuseIfBusy: true }])
   assert.deepEqual(session.calls.listed, ['s1'])
   assert.equal(reloaded, true)

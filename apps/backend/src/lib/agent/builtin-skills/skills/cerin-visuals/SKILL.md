@@ -1,6 +1,6 @@
 ---
 name: cerin-visuals
-description: Show a chart, table, headline numbers or a status list inside your reply with one openui-lang block. Use it for compact dashboards, KPIs or trends built from values you actually read.
+description: "Render inline charts, tables, KPIs or status lists inside a reply using one openui-lang block."
 ---
 
 # Inline visuals

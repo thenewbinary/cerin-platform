@@ -30,10 +30,8 @@ import {
 } from '@/routes/agent-sessions/cloud-accounts'
 import { cnCloudScoped } from '@/routes/agent-sessions/cn-clouds'
 import { projectScoped } from '@/routes/agent-sessions/gcp'
-import { gitlabScoped } from '@/routes/agent-sessions/gitlab'
 import { asanaScoped, jiraScoped, linearScoped } from '@/routes/agent-sessions/issue-trackers'
 import { requireCloudCredentialRole } from '@/routes/agent-sessions/shared'
-import { slackScoped } from '@/routes/agent-sessions/slack'
 import { tailscaleScoped } from '@/routes/agent-sessions/tailscale'
 import { sessionScopedConnectors } from '@/routes/agent-sessions/token-connectors'
 import { uptimeKumaScoped } from '@/routes/agent-sessions/uptime-kuma'
@@ -241,8 +239,6 @@ teamScoped.route('/uptime-kuma-instances/:instanceId', uptimeKumaScoped)
 teamScoped.route('/linear-workspaces/:bindingId', linearScoped)
 teamScoped.route('/jira-sites/:bindingId', jiraScoped)
 teamScoped.route('/asana-accounts/:bindingId', asanaScoped)
-teamScoped.route('/gitlab-bindings/:bindingId', gitlabScoped)
-teamScoped.route('/slack-integrations/:integrationId', slackScoped)
 teamScoped.route('/', sessionScopedConnectors)
 teamScoped.route('/tailscale-clients/:clientId', tailscaleScoped)
 teamScoped.route('/zeabur-providers/:zeaburId', zeaburScoped)

@@ -258,10 +258,7 @@ export function partitionCredentials(
   )
 
   return describeCredentialIdentities(
-    {
-      selected: parts.flatMap((part) => part.selected),
-      unselected: parts.flatMap((part) => part.unselected),
-    },
+    { selected: parts.flatMap((p) => p.selected), unselected: parts.flatMap((p) => p.unselected) },
     selection,
     options,
   )
@@ -274,15 +271,11 @@ export function flattenSelectedCredentials(
   return partitionCredentials(selection, options).selected
 }
 
-export async function listSessionCredentials(
-  agent: AgentRef,
-  teamId: string,
-): Promise<SessionCredentials> {
+export async function listSessionCredentials(agent: AgentRef, teamId: string) {
   const [selection, options] = await Promise.all([
     getAgentCredentialAccess(agent, teamId),
     getAgentCredentialOptions(teamId, agent.userId),
   ])
-
   const owner = agent.conversationOwnerUserId
 
   if (!owner || owner === agent.userId) return partitionCredentials(selection, options)
@@ -297,9 +290,6 @@ export async function listSessionCredentials(
   )
 }
 
-export async function listSelectedCredentials(
-  agent: AgentRef,
-  teamId: string,
-): Promise<ClaudeCodeCredentialEntry[]> {
+export async function listSelectedCredentials(agent: AgentRef, teamId: string) {
   return (await listSessionCredentials(agent, teamId)).selected
 }

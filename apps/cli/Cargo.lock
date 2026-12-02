@@ -448,7 +448,7 @@ dependencies = [
  "serde_yaml",
  "sha2 0.10.9",
  "tokio",
- "unicode-width 0.2.0",
+ "unicode-width",
  "url",
  "uuid",
  "windows-native-keyring-store",
@@ -1850,35 +1850,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cabcc654086861f9e1bc5115258de62ef92c79b20f4615a1b0cc57c4e82027d4"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "cerin-cli"
-version = "0.35.0"
-dependencies = [
- "aes-gcm",
- "anyhow",
- "base64 0.22.1",
- "clap",
- "crossterm",
- "futures-util",
- "hpke",
- "keyring-core",
- "open",
- "rand 0.8.8",
- "ratatui",
- "reqwest",
- "security-framework",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2 0.10.9",
- "tokio",
- "unicode-width",
- "url",
- "uuid",
- "windows-native-keyring-store",
- "zbus-secret-service-keyring-store",
 ]
 
 [[package]]

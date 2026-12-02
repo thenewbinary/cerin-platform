@@ -164,9 +164,9 @@ async function main(): Promise<void> {
   const text = JSON.stringify(typed.structuredContent ?? typed.content)
 
   console.log(`\nwhat the window holds now: ${text.slice(0, 2_000)}`)
-  // Notepad keeps its text to itself, but its status bar says where the caret is: six letters typed
-  // and one taken back leave it after five, at column 6.
-  check('the keys reached the window, backspace and all', text.includes('Ln 1, Col 6'))
+  // Notepad keeps its text to itself, but its status bar says where the caret is: five letters typed
+  // and one taken back leave it after four, at column 5.
+  check('the keys reached the window, backspace and all', text.includes('Ln 1, Col 5'))
   await call('kill_app', { pid: window.pid })
 }
 

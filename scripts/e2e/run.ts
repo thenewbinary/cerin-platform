@@ -1,5 +1,4 @@
-// `bun run e2e`: the Desktop app against a real backend, database and OpenAB, with a
-// deterministic agent in place of a model. Each scenario is a flow a person takes.
+// `bun run e2e`: Desktop against a real backend, MongoDB and OpenAB with a fixture agent.
 import { rmSync } from 'node:fs'
 
 import { accessScenarios } from './access-scenarios.ts'
@@ -253,15 +252,11 @@ const later: Scenario[] = [
   sessionRevokedScenario,
 ]
 const shard = process.env.E2E_SHARD
+const shard1 = (s: (typeof scenarios)[number]) =>
+  s === createBotScenario ? [s, finishBotSetupScenario] : botChatScenarios.includes(s) ? [] : [s]
 const selected =
   shard === '1'
-    ? scenarios.flatMap((scenario) =>
-        scenario === createBotScenario
-          ? [scenario, finishBotSetupScenario]
-          : botChatScenarios.includes(scenario)
-            ? []
-            : [scenario],
-      )
+    ? scenarios.flatMap(shard1)
     : shard === '2'
       ? [...signInScenarios, ...later]
       : shard === 'bots'

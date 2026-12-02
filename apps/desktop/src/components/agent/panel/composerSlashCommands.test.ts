@@ -121,7 +121,7 @@ test('a scoped skill matches past its scope and at each word, prefix matches fir
     'agent:personal:video-notes',
     'agent:team:cerin-visualize',
   ])
-  assert.deepEqual(matchSlashOptions(skills, [], 'nu').map(label), [
+  assert.deepEqual(matchSlashOptions(skills, [], 'ce').map(label), [
     'agent:team:cerin-api',
     'agent:team:cerin-visualize',
   ])
