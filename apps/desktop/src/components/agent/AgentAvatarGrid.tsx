@@ -14,7 +14,7 @@ export function AgentAvatarGrid({
   value,
   onChange,
   onPreview,
-  columns = 7,
+  columns = 6,
   start = false,
 }: {
   /** Absent when no character is picked, as for a Bot wearing a photo. */

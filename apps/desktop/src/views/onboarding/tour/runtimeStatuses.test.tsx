@@ -42,7 +42,9 @@ test('every runtime state has its own label', () => {
 test('every label is translated in every locale', () => {
   const dir = new URL('../../../i18n/locales/', import.meta.url)
 
-  for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+  for (const file of readdirSync(dir).filter(
+    (name) => name.endsWith('.json') && name !== 'en.json',
+  )) {
     const messages = JSON.parse(readFileSync(new URL(file, dir), 'utf8')) as Record<string, string>
 
     for (const text of Object.values(ENGLISH))

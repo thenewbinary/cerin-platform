@@ -15,6 +15,7 @@ import { ModelEffortPanel } from './ModelEffortPanel'
 import { ModelMenuFooter } from './ModelFooter'
 import { ModelMenu } from './ModelMenu'
 import {
+  chipLabel,
   composerOf,
   EFFORT_SHORTCUT,
   effortName,
@@ -33,13 +34,6 @@ export type ModelControl = Pick<
   refresh: () => void
   teamId?: string
   runtimeId?: string
-}
-
-function chipLabel(name: string, fast: string | undefined) {
-  if (fast === 'on') return t('Model settings: {name}, fast mode on', { name })
-  if (fast === 'ultrafast') return t('Model settings: {name}, Ultrafast mode on', { name })
-
-  return t('Model settings: {name}', { name })
 }
 
 export function ModelSelector({
