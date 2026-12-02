@@ -439,6 +439,30 @@ test('ordinary onboarding learns purpose and persists it', async () => {
   expect(shells[0]?.instructions).toContain('update_self')
 })
 
+test('autonomous and CEO starters save continuous factory instructions', async () => {
+  const autoResponse = await createBot({
+    title: 'Growth Runner',
+    starter: 'autonomous',
+    onboarding: true,
+  })
+
+  expect(autoResponse.status).toBe(201)
+  expect(shells[0]?.instructions).toContain('triggers skill')
+  expect(shells[0]?.instructions).toContain('request_user_decision')
+  expect(shells[0]?.botOnboarding).toBe('pending')
+
+  const ceoResponse = await createBot({
+    title: 'Founder CEO',
+    starter: 'ceo',
+    onboarding: true,
+  })
+
+  expect(ceoResponse.status).toBe(201)
+  expect(shells[1]?.instructions).toContain('ceo-factory')
+  expect(shells[1]?.instructions).toContain('request_user_decision')
+  expect(shells[1]?.botOnboarding).toBe('pending')
+})
+
 test('unknown starters and invalid onboarding values are rejected', async () => {
   expect((await createBot({ starter: 'admin' })).status).toBe(400)
   expect((await createBot({ onboarding: 'yes' })).status).toBe(400)

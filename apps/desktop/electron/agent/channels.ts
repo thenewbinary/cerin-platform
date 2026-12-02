@@ -23,7 +23,7 @@ export async function createChannel(
 /** Where a new Bot runs: the runtime a new chat would start on. */
 export type NewBot = {
   onboarding?: boolean
-  starter?: 'coordinate'
+  starter?: 'coordinate' | 'autonomous' | 'ceo'
   locale?: string
   title?: string
   avatar?: string

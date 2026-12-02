@@ -47,6 +47,8 @@ export function DecisionPulseCard({
   const row = rows[index]
   const source = inboxSource(row)
   const options = quickChoices(row.request).slice(0, 3)
+  const preview = previewBody(row.request.body)
+  const badge = categoryLabel(row.request.category)
 
   return (
     <article className="dashboard-tile">
@@ -81,7 +83,7 @@ export function DecisionPulseCard({
       <button
         type="button"
         onClick={() => onOpenConversation(row.conversation.sessionId)}
-        className="mt-5 flex w-full min-w-0 items-start gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+        className="mt-4 flex w-full min-w-0 items-start gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
       >
         <AgentAvatar
           agentId={source.sessionId}
@@ -91,8 +93,25 @@ export function DecisionPulseCard({
           size={24}
           showBadge={false}
         />
-        <span className="line-clamp-3 min-w-0 flex-1 break-words text-[14px] font-medium leading-[1.4] tracking-[-0.005em] text-main">
-          “{row.request.question}”
+        <span className="min-w-0 flex-1 space-y-1">
+          <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-tertiary">
+            <span className="truncate font-medium text-secondary">
+              {source.title || t('Untitled task')}
+            </span>
+            {badge && (
+              <span className="shrink-0 rounded-full border border-line-control/70 bg-surface-sunken px-1.5 py-0.5 text-[10px] font-medium leading-none text-secondary">
+                {badge}
+              </span>
+            )}
+          </span>
+          <span className="line-clamp-2 block break-words text-[14px] font-medium leading-[1.35] tracking-[-0.005em] text-main">
+            “{row.request.question}”
+          </span>
+          {preview && (
+            <span className="line-clamp-3 block break-words text-[12px] leading-[1.45] text-secondary">
+              {preview}
+            </span>
+          )}
         </span>
       </button>
       <div className="mt-auto flex min-w-0 flex-wrap items-center gap-1.5 pt-4">
@@ -149,4 +168,23 @@ function quickChoices(request: AgentInputRequest): string[] {
   if (!typed && !questions.some((question) => question.options.length > 0)) return []
 
   return clickOptions(questions) ?? []
+}
+
+function categoryLabel(category: string): string | null {
+  if (category === 'approval') return t('Approval')
+  if (category === 'integration') return t('Connect')
+  if (category === 'computer') return t('Computer')
+  if (category === 'credential') return t('Credential')
+
+  return null
+}
+
+function previewBody(body: string | undefined): string | null {
+  if (!body) return null
+  const text = body
+    .replaceAll(/[`*_#>]+/g, ' ')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+
+  return text.length > 0 ? text : null
 }

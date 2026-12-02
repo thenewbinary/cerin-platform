@@ -35,7 +35,7 @@ export type WindowChannelsApi = {
     teamId: string,
     bot?: {
       onboarding?: boolean
-      starter?: 'coordinate'
+      starter?: 'coordinate' | 'autonomous' | 'ceo'
       locale?: string
       title?: string
       avatar?: string
