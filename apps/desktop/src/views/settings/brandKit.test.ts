@@ -5,6 +5,7 @@ import {
   addChips,
   isDirty,
   isValidHex,
+  mergeExtractedDraft,
   normalizeHex,
   parseChips,
   toDraft,
@@ -88,6 +89,57 @@ test('a field cleared in the form is sent empty so the saved value goes away', (
   assert.equal(input.companyName, '')
   assert.deepEqual(input.products, [])
   assert.equal('tagline' in toInput(toDraft(null), null), false)
+})
+
+test('clearing the last ICP or brand kit value sends an empty object so $set clears it', () => {
+  const record: BusinessContextRecord = {
+    teamId: 'team-1',
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-02T00:00:00.000Z',
+    icp: { audience: 'Coyotes' },
+    brandKit: { neverSay: ['synergy'] },
+  }
+  const input = toInput({ ...toDraft(record), audience: ' ', neverSay: [] }, record)
+
+  assert.deepEqual(input.icp, {})
+  assert.deepEqual(input.brandKit, {})
+  assert.equal(isDirty({ ...toDraft(record), audience: '' }, record), true)
+  assert.equal('icp' in toInput(toDraft(null), null), false)
+  assert.equal('brandKit' in toInput(toDraft(null), null), false)
+})
+
+test('extraction fills the blanks and keeps what the user already typed', () => {
+  const current = {
+    ...toDraft(saved),
+    tagline: 'Unsaved tagline',
+    toneOfVoice: ['Dry'],
+    colors: { primary: '', secondary: '#111111', accent: '' },
+  }
+  const merged = mergeExtractedDraft(current, {
+    companyName: 'Acme Rockets',
+    websiteUrl: 'https://acme.test',
+    tagline: 'From the site',
+    overview: 'We make rockets.',
+    icp: { audience: 'Everyone' },
+    brandKit: {
+      colors: { primary: '#ff0000', secondary: '#222222', accent: '#00ff00' },
+      toneOfVoice: ['Loud'],
+      doSay: ['Beep beep'],
+    },
+    socialHandles: [{ platform: 'X', handle: '@acme' }],
+  })
+
+  assert.equal(merged.companyName, 'Acme')
+  assert.equal(merged.tagline, 'Unsaved tagline')
+  assert.equal(merged.audience, 'Coyotes')
+  assert.deepEqual(merged.neverSay, ['synergy'])
+  assert.deepEqual(merged.toneOfVoice, ['Dry'])
+  assert.equal(merged.overview, 'We make rockets.')
+  assert.equal(merged.websiteUrl, 'https://acme.test')
+  assert.deepEqual(merged.doSay, ['Beep beep'])
+  assert.deepEqual(merged.socialHandles, [{ platform: 'X', handle: '@acme' }])
+  assert.deepEqual(merged.colors, { primary: '#ff0000', secondary: '#111111', accent: '#00ff00' })
+  assert.equal(current.colors.primary, '', 'the current draft is not mutated')
 })
 
 test('the PUT body respects the backend limits', () => {

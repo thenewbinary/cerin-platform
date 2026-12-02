@@ -80,9 +80,11 @@ export function BrandKitVisuals({ draft, update }: Props) {
   )
 }
 
+/**
+ * A sample of the brand. The name stays in the theme's text color, since a brand color
+ * can vanish on a dark card; the colors show as outlined swatches and a top stripe.
+ */
 function BrandPreview({ draft }: { draft: BrandKitDraft }) {
-  const primary = normalizeHex(draft.colors.primary)
-  const accent = normalizeHex(draft.colors.accent)
   const swatches = (Object.keys(COLOR_LABELS) as ColorRole[]).flatMap((role) => {
     const hex = normalizeHex(draft.colors[role])
 
@@ -92,37 +94,38 @@ function BrandPreview({ draft }: { draft: BrandKitDraft }) {
   return (
     <div
       aria-label={t('Brand preview')}
-      className="flex items-start gap-4 rounded-lg border border-line-control bg-surface-sunken p-4"
+      className="overflow-hidden rounded-lg border border-line-control bg-surface-sunken"
     >
-      <LogoPreview url={draft.logoUrl} name={draft.companyName} />
-      <div className="min-w-0 flex-1">
-        <p
-          className="truncate text-[18px] font-semibold text-main"
-          style={{ fontFamily: family(draft.headingFont), color: primary ?? undefined }}
-        >
-          {draft.companyName.trim() || t('Your company')}
-        </p>
-        <p
-          className="mt-1 line-clamp-2 text-[13px] text-secondary"
-          style={{ fontFamily: family(draft.bodyFont) }}
-        >
-          {draft.tagline.trim() || t('A tagline your audience remembers.')}
-        </p>
-        <div className="mt-3 flex items-center gap-1.5">
-          {swatches.map(({ role, hex }) => (
-            <span
-              key={role}
-              title={`${COLOR_LABELS[role]} ${hex}`}
-              className="size-4 rounded-full border border-line-control"
-              style={{ backgroundColor: hex }}
-            />
-          ))}
-          {accent && (
-            <span
-              className="ml-2 h-1 w-10 rounded-full"
-              style={{ backgroundColor: accent }}
-              aria-hidden
-            />
+      {swatches[0] && (
+        <div aria-hidden className="h-1" style={{ backgroundColor: swatches[0].hex }} />
+      )}
+      <div className="flex items-start gap-4 p-4">
+        <LogoPreview url={draft.logoUrl} name={draft.companyName} />
+        <div className="min-w-0 flex-1">
+          <p
+            className="truncate text-[18px] font-semibold text-main"
+            style={{ fontFamily: family(draft.headingFont) }}
+          >
+            {draft.companyName.trim() || t('Your company')}
+          </p>
+          <p
+            className="mt-1 line-clamp-2 text-[13px] text-secondary"
+            style={{ fontFamily: family(draft.bodyFont) }}
+          >
+            {draft.tagline.trim() || t('A tagline your audience remembers.')}
+          </p>
+          {swatches.length > 0 && (
+            <ul className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              {swatches.map(({ role, hex }) => (
+                <li key={role} title={COLOR_LABELS[role]} className="flex items-center gap-1.5">
+                  <span
+                    className="size-5 rounded-md ring-1 ring-inset ring-line-focus/40"
+                    style={{ backgroundColor: hex }}
+                  />
+                  <span className="font-mono text-[11px] text-tertiary">{hex}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>

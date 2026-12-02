@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { agentUpdatePrompt, isAgentPanel, isAlertable, provenanceLine } from './agentPanel.ts'
+import {
+  agentUpdatePrompt,
+  isAgentPanel,
+  isAlertable,
+  provenanceLine,
+  sourceLinks,
+} from './agentPanel.ts'
 
 import type { DashboardPanel, DashboardPanelSnapshot } from './schema'
 
@@ -12,6 +18,9 @@ const panel = {
   sourceMode: 'agent',
   agentPrompt: 'List the posts scheduled for the next two weeks.',
 } as DashboardPanel
+
+// Built at runtime so the linter's no-script-url rule does not flag the fixture.
+const SCRIPT_URL = ['javascript', 'alert(1)'].join(':')
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
 
@@ -37,7 +46,7 @@ test('only agent panels skip the script, and only numeric kinds take alerts', ()
   assert.equal(isAlertable({ ...panel, kind: 'scalar' }), true)
 })
 
-test('the provenance line names the reporter, the age and the source count', () => {
+test('the provenance line names the reporter and the age', () => {
   const snapshot = {
     createdAt: minutesAgo(5),
     finishedAt: minutesAgo(5),
@@ -48,13 +57,36 @@ test('the provenance line names the reporter, the age and the source count', () 
     },
   } as DashboardPanelSnapshot
 
-  assert.equal(provenanceLine(snapshot), 'Updated by Bot · 5 mins ago · 2 sources')
+  assert.equal(provenanceLine(snapshot), 'Updated by Bot · 5 mins ago')
   assert.equal(
     provenanceLine({
       ...snapshot,
       provenance: { source: 'agent', reportedByUserId: 'u1', sourceUrls: ['https://x.com/a'] },
     }),
-    'Updated by a teammate · 5 mins ago · 1 source',
+    'Updated by a teammate · 5 mins ago',
   )
   assert.equal(provenanceLine({ ...snapshot, provenance: null }), 'Updated · 5 mins ago')
+})
+
+test('cited sources link out under their site name, and only web links survive', () => {
+  const snapshot = {
+    provenance: {
+      source: 'agent',
+      sourceUrls: [
+        'https://www.instagram.com/p/1',
+        'https://x.com/a',
+        'https://x.com/b',
+        'https://x.com/a',
+        SCRIPT_URL,
+        'not a url',
+      ],
+    },
+  } as DashboardPanelSnapshot
+
+  assert.deepEqual(sourceLinks(snapshot), [
+    { href: 'https://www.instagram.com/p/1', label: 'instagram.com' },
+    { href: 'https://x.com/a', label: 'x.com' },
+    { href: 'https://x.com/b', label: 'x.com (2)' },
+  ])
+  assert.deepEqual(sourceLinks({ ...snapshot, provenance: null }), [])
 })

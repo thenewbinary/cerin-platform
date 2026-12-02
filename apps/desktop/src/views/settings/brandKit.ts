@@ -131,13 +131,21 @@ export function toInput(
       websiteUrl: scalar('websiteUrl'),
       tagline: scalar('tagline'),
       overview: scalar('overview'),
-      icp: compact({ ...base?.icp, audience: optional(draft.audience, LIMITS.audience) }),
-      brandKit: compact(brandKit),
+      icp: emptied(
+        compact({ ...base?.icp, audience: optional(draft.audience, LIMITS.audience) }),
+        base?.icp,
+      ),
+      brandKit: emptied(compact(brandKit), base?.brandKit),
       products: list('products', cleanProducts(draft.products)),
       socialHandles: list('socialHandles', cleanHandles(draft.socialHandles)),
       competitors: list('competitors', cleanCompetitors(draft.competitors)),
     }) ?? {}
   )
+}
+
+/** `value`, or `{}` when the form emptied an object the saved record had, so `$set` clears it. */
+function emptied<T extends object>(value: T | undefined, saved: T | undefined): T | undefined {
+  return value ?? (saved ? ({} as T) : undefined)
 }
 
 function cleanProducts(products: BusinessProduct[]): BusinessProduct[] {
@@ -194,6 +202,35 @@ function cleanCompetitors(competitors: BusinessCompetitor[]): BusinessCompetitor
     })
     .slice(0, LIMITS.competitors)
 }
+
+/**
+ * `current` with its blanks filled in from what a website extraction found. Anything
+ * already typed is kept, saved or not; the website URL becomes the page that was read.
+ */
+export function mergeExtractedDraft(
+  current: BrandKitDraft,
+  extracted: BusinessContextInput,
+): BrandKitDraft {
+  const found = toDraft(extracted)
+  const merged = { ...current, colors: { ...current.colors } }
+
+  for (const key of Object.keys(current) as (keyof BrandKitDraft)[]) {
+    const mine = current[key]
+
+    if ((typeof mine === 'string' || Array.isArray(mine)) && mine.length === 0)
+      Object.assign(merged, { [key]: found[key] })
+  }
+  for (const role of Object.keys(merged.colors) as ColorRole[])
+    merged.colors[role] ||= found.colors[role]
+
+  return { ...merged, websiteUrl: found.websiteUrl || current.websiteUrl }
+}
+
+/**
+ * Drafts with unsaved edits, by team, so leaving the section and coming back
+ * does not lose them. An entry goes away once the draft matches what is saved.
+ */
+export const unsavedDrafts = new Map<string, BrandKitDraft>()
 
 /** Whether saving the draft would change what is stored. */
 export function isDirty(draft: BrandKitDraft, base: BusinessContextInput | null): boolean {

@@ -32,6 +32,8 @@ type Props = {
   teamId: string
   viewTimeRange?: CerinDashboard['timeRange']
   loading?: boolean
+  /** The panel's Bot was asked to update and has not reported yet. */
+  botUpdating?: boolean
   onExecute: (panel: DashboardPanel) => void
   onEdit: (panel: DashboardPanel) => void
   onDelete: (panel: DashboardPanel) => void
@@ -112,6 +114,7 @@ export const PanelCard = memo(
     teamId,
     viewTimeRange,
     loading = false,
+    botUpdating = false,
     onExecute,
     onEdit,
     onDelete,
@@ -133,7 +136,7 @@ export const PanelCard = memo(
 
     return (
       <div className="flex flex-col overflow-hidden rounded-lg border border-line-control bg-state-selected">
-        <div className="flex items-center gap-2 border-b border-line-control px-3 py-2">
+        <div className="flex items-center gap-2 border-b border-line-control/60 px-3 py-2">
           {dragHandleProps && (
             <button
               type="button"
@@ -219,6 +222,15 @@ export const PanelCard = memo(
             >
               <AlertTriangle className="h-4 w-4" />
             </button>
+          )}
+          {agent && botUpdating && (
+            <span
+              role="status"
+              className="flex shrink-0 items-center gap-1.5 text-[11px] text-tertiary"
+            >
+              <span className="size-1.5 animate-pulse rounded-full bg-action-primary" />
+              {t('Bot updating…')}
+            </span>
           )}
           {snapshotLoading && (
             <div className="h-3 w-3 animate-spin rounded-full border-2 border-line-control border-t-action-primary" />

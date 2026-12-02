@@ -25,6 +25,11 @@ const AXIS_STYLE = {
 
 const GRID_STROKE = 'rgba(var(--color-line-control), 0.6)'
 
+// Wide enough for a five-character tick ("12000", "1.2k") at the axis font
+// size, with no negative left margin eating into it.
+const Y_AXIS_WIDTH = 48
+const CHART_MARGIN = { top: 8, right: 8, left: 0, bottom: 0 } as const
+
 /** The hovered point's exact values; with a unit, every value carries it. */
 export function ChartTooltipContent({
   active,
@@ -113,7 +118,7 @@ export function ChartPlot({
       <div className={clsx('w-full', fill ? 'min-h-0 flex-1' : 'h-56')}>
         <ResponsiveContainer width="100%" height="100%">
           {type === 'area' ? (
-            <AreaChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+            <AreaChart data={data} margin={CHART_MARGIN}>
               <defs>
                 {visible.map((s, i) => (
                   <linearGradient
@@ -131,7 +136,7 @@ export function ChartPlot({
               </defs>
               <CartesianGrid stroke={GRID_STROKE} vertical={false} />
               <XAxis dataKey={xKey} tick={AXIS_STYLE} tickLine={false} axisLine={false} />
-              <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={36} />
+              <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={Y_AXIS_WIDTH} />
               <Tooltip
                 content={<ChartTooltipContent unit={unit} />}
                 cursor={{ stroke: GRID_STROKE }}
@@ -151,10 +156,10 @@ export function ChartPlot({
               ))}
             </AreaChart>
           ) : type === 'bar' ? (
-            <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+            <BarChart data={data} margin={CHART_MARGIN}>
               <CartesianGrid stroke={GRID_STROKE} vertical={false} />
               <XAxis dataKey={xKey} tick={AXIS_STYLE} tickLine={false} axisLine={false} />
-              <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={36} />
+              <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={Y_AXIS_WIDTH} />
               <Tooltip
                 content={<ChartTooltipContent unit={unit} />}
                 cursor={{ fill: 'var(--color-state-hover)' }}
@@ -172,10 +177,10 @@ export function ChartPlot({
               ))}
             </BarChart>
           ) : (
-            <LineChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+            <LineChart data={data} margin={CHART_MARGIN}>
               <CartesianGrid stroke={GRID_STROKE} vertical={false} />
               <XAxis dataKey={xKey} tick={AXIS_STYLE} tickLine={false} axisLine={false} />
-              <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={36} />
+              <YAxis tick={AXIS_STYLE} tickLine={false} axisLine={false} width={Y_AXIS_WIDTH} />
               <Tooltip
                 content={<ChartTooltipContent unit={unit} />}
                 cursor={{ stroke: GRID_STROKE }}

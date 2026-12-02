@@ -15,6 +15,9 @@ type Props = {
   selectedId: string
   panels: DashboardPanel[]
   busyPanels: Set<string>
+  /** Agent panels whose Bot was just asked to update and has not reported yet. */
+  pendingAgentPanels: Set<string>
+  onAskBotUpdate: (panel: DashboardPanel) => void
   refreshing: boolean
   editingLayout: boolean
   dragFromRef: RefObject<number | null>
@@ -37,6 +40,8 @@ export function DashboardCanvas({
   selectedId,
   panels,
   busyPanels,
+  pendingAgentPanels,
+  onAskBotUpdate,
   refreshing,
   editingLayout,
   dragFromRef,
@@ -126,6 +131,7 @@ export function DashboardCanvas({
                   teamId={detail.dashboard.teamId}
                   viewTimeRange={detail.viewTimeRange ?? detail.dashboard.timeRange}
                   loading={refreshing || busyPanels.has(panel.id)}
+                  botUpdating={pendingAgentPanels.has(panel.id)}
                   onExecute={onExecutePanel}
                   onEdit={(p) => setEditor({ panel: p })}
                   onDelete={setPanelToDelete}
@@ -136,7 +142,10 @@ export function DashboardCanvas({
                       { send: false },
                     )
                   }
-                  onAskBotUpdate={(p) => onOpenAgentChat(agentUpdatePrompt(p, selectedId))}
+                  onAskBotUpdate={(p) => {
+                    onAskBotUpdate(p)
+                    onOpenAgentChat(agentUpdatePrompt(p, selectedId))
+                  }}
                   dragHandleProps={
                     editingLayout
                       ? {

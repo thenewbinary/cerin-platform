@@ -3,22 +3,35 @@ import { Sparkles } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { t } from '../i18n'
 
-import { provenanceLine } from './agentPanel'
+import { provenanceLine, sourceLinks } from './agentPanel'
+import { ExternalLink } from './outputs/Pill'
 
 import type { DashboardPanelSnapshot } from './schema'
 
+/** Who reported and when, then the sites the Bot cited, each one a link out. */
 export function ProvenanceFooter({ snapshot }: { snapshot: DashboardPanelSnapshot }) {
-  const provenance = snapshot.provenance
-  // The note and the links the Bot cited, on hover; the line itself stays one quiet row.
-  const detail = [provenance?.note, ...(provenance?.sourceUrls ?? [])].filter(Boolean).join('\n')
+  const links = sourceLinks(snapshot)
 
   return (
-    <div
-      className="flex items-center gap-1.5 border-t border-line-control px-3 py-1.5 text-[11px] tabular-nums text-tertiary"
-      title={detail || undefined}
-    >
+    <div className="flex items-center gap-1.5 border-t border-line-control/60 px-3 py-1.5 text-[11px] tabular-nums text-tertiary">
       <Sparkles className="h-3 w-3 shrink-0" />
-      <span className="truncate">{provenanceLine(snapshot)}</span>
+      <span className="shrink-0" title={snapshot.provenance?.note ?? undefined}>
+        {provenanceLine(snapshot)}
+      </span>
+      {links.length > 0 && (
+        <ul className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          {links.map((link) => (
+            <li key={link.href} className="flex items-center gap-2 before:content-['·']">
+              <ExternalLink
+                href={link.href}
+                className="text-secondary underline-offset-2 transition-colors hover:text-main hover:underline"
+              >
+                <span title={link.href}>{link.label}</span>
+              </ExternalLink>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

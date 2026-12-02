@@ -20,7 +20,7 @@ function DateBadge({ iso }: { iso: string | undefined }) {
   const badge = dateBadge(iso)
 
   return (
-    <div className="flex w-14 shrink-0 flex-col items-center rounded-md border border-line-control bg-surface-raised py-1.5 tabular-nums">
+    <div className="flex w-14 shrink-0 flex-col items-center rounded-md bg-surface-sunken/60 py-1.5 tabular-nums">
       {badge ? (
         <>
           <span className="text-[10px] font-medium uppercase tracking-wide text-tertiary">
@@ -39,12 +39,9 @@ function DateBadge({ iso }: { iso: string | undefined }) {
 /** Upcoming posts, soonest first: when, where, the draft, and how it is doing. */
 function CalendarFeed({ items }: { items: DashboardFeedItem[] }) {
   return (
-    <ol className="flex flex-col gap-2">
+    <ol className="divide-y divide-line-control/60">
       {byScheduledTime(items).map((item) => (
-        <li
-          key={item.id}
-          className="flex gap-3 rounded-lg border border-line-control bg-surface-sheet p-2.5"
-        >
+        <li key={item.id} className="flex gap-3 px-1 py-3 first:pt-1 last:pb-1">
           <DateBadge iso={item.scheduledAt ?? item.publishedAt} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -74,7 +71,7 @@ function CardsFeed({ items }: { items: DashboardFeedItem[] }) {
         {items.map((item) => (
           <article
             key={item.id}
-            className="flex flex-col gap-2 rounded-lg border border-line-control bg-surface-sheet p-3"
+            className="flex flex-col gap-2 rounded-lg bg-surface-sunken/50 p-3"
           >
             <div className="flex flex-wrap items-center gap-1.5">
               <PlatformPill channel={item.channel} />
@@ -104,7 +101,7 @@ function CardsFeed({ items }: { items: DashboardFeedItem[] }) {
 /** Dense triage rows: mentions, comments and DMs waiting on someone. */
 function ListFeed({ items }: { items: DashboardFeedItem[] }) {
   return (
-    <ul className="divide-y divide-line-control">
+    <ul className="divide-y divide-line-control/60">
       {items.map((item) => {
         const stamp = shortStamp(item.publishedAt ?? item.scheduledAt)
 

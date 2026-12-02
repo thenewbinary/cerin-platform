@@ -30,17 +30,39 @@ function reporter(provenance: DashboardPanelSnapshot['provenance']): string {
   return t('Updated')
 }
 
-/** "Updated by Bot · 5 mins ago · 3 sources", from the snapshot's provenance. */
+/** "Updated by Bot · 5 mins ago", from the snapshot's provenance. */
 export function provenanceLine(snapshot: DashboardPanelSnapshot): string {
-  const provenance = snapshot.provenance
-  const parts = [
-    reporter(provenance),
+  return [
+    reporter(snapshot.provenance),
     relativeTimeFromNow(snapshot.finishedAt ?? snapshot.createdAt),
-  ]
-  const sources = provenance?.sourceUrls?.length ?? 0
+  ].join(' · ')
+}
 
-  if (sources > 0)
-    parts.push(sources === 1 ? t('1 source') : t('{n} sources', { n: String(sources) }))
+/**
+ * The web pages a Bot cited, each labelled by its site ("x.com"); a second
+ * page on the same site is numbered. Anything but an http(s) URL is dropped,
+ * since a link opens outside the app.
+ */
+export function sourceLinks(snapshot: DashboardPanelSnapshot): { href: string; label: string }[] {
+  const seen = new Map<string, number>()
+  const links: { href: string; label: string }[] = []
 
-  return parts.join(' · ')
+  for (const url of new Set(snapshot.provenance?.sourceUrls ?? [])) {
+    let host: string
+
+    try {
+      const parsed = new URL(url.trim())
+
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue
+      host = parsed.hostname.replace(/^www\./, '')
+    } catch {
+      continue
+    }
+    const n = (seen.get(host) ?? 0) + 1
+
+    seen.set(host, n)
+    links.push({ href: url.trim(), label: n === 1 ? host : `${host} (${String(n)})` })
+  }
+
+  return links
 }

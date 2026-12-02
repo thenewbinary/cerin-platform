@@ -75,6 +75,8 @@ export function CerinDashboardsView({
     setDetailError,
     loading,
     loadDetail,
+    pendingAgentPanels,
+    markAgentPanelPending,
   } = useDashboardData({
     teamId,
     viewRange,
@@ -235,6 +237,8 @@ export function CerinDashboardsView({
         selectedId={selectedId}
         panels={panels}
         busyPanels={busyPanels}
+        pendingAgentPanels={pendingAgentPanels}
+        onAskBotUpdate={markAgentPanelPending}
         refreshing={refreshing}
         editingLayout={editingLayout}
         dragFromRef={dragFrom}

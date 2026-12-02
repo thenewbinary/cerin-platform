@@ -34,7 +34,7 @@ export function BriefView({ output }: { output: Output }) {
             return (
               <div
                 key={`${h.label}-${String(i)}`}
-                className="rounded-md border border-line-control bg-surface-sheet px-2.5 py-2"
+                className="rounded-md bg-surface-sunken/50 px-2.5 py-2"
               >
                 <dt className="truncate text-[11px] text-tertiary">{h.label}</dt>
                 <dd

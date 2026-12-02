@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { Button } from '../../components/ui/button'
@@ -9,7 +9,7 @@ import { t } from '../../i18n'
 import { businessContextQuery } from '../../lib/query/businessContext'
 import { queryKeys } from '../../lib/query/keys'
 
-import { isDirty, LIMITS, toDraft, toInput } from './brandKit'
+import { isDirty, LIMITS, mergeExtractedDraft, toDraft, toInput, unsavedDrafts } from './brandKit'
 import { BrandKitExtractBar } from './BrandKitExtractBar'
 import { BrandKitCard, ChipListField } from './BrandKitFields'
 import { CompetitorsList, ProductsList, SocialHandlesList } from './BrandKitLists'
@@ -19,7 +19,7 @@ import { inputClasses } from './styles'
 
 import type { BrandKitDraft } from './brandKit'
 import type { AtlasTeam } from '../../types'
-import type { BusinessContextRecord, BusinessContextResponse } from '../../types/business-context'
+import type { BusinessContextRecord } from '../../types/business-context'
 
 /** The team's company profile, brand kit and voice, which every Bot on the team writes with. */
 export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
@@ -30,41 +30,53 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
   // The record the draft was last loaded from; a refetch only replaces an untouched draft.
   const [base, setBase] = useState<BusinessContextRecord | null | undefined>(undefined)
   const [draft, setDraft] = useState<BrandKitDraft>(() => toDraft(null))
+  // Counts the user's edits, so a save that returns after a newer edit leaves that edit alone.
+  const editSeq = useRef(0)
   const dirty = base !== undefined && isDirty(draft, base)
 
   if (query.data && record !== base && !dirty) {
     setBase(record)
-    setDraft(toDraft(record))
+    setDraft(base === undefined ? (unsavedDrafts.get(teamId) ?? toDraft(record)) : toDraft(record))
   }
 
-  const adopt = (response: BusinessContextResponse) => {
-    queryClient.setQueryData(queryKeys.businessContext(teamId), response)
-    setBase(response.context)
-    setDraft(toDraft(response.context))
-  }
+  useEffect(() => {
+    if (base === undefined) return
+    if (dirty) unsavedDrafts.set(teamId, draft)
+    else unsavedDrafts.delete(teamId)
+  }, [teamId, base, draft, dirty])
 
   const save = useMutation({
-    mutationFn: (next: BrandKitDraft) =>
+    mutationFn: ({ next }: { next: BrandKitDraft; seq: number }) =>
       api.atlasSaveBusinessContext(teamId, toInput(next, base ?? null)),
-    onSuccess: (response) => {
-      adopt(response)
+    onSuccess: (response, { seq }) => {
+      queryClient.setQueryData(queryKeys.businessContext(teamId), response)
+      setBase(response.context)
+      if (editSeq.current === seq) setDraft(toDraft(response.context))
       toast.success(t('Brand kit saved'))
     },
     onError: (err) => toast.apiError(t('Couldn’t save the brand kit'), err),
   })
 
+  const edit = (next: (current: BrandKitDraft) => BrandKitDraft) => {
+    editSeq.current += 1
+    setDraft(next)
+  }
+  const update = (patch: Partial<BrandKitDraft>) => edit((current) => ({ ...current, ...patch }))
+
+  // Only fills the form: nothing is stored until the user reviews it and saves.
   const extract = useMutation({
-    mutationFn: (url: string) => api.atlasExtractBusinessContext(teamId, url, true),
-    onSuccess: (result) => {
-      if (result.context) adopt({ configured: true, context: result.context })
-      else setDraft((current) => ({ ...current, ...toDraft(result.draft) }))
+    mutationFn: (url: string) => api.atlasExtractBusinessContext(teamId, url, false),
+    onSuccess: (result, url) => {
+      edit((current) =>
+        mergeExtractedDraft(current, {
+          ...result.draft,
+          websiteUrl: result.draft.websiteUrl ?? url,
+        }),
+      )
       toast.success(t('Filled in from the website'), t('Review the details, then save.'))
     },
     onError: (err) => toast.apiError(t('Couldn’t read that website'), err),
   })
-
-  const update = (patch: Partial<BrandKitDraft>) =>
-    setDraft((current) => ({ ...current, ...patch }))
 
   return (
     <div className="pb-20">
@@ -107,27 +119,29 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
               onChange={(competitors) => update({ competitors })}
             />
           </div>
-          <div className="sticky bottom-0 mt-6 flex items-center justify-end gap-3 border-t border-line-control bg-surface-sheet py-3">
-            {dirty && <span className="text-[12px] text-tertiary">{t('Unsaved changes')}</span>}
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              disabled={!dirty || save.isPending}
-              onClick={() => setDraft(toDraft(base ?? null))}
-            >
-              {t('Discard')}
-            </Button>
-            <Button
-              type="button"
-              size="md"
-              disabled={!dirty || save.isPending}
-              onClick={() => save.mutate(draft)}
-            >
-              {save.isPending && <Loader2 className="size-4 animate-spin" />}
-              {save.isPending ? t('Saving…') : t('Save changes')}
-            </Button>
-          </div>
+          {dirty && (
+            <div className="sticky bottom-4 mt-6 flex items-center justify-end gap-3 rounded-xl border border-line-control bg-surface-sheet px-4 py-3 shadow-lg">
+              <span className="mr-auto text-[12px] text-tertiary">{t('Unsaved changes')}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                disabled={save.isPending}
+                onClick={() => edit(() => toDraft(base ?? null))}
+              >
+                {t('Discard')}
+              </Button>
+              <Button
+                type="button"
+                size="md"
+                disabled={save.isPending}
+                onClick={() => save.mutate({ next: draft, seq: editSeq.current })}
+              >
+                {save.isPending && <Loader2 className="size-4 animate-spin" />}
+                {save.isPending ? t('Saving…') : t('Save changes')}
+              </Button>
+            </div>
+          )}
         </>
       )}
     </div>

@@ -12,6 +12,7 @@ import type { BusinessContextInput, BusinessContextRecord } from '../../types/bu
 
 // Loaded before the DOM globals exist, so analytics stays off as it does in the other tests.
 const { BrandKitSection } = await import('./BrandKitSection')
+const { unsavedDrafts } = await import('./brandKit')
 
 const team: AtlasTeam = { id: 'team-1', name: 'Workspace', role: 'EDITOR' }
 
@@ -30,12 +31,15 @@ const saved: BusinessContextRecord = {
 
 const dom = new Window()
 const calls: { method: string; args: unknown[] }[] = []
+// When set, a save waits for it, so a test can type while the save is in flight.
+let saveGate: Promise<undefined> | null = null
 
 Object.assign(dom, {
   api: {
     atlasGetBusinessContext: async () => ({ configured: true, context: saved }),
     atlasSaveBusinessContext: async (teamId: string, input: BusinessContextInput) => {
       calls.push({ method: 'save', args: [teamId, input] })
+      await saveGate
 
       return { configured: true, context: { ...saved, ...input } }
     },
@@ -43,9 +47,12 @@ Object.assign(dom, {
       calls.push({ method: 'extract', args })
 
       return {
-        applied: true,
-        draft: { companyName: 'Acme Rockets' },
-        context: { ...saved, overview: 'We make rockets for coyotes.' },
+        applied: false,
+        draft: {
+          companyName: 'Acme Rockets',
+          tagline: 'Rockets for everyone',
+          overview: 'We make rockets for coyotes.',
+        },
       }
     },
   },
@@ -64,8 +71,10 @@ for (const [key, value] of Object.entries({
 
 const { createRoot } = await import('react-dom/client')
 
-async function render() {
+/** Mounts the section; `keepDrafts` keeps the unsaved drafts an earlier mount left behind. */
+async function render({ keepDrafts = false } = {}) {
   calls.length = 0
+  if (!keepDrafts) unsavedDrafts.clear()
   const container = dom.document.createElement('div')
 
   dom.document.body.append(container)
@@ -115,7 +124,7 @@ test('the saved brand kit fills the form, and Save waits for a change', async ()
   assert.match(container.textContent ?? '', /synergy/)
   assert.match(container.textContent ?? '', /Rocket skates/)
   assert.match(container.textContent ?? '', /@acme/)
-  assert.equal(button('Save changes')?.disabled, true)
+  assert.equal(button('Save changes'), undefined, 'no save bar until something changes')
   await unmount()
 })
 
@@ -136,22 +145,79 @@ test('Save sends the cleaned brand kit and keeps what the form does not edit', a
   assert.deepEqual(body.brandKit?.toneOfVoice, ['Bold', 'Plain'])
   assert.deepEqual(body.icp, { audience: 'Coyotes', painPoints: ['Roadrunners'] })
   assert.deepEqual(body.products, [{ id: 'p1', name: 'Rocket skates', price: '$99' }])
-  assert.equal(button('Save changes')?.disabled, true)
+  assert.equal(button('Save changes'), undefined)
   await unmount()
 })
 
-test('Extract from URL reads the site and fills the form from what it saved', async () => {
+test('Extract fills only the blanks and saves nothing until the user does', async () => {
   const { container, input, button, unmount } = await render()
 
+  await act(() => type(input('The one line you lead with'), 'Unsaved tagline'))
   await act(() => type(input('https://yourcompany.com'), 'https://acme.test/about'))
   await act(() => button('Extract from URL')?.click())
   await settle()
 
   assert.deepEqual(calls, [
-    { method: 'extract', args: ['team-1', 'https://acme.test/about', true] },
+    { method: 'extract', args: ['team-1', 'https://acme.test/about', false] },
   ])
   const overview = container.querySelector('textarea') as unknown as HTMLTextAreaElement
 
   assert.equal(overview.value, 'We make rockets for coyotes.')
+  assert.equal(input('The one line you lead with').value, 'Unsaved tagline')
+  assert.equal(input('Acme Inc.').value, 'Acme')
+  assert.equal(button('Save changes')?.disabled, false)
+  await act(() => button('Save changes')?.click())
+  await settle()
+
+  const [, body] = calls[1].args as [string, BusinessContextInput]
+
+  assert.equal(body.tagline, 'Unsaved tagline')
+  assert.equal(body.overview, 'We make rockets for coyotes.')
+  assert.equal(body.websiteUrl, 'https://acme.test/about')
   await unmount()
+})
+
+test('an edit typed while Save is in flight survives the save', async () => {
+  const { input, button, unmount } = await render()
+  const gate = Promise.withResolvers<undefined>()
+
+  saveGate = gate.promise
+  await act(() => type(input('The one line you lead with'), 'First edit'))
+  await act(() => button('Save changes')?.click())
+  await act(() => type(input('The one line you lead with'), 'Later edit'))
+  await act(async () => {
+    gate.resolve(undefined)
+    await gate.promise
+  })
+  saveGate = null
+  await settle()
+
+  assert.equal((calls[0].args[1] as BusinessContextInput).tagline, 'First edit')
+  assert.equal(input('The one line you lead with').value, 'Later edit')
+  assert.equal(button('Save changes')?.disabled, false)
+  await unmount()
+})
+
+test('leaving and coming back keeps an unsaved draft until Save or Discard', async () => {
+  const first = await render()
+
+  await act(() => type(first.input('The one line you lead with'), 'Not saved yet'))
+  await first.unmount()
+
+  const second = await render({ keepDrafts: true })
+
+  assert.equal(second.input('The one line you lead with').value, 'Not saved yet')
+  assert.equal(second.button('Save changes')?.disabled, false)
+  await act(() => second.button('Discard')?.click())
+  assert.equal(second.input('The one line you lead with').value, 'Rockets, delivered')
+  await second.unmount()
+
+  const third = await render({ keepDrafts: true })
+
+  assert.equal(third.input('The one line you lead with').value, 'Rockets, delivered')
+  await act(() => type(third.input('The one line you lead with'), 'Saved this time'))
+  await act(() => third.button('Save changes')?.click())
+  await settle()
+  await third.unmount()
+  assert.equal(unsavedDrafts.has('team-1'), false)
 })

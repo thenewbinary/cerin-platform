@@ -15,7 +15,7 @@ export function StatusListView({ output }: { output: Output }) {
     return <div className="p-3 text-[12px] text-tertiary">{t('Nothing to report.')}</div>
 
   return (
-    <ul className="divide-y divide-line-control">
+    <ul className="divide-y divide-line-control/60">
       {output.items.map((item) => {
         const tone = statusListTone(item.status)
         const href = safeHref(item.url)
