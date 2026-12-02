@@ -35,6 +35,7 @@ import { githubInstallationsRoutes } from '@/routes/github-installations'
 import { gitlabBindingsRoutes } from '@/routes/gitlab-bindings'
 import { googleOAuthClientRoutes } from '@/routes/google-oauth-client'
 import { grafanaInstancesRoutes } from '@/routes/grafana-instances'
+import { growthToolsRoutes } from '@/routes/growth-tools'
 import { hetznerAccountsRoutes } from '@/routes/hetzner-accounts'
 import { huaweiAccountsRoutes } from '@/routes/huawei-accounts'
 import { instaboxAccountsRoutes } from '@/routes/instabox-accounts'
@@ -273,6 +274,7 @@ teamScoped.route('/connectors', teamConnectorsRoutes)
 teamScoped.route('/connector-oauth', connectorOAuthRoutes)
 teamScoped.route('/monitoring', monitoringRoutes)
 teamScoped.route('/model-router', modelRouterRoutes)
+teamScoped.route('/growth-tools', growthToolsRoutes)
 teamScoped.route('/file-transfers', fileTransfersRoutes)
 teamScoped.route('/skills', teamSkillsRoutes)
 teamScoped.route('/database-connections', databaseConnectionsRoutes)
