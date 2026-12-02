@@ -180,6 +180,29 @@ test('connect before creating, preserving the name and avatar when returning to 
     assert.ok(container.querySelector('[data-modal="New Group Chat"]'))
     assert.deepEqual(opened, ['made-chat'])
     assert.deepEqual(introductions, ['made-bot'])
+
+    // Picking CEO working style sends starter: 'ceo' to agentCreateBot.
+    created.length = 0
+    await pick('New Bot')
+    const ceoInput = container.querySelector('input')!
+
+    await act(() => {
+      Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(
+        ceoInput,
+        'Founder CEO',
+      )
+      ceoInput.dispatchEvent(new dom.Event('input', { bubbles: true }))
+    })
+    const ceoRadio = [...container.querySelectorAll('[role="radio"]')].find(
+      (button) => button.textContent === 'CEO',
+    ) as unknown as HTMLElement
+
+    assert.ok(ceoRadio)
+    await act(() => ceoRadio.click())
+    await submit()
+    assert.equal(created.length, 1)
+    assert.equal((created[0] as { starter?: string }).starter, 'ceo')
+    assert.equal((created[0] as { title?: string }).title, 'Founder CEO')
   } finally {
     await act(() => root.unmount())
     await dom.happyDOM.close()

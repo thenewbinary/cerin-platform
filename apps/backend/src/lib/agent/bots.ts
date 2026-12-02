@@ -10,6 +10,7 @@ import { botStarterInstructions } from './bot-starters'
 import { logError } from '@/lib/observability'
 
 import type { BotAvatar, BotAvatarBackground } from './bot-avatars'
+import type { BotStarter } from './bot-starters'
 import type { AgentConversation, AgentCredentialAccess } from './db'
 import type { BotChangeSource } from './db/timeline-events'
 
@@ -17,7 +18,7 @@ export type NewBot = {
   /** What is making it, for the record kept with its face. */
   source: BotChangeSource
   onboarding?: boolean
-  starter?: 'coordinate'
+  starter?: BotStarter
   locale?: string
   title?: string
   avatar?: BotAvatar

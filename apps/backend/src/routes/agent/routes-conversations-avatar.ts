@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { BOT_AVATAR_BACKGROUNDS, BOT_AVATARS, derivedAvatar } from '@/lib/agent/bot-avatars'
 import { botInstructions } from '@/lib/agent/bot-instructions'
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
+import { BOT_STARTERS } from '@/lib/agent/bot-starters'
 import { createBot } from '@/lib/agent/bots'
 import { startConversationTurn } from '@/lib/agent/conversation-turn'
 import {
@@ -118,7 +119,7 @@ const createBotBody = z
   .object({
     teamId: z.string().optional(),
     onboarding: z.boolean().optional(),
-    starter: z.literal('coordinate').optional(),
+    starter: z.enum(BOT_STARTERS).optional(),
     locale: z.string().min(2).max(35).optional(),
     title: z.string().trim().min(1).max(120).optional(),
     avatar: z.enum(BOT_AVATARS).optional(),
