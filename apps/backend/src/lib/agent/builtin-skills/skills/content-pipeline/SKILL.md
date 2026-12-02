@@ -30,7 +30,7 @@ Use `brand-design-studio` (Brand Kit + `open-design` `DESIGN.md` + `details.so` 
 
 ## Stage 4 — Social Command Center Reporting & 1-Click Founder Sign-Off
 
-1. Ensure the team has a **Social Command Center** Custom Page (`POST /teams/$TEAM_ID/dashboards/templates/social-command-center` if missing) and keep the **Content Calendar** board synced (`cerin-boards`).
+1. Ensure the team has a **Social Command Center** Custom Page (`POST /teams/$TEAM_ID/dashboards/templates/social-command-center` if missing) and keep the **Content Calendar** board synced (`cerin-boards`) with item status `ready_for_review` until signed off.
 2. Push live updates into the Custom Page panels (`POST /teams/$TEAM_ID/dashboards/$DASHBOARD_ID/panels/$PANEL_ID/report`):
    - **Upcoming Posts & Content Calendar** (`feed`, `view: "calendar"`)
    - **Connected Social Sources** (`status_list`)
@@ -40,7 +40,7 @@ Use `brand-design-studio` (Brand Kit + `open-design` `DESIGN.md` + `details.so` 
 
 ## Stage 5 — Weekly Closed-Loop Performance Learning
 
-Every week (via a recurring Trigger):
+Every week (scheduled via the `triggers` skill):
 1. Pull real impressions, saves, shares, replies, and profile clicks for published posts and mine high-intent comments/DMs.
 2. Push the chart (`Engagement & Reach Performance`) and executive summary (`Weekly Strategy & Performance Brief` with source citation counts) to the Social Command Center.
 3. Explicitly double down on the top 2 winning hooks/formats and drop the bottom format in next week's calendar.
