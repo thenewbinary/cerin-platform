@@ -37,7 +37,16 @@ function SuggestionMark({ suggestion }: { suggestion: Suggestion }) {
   if (suggestion.kind === 'personal')
     return <CloudLogo provider={suggestion.item.provider} size={16} />
   if (suggestion.kind === 'business') {
-    return <ServiceMark iconKey={suggestion.item.iconKey} name={suggestion.name} size={16} />
+    return (
+      <ServiceMark
+        iconKey={suggestion.item.iconKey}
+        logoUrl={suggestion.item.logoUrl}
+        toolkit={suggestion.item.toolkit}
+        provider={suggestion.item.providerId}
+        name={suggestion.name}
+        size={16}
+      />
+    )
   }
 
   return <CatalogLogo provider={suggestion.item.key} size={16} />

@@ -40,6 +40,7 @@ const toolkits = [
     deprecated: { toolkitId: 't1' },
     meta: {
       description: 'Accounting and invoices',
+      logo: 'https://logos.composio.dev/api/quickbooks',
       categories: [{ id: 'accounting', name: 'Accounting' }],
       tools_count: 2,
     },
@@ -620,5 +621,23 @@ describe('business connector catalog', () => {
 
   test('bad cursors fail closed', async () => {
     await expect(query({ cursor: 'not-a-cursor' })).rejects.toBeInstanceOf(AppError)
+  })
+
+  test('exposes native iconKey and safe proxied logoUrl for Composio toolkits', async () => {
+    const page = await query({ scope: 'all', limit: 50 })
+    const byToolkit = new Map(page.entries.map((item) => [item.toolkit, item]))
+
+    expect(byToolkit.get('quickbooks')).toMatchObject({
+      iconKey: null,
+      logoUrl: '/connector-logos/quickbooks',
+    })
+    expect(byToolkit.get('notion')).toMatchObject({
+      iconKey: 'notion',
+      logoUrl: null,
+    })
+    expect(byToolkit.get('googledrive')).toMatchObject({
+      iconKey: 'google-drive',
+      logoUrl: null,
+    })
   })
 })

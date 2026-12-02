@@ -44,7 +44,13 @@ export function BusinessRow({
       )}
     >
       <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-line-control/55 bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-        <ServiceMark iconKey={entry.iconKey} name={entry.displayName} />
+        <ServiceMark
+          iconKey={entry.iconKey}
+          logoUrl={entry.logoUrl}
+          toolkit={entry.toolkit}
+          provider={entry.providerId}
+          name={entry.displayName}
+        />
       </span>
       <span className="min-w-0 flex-1">
         <span id={`${id}-name`} className="block truncate text-[13.5px] font-medium text-main">
@@ -98,11 +104,13 @@ export function BusinessRow({
  */
 export function CatalogConnectionRow({
   provider,
+  toolkit,
   name,
   accounts,
   onOpen,
 }: {
   provider: string
+  toolkit?: string | null
   name: string
   accounts: { login: string | null; status?: 'active' | 'needs_attention' | 'unknown' }[]
   onOpen: () => void
@@ -124,7 +132,7 @@ export function CatalogConnectionRow({
       )}
     >
       <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg border border-line-control/55 bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-        <ServiceMark iconKey={null} name={name} />
+        <ServiceMark provider={provider} toolkit={toolkit} name={name} />
       </span>
       <span className="min-w-0 flex-1">
         <span id={`${id}-name`} className="block truncate text-[13.5px] font-medium text-main">

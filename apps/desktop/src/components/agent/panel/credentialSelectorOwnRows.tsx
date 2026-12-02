@@ -16,7 +16,7 @@ function ProviderMark({ provider, name }: { provider: PersonalCredentialProvider
   return isNativePersonalProvider(provider) ? (
     <CloudLogo provider={provider} size={14} />
   ) : (
-    <ServiceMark iconKey={null} name={nameOf(provider, name)} size={14} />
+    <ServiceMark provider={provider} name={nameOf(provider, name)} size={14} />
   )
 }
 

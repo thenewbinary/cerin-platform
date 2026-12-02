@@ -71,6 +71,7 @@ const catalogEntry = z.object({
   keywords: z.string().max(300),
   rank: z.number().int().nonnegative(),
   iconKey: z.string().nullable(),
+  logoUrl: z.string().max(256).nullable(),
 })
 const catalogResponse = z.object({
   enabled: z.boolean(),

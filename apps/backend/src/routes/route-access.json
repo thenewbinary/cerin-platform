@@ -247,6 +247,7 @@
   "GET /avatars/:userId/:file": "public",
   "GET /cli/latest": "public",
   "GET /cloudflare-app/setup": "public",
+  "GET /connector-logos/:toolkit": "public",
   "GET /device": "public",
   "GET /discord-app/configured": "public",
   "GET /discord-app/setup": "public",
