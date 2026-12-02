@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { panelOutputSchema, outputMatchesKind } from '@/lib/dashboards/panel-output'
+import {
+  panelOutputSchema,
+  panelProvenanceSchema,
+  outputMatchesKind,
+} from '@/lib/dashboards/panel-output'
 
 describe('panelOutputSchema', () => {
   test('accepts a valid chart payload (ChartPayload-shaped)', () => {
@@ -75,5 +79,59 @@ describe('panelOutputSchema', () => {
 
     expect(outputMatchesKind(chart, 'chart')).toBe(true)
     expect(outputMatchesKind(chart, 'scalar')).toBe(false)
+  })
+
+  test('accepts agent-reported status_list, feed (calendar/cards/list), and brief outputs + provenance', () => {
+    const statusList = panelOutputSchema.safeParse({
+      kind: 'status_list',
+      title: 'Connected Social Sources',
+      items: [
+        { id: 'x', label: '@cerin_ai', sublabel: 'X / Twitter', status: 'ok', value: '12.4k' },
+        { id: 'ig', label: '@cerin.ai', status: 'warn', value: 'Reauth needed' },
+      ],
+    })
+
+    expect(statusList.success).toBe(true)
+
+    const feed = panelOutputSchema.safeParse({
+      kind: 'feed',
+      title: 'Upcoming Posts',
+      view: 'calendar',
+      items: [
+        {
+          id: 'post-1',
+          title: 'Why AI social tools produce slop (and our 5-stage loop)',
+          channel: 'x',
+          status: 'pending_approval',
+          scheduledAt: '2026-12-03T15:00:00Z',
+          metrics: { predictedHookScore: 92 },
+          tags: ['founder', 'thread'],
+        },
+      ],
+    })
+
+    expect(feed.success).toBe(true)
+    if (feed.success) expect(outputMatchesKind(feed.data, 'feed')).toBe(true)
+
+    const brief = panelOutputSchema.safeParse({
+      kind: 'brief',
+      title: 'Weekly Strategy Brief',
+      headline: 'Carousels beat AI avatar reels 4.2x on saves',
+      bodyMarkdown: '- Double down on breakdown carousels\n- Cut generic product B-roll',
+      highlights: [{ label: 'Avg Saves', value: '+310%', tone: 'positive' }],
+      sources: [
+        { label: 'X', count: 42 },
+        { label: 'Instagram', count: 19 },
+      ],
+    })
+
+    expect(brief.success).toBe(true)
+    expect(
+      panelProvenanceSchema.safeParse({
+        reportedByBotId: 'marketing-bot',
+        sourceUrls: ['https://x.com/cerin_ai'],
+        note: 'Synced from live X & IG analytics',
+      }).success,
+    ).toBe(true)
   })
 })

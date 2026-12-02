@@ -33,6 +33,16 @@ export type CerinDashboard = {
   _id: ObjectId
   teamId: ObjectId
   name: string
+  /** Optional subtitle/purpose shown at the top of an agent-built Custom Page. */
+  description?: string
+  /** Optional icon token (e.g. 'calendar', 'megaphone', 'sparkles'). */
+  icon?: string
+  /** Pin this Custom Page directly under Home in the left sidebar. */
+  pinnedToSidebar?: boolean
+  /** Optional template slug used to create this page (e.g. 'social-command-center'). */
+  template?: string
+  /** Primary Bot session responsible for updating this page's agent-reported panels. */
+  ownerBotSessionId?: string
   /** Grafana-style layout: ordered panelIds + grid geometry. No privileged
    *  header — every panel (incl. a "total" panel) is referenced here. */
   layout: { panelId: ObjectId; x: number; y: number; w: number; h: number }[]
@@ -59,7 +69,13 @@ export type CerinDashboard = {
 export const cerinDashboards = (): Collection<CerinDashboard> =>
   db().collection<CerinDashboard>('cost_dashboards')
 
-export type DashboardPanelKind = 'chart' | 'scalar' | 'table'
+export type DashboardPanelKind = 'chart' | 'scalar' | 'table' | 'status_list' | 'feed' | 'brief'
+
+export type DashboardPanelSourceMode = 'script' | 'agent' | 'live'
+
+export type DashboardPanelLiveWidget = 'decisions' | 'board_queue' | 'bot_schedule'
+
+export type DashboardPanelSpan = 'half' | 'full'
 
 export type DashboardPanelScriptVersion = {
   /** Monotonic, starts at 1. */
@@ -78,8 +94,16 @@ export type DashboardPanel = {
   teamId: ObjectId
   dashboardId: ObjectId
   title: string
-  /** Hints the renderer and validates which output variant the script may emit. */
+  /** Hints the renderer and validates which output variant the script or agent may emit. */
   kind: DashboardPanelKind
+  /** Data source mode: absent means legacy JS script execution ('script'). */
+  sourceMode?: DashboardPanelSourceMode
+  /** Instructions telling the owning Bot what to gather and report for this panel. */
+  agentPrompt?: string
+  /** Built-in live widget rendered directly from Cerin state when sourceMode === 'live'. */
+  liveWidget?: DashboardPanelLiveWidget
+  /** Responsive CSS Grid width hint for Custom Pages ('half' or 'full'). */
+  span?: DashboardPanelSpan
   /** Current head version. */
   scriptVersion: number
   /** Append-only version history (bounded; keep last N). */
@@ -146,6 +170,57 @@ export type DashboardPanelOutput =
       columns: { key: string; label?: string; numeric?: boolean }[]
       rows: Record<string, string | number | null>[]
     }
+  | {
+      kind: 'status_list'
+      title: string
+      items: {
+        id: string
+        label: string
+        sublabel?: string
+        status: 'ok' | 'warn' | 'error' | 'pending'
+        value?: string
+        url?: string
+      }[]
+    }
+  | {
+      kind: 'feed'
+      title: string
+      view: 'calendar' | 'cards' | 'list'
+      items: {
+        id: string
+        title: string
+        summary?: string
+        channel?: string
+        status?: string
+        scheduledAt?: string
+        publishedAt?: string
+        author?: string
+        metrics?: Record<string, string | number>
+        url?: string
+        mediaUrl?: string
+        tags?: string[]
+      }[]
+    }
+  | {
+      kind: 'brief'
+      title: string
+      headline?: string
+      bodyMarkdown: string
+      highlights?: {
+        label: string
+        value: string
+        tone?: 'neutral' | 'positive' | 'warn' | 'negative'
+      }[]
+      sources?: { label: string; count?: number; url?: string }[]
+    }
+
+export type DashboardPanelProvenance = {
+  source: DashboardPanelSourceMode
+  reportedByBotId?: string
+  reportedByUserId?: string
+  sourceUrls?: string[]
+  note?: string
+}
 
 export type DashboardPanelSnapshot = {
   _id: ObjectId
@@ -170,6 +245,7 @@ export type DashboardPanelSnapshot = {
   /** Ad-hoc view queries do not evaluate shared alert rules. */
   viewOnly?: boolean
   output?: DashboardPanelOutput
+  provenance?: DashboardPanelProvenance
   error?: { message: string; kind: PanelSnapshotErrorKind }
   runtimeId?: string
   /** Read-only: written by the retired sandbox executor. */

@@ -68,7 +68,12 @@ const visibilitySchema = z.enum(['personal', 'team'])
 
 const createDashboardSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  timeRange: paramsSchema,
+  description: z.string().trim().max(500).optional(),
+  icon: z.string().trim().max(64).optional(),
+  pinnedToSidebar: z.boolean().optional(),
+  template: z.string().trim().max(80).optional(),
+  ownerBotSessionId: z.string().trim().max(120).optional(),
+  timeRange: paramsSchema.optional(),
   rangePreset: rangePresetSchema.optional(),
   // Absent means team, so an older client keeps creating shared dashboards.
   visibility: visibilitySchema.optional(),
@@ -76,6 +81,10 @@ const createDashboardSchema = z.object({
 
 const updateDashboardSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(500).nullable().optional(),
+  icon: z.string().trim().max(64).nullable().optional(),
+  pinnedToSidebar: z.boolean().optional(),
+  ownerBotSessionId: z.string().trim().max(120).nullable().optional(),
   timeRange: paramsSchema.optional(),
   // A preset makes the range roll (advanced on refresh); `null` switches back to
   // the fixed custom range in `timeRange`.
@@ -133,13 +142,22 @@ export function registerDashboardRoutes(
       throw new AppError(403, 'forbidden', WRITE_ROLES)
     }
     const now = new Date()
+    const effectivePreset = input.timeRange ? input.rangePreset : (input.rangePreset ?? 'last30')
+    const timeRange = input.timeRange
+      ? resolveTimeRange(input.timeRange, input.rangePreset)
+      : presetWindow(effectivePreset ?? 'last30', now)
     const doc: CerinDashboard = {
       _id: new ObjectId(),
       teamId,
       name: input.name,
+      ...(input.description ? { description: input.description } : {}),
+      ...(input.icon ? { icon: input.icon } : {}),
+      ...(input.pinnedToSidebar !== undefined ? { pinnedToSidebar: input.pinnedToSidebar } : {}),
+      ...(input.template ? { template: input.template } : {}),
+      ...(input.ownerBotSessionId ? { ownerBotSessionId: input.ownerBotSessionId } : {}),
       layout: [],
-      timeRange: resolveTimeRange(input.timeRange, input.rangePreset),
-      ...(input.rangePreset ? { rangePreset: input.rangePreset } : {}),
+      timeRange,
+      ...(effectivePreset ? { rangePreset: effectivePreset } : {}),
       visibility,
       createdBy: c.get('userId'),
       createdAt: now,
@@ -199,6 +217,13 @@ export function registerDashboardRoutes(
 
     if (visibility) set.visibility = visibility
     if (input.name !== undefined) set.name = input.name
+    if (input.description === null) unset.description = ''
+    else if (input.description !== undefined) set.description = input.description
+    if (input.icon === null) unset.icon = ''
+    else if (input.icon !== undefined) set.icon = input.icon
+    if (input.pinnedToSidebar !== undefined) set.pinnedToSidebar = input.pinnedToSidebar
+    if (input.ownerBotSessionId === null) unset.ownerBotSessionId = ''
+    else if (input.ownerBotSessionId !== undefined) set.ownerBotSessionId = input.ownerBotSessionId
     // Time range + rolling preset. A preset (re)computes the window and marks it
     // rolling; a custom timeRange (or explicit `rangePreset: null`) clears it so
     // the range stops advancing. Layout-only updates touch neither.

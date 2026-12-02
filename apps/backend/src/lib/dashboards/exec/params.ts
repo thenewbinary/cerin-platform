@@ -142,12 +142,7 @@ function canonicalize(value: unknown): unknown {
   return value
 }
 
-export function headCode(panel: DashboardPanel): {
-  code: string
-  codeHash: string
-  version: number
-  authoredBy: string
-} {
+export function headCode(panel: DashboardPanel) {
   const head =
     panel.versions.find((candidate) => candidate.version === panel.scriptVersion) ??
     panel.versions.at(-1)
@@ -162,49 +157,45 @@ export function headCode(panel: DashboardPanel): {
   }
 }
 
-export function panelExecutionPrincipal(panel: DashboardPanel, authoredBy: string): string {
-  return ObjectId.isValid(authoredBy) ? authoredBy : panel.createdBy
-}
+export const panelExecutionPrincipal = (panel: DashboardPanel, authoredBy: string): string =>
+  ObjectId.isValid(authoredBy) ? authoredBy : panel.createdBy
 
-/** The (codeHash, paramsHash) identifying the immutable snapshot a panel
- *  currently displays under the dashboard's time range — its head script version
- *  plus resolved params. Used to resolve which stored snapshot is "current" so
- *  switching to an already-computed range shows that range's snapshot. */
-export function panelSnapshotKey(
-  dashboard: CerinDashboard,
-  panel: DashboardPanel,
-): { codeHash: string; paramsHash: string } {
-  const { codeHash } = headCode(panel)
-  const { paramsHash } = resolveParams(dashboard, panel)
+/** The (codeHash, paramsHash) identifying a panel's current snapshot. */
+export const panelSnapshotKey = (dashboard: CerinDashboard, panel: DashboardPanel) => ({
+  codeHash: headCode(panel).codeHash,
+  paramsHash: resolveParams(dashboard, panel).paramsHash,
+})
 
-  return { codeHash, paramsHash }
-}
+const latestAgentSnapshot = (teamId: ObjectId, panelId: ObjectId, requireComplete = false) =>
+  dashboardPanelSnapshots()
+    .find({
+      teamId,
+      panelId,
+      ...(requireComplete ? { status: 'complete', output: { $exists: true } } : {}),
+    })
+    .sort({ requestedAt: -1 })
+    .limit(1)
+    .next()
 
-/** Resolve the snapshot each panel currently displays: the newest run (any
- *  status) matching the panel's CURRENT (script version, params) under the
- *  dashboard's time range. This binds the displayed snapshot to the current time
- *  window rather than "whatever ran most recently", so switching to an
- *  already-computed range shows that range's immutable snapshot. Batch-loaded to avoid N+1 reads. */
+/** Resolve the snapshot each panel currently displays under the dashboard's time range. */
 export async function resolvePanelSnapshots(
   teamId: ObjectId,
   dashboard: CerinDashboard,
   panels: DashboardPanel[],
 ): Promise<Map<string, DashboardPanelSnapshot>> {
   const out = new Map<string, DashboardPanelSnapshot>()
-  // Each lookup follows the compound panel/script/params index and stops after
-  // one document. A single `$or` + global sort must materialize every matching
-  // historical snapshot (including large chart outputs) before choosing one,
-  // which is especially slow against the remote Mongo used by local dev.
 
   await Promise.all(
     panels.map(async (panel) => {
       try {
-        const { codeHash, paramsHash } = panelSnapshotKey(dashboard, panel)
-        const row = await dashboardPanelSnapshots()
-          .find({ teamId, panelId: panel._id, codeHash, paramsHash })
-          .sort({ requestedAt: -1 })
-          .limit(1)
-          .next()
+        const row =
+          panel.sourceMode === 'agent'
+            ? await latestAgentSnapshot(teamId, panel._id)
+            : await dashboardPanelSnapshots()
+                .find({ teamId, panelId: panel._id, ...panelSnapshotKey(dashboard, panel) })
+                .sort({ requestedAt: -1 })
+                .limit(1)
+                .next()
 
         if (row) out.set(panel._id.toHexString(), row)
       } catch {
@@ -253,6 +244,13 @@ export async function resolveLastSuccessfulPanelSnapshots(
   await Promise.all(
     panels.map(async (panel) => {
       try {
+        if (panel.sourceMode === 'agent') {
+          const row = await latestAgentSnapshot(teamId, panel._id, true)
+
+          if (row) out.set(panel._id.toHexString(), row)
+
+          return
+        }
         const { codeHash } = headCode(panel)
         let row = await dashboardPanelSnapshots()
           .find({
