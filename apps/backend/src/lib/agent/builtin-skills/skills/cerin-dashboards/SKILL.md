@@ -1,6 +1,6 @@
 ---
 name: cerin-dashboards
-description: "Build and update Cerin Dashboards (not Grafana) of script-driven panels."
+description: "Build and update Cerin Dashboards and agent-reported Custom Pages (e.g., Social Command Center)."
 ---
 
 # Cerin Dashboards
@@ -161,3 +161,16 @@ These apply to every panel you create or edit, not just the initial build.
 2. A panel script must be deterministic given `params` and must not mutate infrastructure — it only reads and shapes data.
 3. Never make changes during analysis; any change needs a **Plan** the user confirms.
 4. If a panel run fails, read the snapshot's `error.kind` (`timeout` / `oversize` / `nonzero_exit` / `invalid_output`) and fix the script — usually an off-contract payload (a row missing `xKey`, a string where a number is required) or an unhandled `cerin` response. `no_runtime` (no agent can run panels for this team: runtimes on a member's own computer cannot, a team runtime or a computer from Cerin can), `runtime_unavailable` (no runtime online, or it was busy/unreachable) and `runtime_outdated` (the runtime image cannot run panels) are not script bugs: report the snapshot's `error.message` to the user instead of editing the script. Neither is `not_connected`: an integration the script reads is no longer connected to the team (the message's first line names it), so ask the user to reconnect it in Connectors.
+
+## Agent-Built Custom Pages & Direct Reporting
+
+Beyond script-driven dashboards, Bots can create pinned **Custom Pages** (such as a Marketing **Social Command Center**) whose panels are updated directly by Bots instead of JS scripts:
+
+- **1-click Social Command Center**: `POST /teams/{teamId}/dashboards/templates/social-command-center`
+  - Body (all optional): `{ "name": "Social Command Center", "ownerBotSessionId": "...", "pinnedToSidebar": true }`
+  - Creates a pinned Custom Page with 6 pre-configured `sourceMode: "agent"` panels: Upcoming Posts Calendar (`feed`), Weekly Strategy Brief (`brief`), Connected Social Sources (`status_list`), Engagement & Reach (`chart`), Comments & DMs Triage (`feed`), and Winning Hooks & Competitor Radar (`feed`).
+- **Create any custom agent-reported panel**: `POST /teams/{teamId}/dashboards/{dashboardId}/panels`
+  - Set `"sourceMode": "agent"` (no `code` script required), `"kind": "status_list" | "feed" | "brief" | "chart" | "scalar" | "table"`, `"span": "half" | "full"`, and `"agentPrompt"`.
+- **Report fresh data into a panel**: `POST /teams/{teamId}/dashboards/{dashboardId}/panels/{panelId}/report`
+  - Body: `{ "output": { "kind": "...", ... }, "provenance": { "reportedByBotId": "...", "sourceUrls": [...], "note": "..." } }`
+  - Every report writes an immutable timestamped snapshot with provenance and updates the page immediately. Always include real `sourceUrls` / `sources` counts — never fabricate metrics.

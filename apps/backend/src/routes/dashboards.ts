@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 
+import { registerDashboardAgentReportRoutes } from '@/routes/dashboards/agent-reports'
 import { registerDashboardAlertRoutes } from '@/routes/dashboards/alerts'
 import { registerDashboardRoutes } from '@/routes/dashboards/dashboards'
 import { registerDashboardExecutionRoutes } from '@/routes/dashboards/execution'
@@ -18,5 +19,6 @@ export const cerinDashboardsRoutes = new Hono<{ Variables: TeamAuthVariables }>(
 
 registerDashboardRoutes(cerinDashboardsRoutes)
 registerDashboardPanelRoutes(cerinDashboardsRoutes)
+registerDashboardAgentReportRoutes(cerinDashboardsRoutes)
 registerDashboardExecutionRoutes(cerinDashboardsRoutes)
 registerDashboardAlertRoutes(cerinDashboardsRoutes)

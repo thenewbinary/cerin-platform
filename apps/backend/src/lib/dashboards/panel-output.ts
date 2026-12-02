@@ -57,8 +57,89 @@ const tableOutput = z.object({
   rows: z.array(z.record(cell)).max(1_000),
 })
 
+const statusListOutput = z.object({
+  kind: z.literal('status_list'),
+  title: z.string().min(1).max(200),
+  items: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(120),
+        label: z.string().min(1).max(160),
+        sublabel: z.string().max(240).optional(),
+        status: z.enum(['ok', 'warn', 'error', 'pending']),
+        value: z.string().max(120).optional(),
+        url: z.string().max(500).optional(),
+      }),
+    )
+    .max(200),
+})
+
+const feedOutput = z.object({
+  kind: z.literal('feed'),
+  title: z.string().min(1).max(200),
+  view: z.enum(['calendar', 'cards', 'list']),
+  items: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(120),
+        title: z.string().min(1).max(240),
+        summary: z.string().max(1_000).optional(),
+        channel: z.string().max(80).optional(),
+        status: z.string().max(60).optional(),
+        scheduledAt: z.string().max(64).optional(),
+        publishedAt: z.string().max(64).optional(),
+        author: z.string().max(120).optional(),
+        metrics: z.record(z.union([z.string().max(80), z.number().finite()])).optional(),
+        url: z.string().max(500).optional(),
+        mediaUrl: z.string().max(500).optional(),
+        tags: z.array(z.string().min(1).max(40)).max(12).optional(),
+      }),
+    )
+    .max(200),
+})
+
+const briefOutput = z.object({
+  kind: z.literal('brief'),
+  title: z.string().min(1).max(200),
+  headline: z.string().max(240).optional(),
+  bodyMarkdown: z.string().min(1).max(12_000),
+  highlights: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(100),
+        value: z.string().min(1).max(120),
+        tone: z.enum(['neutral', 'positive', 'warn', 'negative']).optional(),
+      }),
+    )
+    .max(12)
+    .optional(),
+  sources: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(80),
+        count: z.number().int().min(0).optional(),
+        url: z.string().max(500).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
+})
+
+export const panelProvenanceSchema = z.object({
+  reportedByBotId: z.string().trim().min(1).max(120).optional(),
+  sourceUrls: z.array(z.string().trim().min(1).max(500)).max(30).optional(),
+  note: z.string().trim().max(400).optional(),
+})
+
 export const panelOutputSchema = z
-  .discriminatedUnion('kind', [chartOutput, scalarOutput, tableOutput])
+  .discriminatedUnion('kind', [
+    chartOutput,
+    scalarOutput,
+    tableOutput,
+    statusListOutput,
+    feedOutput,
+    briefOutput,
+  ])
   .superRefine((v, ctx) => {
     if (v.kind !== 'chart') return
     // Every row must carry xKey and number|null for each declared series —

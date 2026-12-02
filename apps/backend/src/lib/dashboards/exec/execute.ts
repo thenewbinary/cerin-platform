@@ -122,9 +122,10 @@ export async function refreshDashboard(args: {
   // never keeps querying a stale fixed window.
   const dashboard = await advanceRelativeWindow(args.dashboard)
   const panels = await dashboardPanels().find({ teamId, dashboardId: dashboard._id }).toArray()
+  const scriptPanels = panels.filter((panel) => (panel.sourceMode ?? 'script') === 'script')
 
   return Promise.all(
-    panels.map((panel) =>
+    scriptPanels.map((panel) =>
       executePanel({ teamId, dashboard, panel, force, viewOnly: args.viewOnly }),
     ),
   )
