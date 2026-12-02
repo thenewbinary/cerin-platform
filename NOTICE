@@ -20,3 +20,9 @@ The macOS and Windows builds of Cerin Desktop and the macOS builds of the
 Cerin CLI bundle Cua Driver from trycua/cua, under the MIT License, Copyright
 (c) 2025 Cua AI, Inc. Its LICENSE and THIRD_PARTY_NOTICES.md ship beside the
 binary as cua-driver-LICENSE and cua-driver-THIRD_PARTY_NOTICES.md.
+
+The built-in office-hours skill in
+apps/backend/src/lib/agent/builtin-skills/skills/office-hours is adapted from
+garrytan/gstack (https://github.com/garrytan/gstack), under the MIT License,
+Copyright (c) 2026 Garry Tan. See
+apps/backend/src/lib/agent/builtin-skills/skills/office-hours/GSTACK-LICENSE.txt.

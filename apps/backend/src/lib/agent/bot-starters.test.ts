@@ -51,9 +51,11 @@ describe('bot starters and codified factory playbooks', () => {
       {
         name: 'office-hours',
         mustContain: [
-          'Demand Reality',
-          '7-Day Narrowest Wedge',
-          'cerin-boards',
+          'garrytan',
+          'Phase 2A: Startup Mode',
+          'Phase 2B: Builder Mode',
+          'Phase 3: Premise Challenge',
+          'Phase 4: Alternatives Generation',
           'request_user_decision',
         ],
       },
@@ -72,6 +74,17 @@ describe('bot starters and codified factory playbooks', () => {
       for (const token of skill.mustContain) {
         expect(content).toContain(token)
       }
+    }
+
+    for (const section of [
+      'GSTACK-LICENSE.txt',
+      'sections/phase-2a-startup-diagnostic.md',
+      'sections/phase-2b-builder-brainstorm.md',
+      'sections/phase-2c-pivot-discovery.md',
+      'sections/landscape.md',
+      'sections/design-and-handoff.md',
+    ]) {
+      expect(existsSync(new URL(`office-hours/${section}`, SKILLS_DIR))).toBe(true)
     }
   })
 })
