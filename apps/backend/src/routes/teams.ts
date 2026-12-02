@@ -20,6 +20,7 @@ import { awsAccountsRoutes } from '@/routes/aws-accounts'
 import { azureAccountsRoutes } from '@/routes/azure-accounts'
 import { betterStackIntegrationsRoutes } from '@/routes/betterstack-integrations'
 import { boardsRoutes } from '@/routes/boards'
+import { businessContextRoutes } from '@/routes/business-context'
 import { cloudflareAccountsRoutes } from '@/routes/cloudflare-accounts'
 import { teamClusters } from '@/routes/clusters'
 import { connectorOAuthRoutes } from '@/routes/connector-oauth'
@@ -230,6 +231,7 @@ registerTeamRemoteEndpointRoutes(teamScoped)
 teamScoped.route('/architecture-diagrams', architectureDiagramsRoutes)
 teamScoped.route('/designs', designsRoutes)
 teamScoped.route('/boards', boardsRoutes)
+teamScoped.route('/business-context', businessContextRoutes)
 teamScoped.route('/dashboards', cerinDashboardsRoutes)
 // Alias for desktop builds that predate the Dashboards rename.
 teamScoped.route('/cost-dashboards', cerinDashboardsRoutes)

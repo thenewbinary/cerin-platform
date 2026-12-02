@@ -1,5 +1,6 @@
 import { userAvatars } from '@/lib/identity/avatar-upload'
 import { teamModelCredits } from '@/lib/model-router/team-credits'
+import { teamBusinessContext } from '@/models/business-context'
 import {
   cerinDashboards,
   dashboardPanelAlerts,
@@ -256,5 +257,10 @@ export async function setupCoreIndexes(): Promise<void> {
   await teamModelCredits().createIndex(
     { teamId: 1 },
     { unique: true, name: 'team_model_credits_team_unique' },
+  )
+  // One Shared Business Context & Brand Kit record per team.
+  await teamBusinessContext().createIndex(
+    { teamId: 1 },
+    { unique: true, name: 'team_business_context_team_unique' },
   )
 }
