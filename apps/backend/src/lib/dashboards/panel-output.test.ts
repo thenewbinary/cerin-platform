@@ -113,6 +113,28 @@ describe('panelOutputSchema', () => {
     expect(feed.success).toBe(true)
     if (feed.success) expect(outputMatchesKind(feed.data, 'feed')).toBe(true)
 
+    const mediaShowcase = panelOutputSchema.safeParse({
+      kind: 'feed',
+      title: 'Best Performing Videos & Top Posts',
+      view: 'media',
+      items: [
+        {
+          id: 'vid-1',
+          title: 'How our Marketing Bot runs a real social loop while my laptop is closed',
+          channel: 'tiktok',
+          format: 'tiktok',
+          aspectRatio: '9:16',
+          durationSec: 34,
+          outlierMultiplier: 4.2,
+          mediaUrl: 'https://cdn.cerin.ai/covers/vid-1.jpg',
+          metrics: { views: '218K', saveRate: '6.4%' },
+          unread: false,
+        },
+      ],
+    })
+
+    expect(mediaShowcase.success).toBe(true)
+
     const brief = panelOutputSchema.safeParse({
       kind: 'brief',
       title: 'Weekly Strategy Brief',

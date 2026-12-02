@@ -50,46 +50,46 @@ type TemplatePanelSpec = {
 
 const SOCIAL_COMMAND_CENTER_PANELS: TemplatePanelSpec[] = [
   {
-    title: 'Upcoming Posts & Content Calendar',
+    title: 'Weekly Strategy & KPI Brief',
+    kind: 'brief',
+    span: 'full',
+    agentPrompt:
+      'Report the top-level 5 KPI highlights (Reach, Video Views, Engagement / Save Rate, Scheduled This Week, Pending Replies) with deltas, what won this week, and concrete adjustments for next week, citing real source counts.',
+  },
+  {
+    title: 'Content Calendar',
     kind: 'feed',
     span: 'full',
     agentPrompt:
-      'Report scheduled, draft, and awaiting-approval posts across X, Instagram, TikTok, LinkedIn, and YouTube using view="calendar" with scheduledAt, channel, status, summary, and mediaUrl.',
+      'Report upcoming scheduled, awaiting-approval, published, and draft posts across X, Instagram, TikTok, LinkedIn, and YouTube using view="calendar" with scheduledAt, channel, format, aspectRatio, mediaUrl, durationSec/slideCount, status, and summary.',
   },
   {
-    title: 'Weekly Strategy & Performance Brief',
-    kind: 'brief',
-    span: 'half',
+    title: 'Best Performing Videos & Top Posts',
+    kind: 'feed',
+    span: 'full',
     agentPrompt:
-      'Summarize what won this week, which hooks or formats underperformed, and concrete changes for next week. Include highlights and source citation counts.',
-  },
-  {
-    title: 'Connected Social Sources',
-    kind: 'status_list',
-    span: 'half',
-    agentPrompt:
-      'List every connected social channel, publishing account, and analytics source with live health status (ok/warn/error/pending), follower count, and last sync note.',
-  },
-  {
-    title: 'Engagement & Reach Performance',
-    kind: 'chart',
-    span: 'half',
-    agentPrompt:
-      'Report daily or weekly impressions, engagement, and profile clicks across connected platforms as a bar or line chart.',
+      'Showcase top-performing Reels, TikToks, Shorts, and carousels using view="media" with mediaUrl cover artwork, format, aspectRatio ("9:16" or "4:5"), durationSec or slideCount, outlierMultiplier (e.g. 4.2), views/saves metrics, hook title, and post url.',
   },
   {
     title: 'Comments, Mentions & DMs Triage',
     kind: 'feed',
     span: 'half',
     agentPrompt:
-      'Surface high-signal comments, buying-intent replies, and DMs needing a founder response or bot reply using view="list" with author, channel, status, and summary.',
+      'Surface high-signal comments, buying-intent replies, and DMs needing a founder response or bot reply using view="list" with author, channel, unread, status, publishedAt, and summary.',
   },
   {
     title: 'Winning Hooks & Competitor Radar',
     kind: 'feed',
+    span: 'half',
+    agentPrompt:
+      'Report top-performing outlier posts and hooks scraped from niche leaders and competitors using view="cards" with mediaUrl preview, author, outlierMultiplier, metrics, tags, and url.',
+  },
+  {
+    title: 'Connected Social Channels',
+    kind: 'status_list',
     span: 'full',
     agentPrompt:
-      'Report top-performing outlier posts and hooks scraped from niche leaders and competitors using view="cards" with metrics, tags, and actionable remix angles.',
+      'List every connected social channel, publishing account, and analytics source with live health status (ok/warn/error/pending), follower count, and last sync note.',
   },
 ]
 

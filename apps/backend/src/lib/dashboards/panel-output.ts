@@ -77,7 +77,7 @@ const statusListOutput = z.object({
 const feedOutput = z.object({
   kind: z.literal('feed'),
   title: z.string().min(1).max(200),
-  view: z.enum(['calendar', 'cards', 'list']),
+  view: z.enum(['calendar', 'cards', 'list', 'media']),
   items: z
     .array(
       z.object({
@@ -92,6 +92,12 @@ const feedOutput = z.object({
         metrics: z.record(z.union([z.string().max(80), z.number().finite()])).optional(),
         url: z.string().max(500).optional(),
         mediaUrl: z.string().max(500).optional(),
+        format: z.enum(['reel', 'tiktok', 'short', 'carousel', 'thread', 'post']).optional(),
+        aspectRatio: z.enum(['9:16', '4:5', '16:9', '1:1']).optional(),
+        durationSec: z.number().int().min(0).max(36_000).optional(),
+        slideCount: z.number().int().min(1).max(100).optional(),
+        outlierMultiplier: z.number().finite().min(0).max(1_000).optional(),
+        unread: z.boolean().optional(),
         tags: z.array(z.string().min(1).max(40)).max(12).optional(),
       }),
     )
