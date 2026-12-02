@@ -13,6 +13,7 @@ import { claudeCodePreviewConfig } from './config/claude-code-preview'
 import { cliConfig } from './config/cli'
 import { coreConfig } from './config/core'
 import { dashboardsConfig } from './config/dashboards'
+import { growthToolsConfig } from './config/growth-tools'
 import { meetingsConfig } from './config/meetings'
 import { messagingConfig } from './config/messaging'
 import { modelRouterConfig } from './config/model-router'
@@ -38,6 +39,7 @@ export const config = {
   cli: cliConfig(),
   dashboards: dashboardsConfig(),
   box: boxConfig(),
+  growthTools: growthToolsConfig(),
   modelRouter: modelRouterConfig(),
   voice: voiceConfig(),
   meetings: meetingsConfig(),

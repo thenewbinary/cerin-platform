@@ -1,41 +1,46 @@
 ---
 name: content-pipeline
-description: "Run recurring daily video and social content pipelines from ideation to founder sign-off."
+description: "Run the 5-stage anti-slop social content engine from niche research to performance feedback."
 ---
 
-# Content & Video Factory Pipeline
+# Real AI Social Media Engine (5-Stage Closed Loop)
 
-Use this playbook to run a repeatable, proactive content and video production pipeline for a business so finished assets are already prepared and waiting for one-click founder sign-off on Business Home.
+Run this playbook to operate a repeatable, high-signal organic social engine across X, Instagram, TikTok, LinkedIn, and YouTube. Unlike generic AI video-slop tools, every piece is grounded in live niche intelligence, brand voice, and real performance data.
 
-## 1. Pipeline State on Cerin Boards
+## Stage 1 — Load Shared Business Context & Niche Intelligence
 
-Maintain a **Content Calendar** board using the `cerin-boards` skill so every Bot and the founder see the same live queue. Each item carries JSON data with:
+1. Read `GET /teams/$TEAM_ID/business-context` (`companyName`, `icp`, `products`, `brandKit.toneOfVoice`, `brandKit.doSay`, `brandKit.neverSay`, `competitors`).
+2. Run `social-intelligence` (`GET /teams/$TEAM_ID/growth-tools/social-intel` or Treg) on top niche accounts and competitors to extract real outlier hooks, winning formats, and verbatim buyer comments.
 
-- `business`: product or brand name
-- `title`: short hook or post title
-- `platforms`: array such as `["x", "instagram"]`
-- `status`: `idea` | `producing` | `ready_for_review` | `approved` | `published` | `skipped`
-- `caption`: draft copy tailored per platform
-- `assetPath`: workspace path to the rendered video/image (if applicable)
-- `scheduledFor`: target date/time
-- `publishedUrls`: map of platform to live URL once posted
+## Stage 2 — Anti-Slop Copy Gate (Platform-Native Formats)
 
-## 2. Daily Producer Loop (Triggered Automatically)
+Write natively for each platform — never cross-post identical walls of text:
+- **X**: Sharp 1-2 line hooks, specific numbers/proof, contrarian lessons, crisp threads.
+- **Instagram**: High-save breakdown carousels (hook slide -> concrete steps -> clear CTA) or tight Reels scripts.
+- **TikTok**: Photo slideshows or 20–45s spoken hooks anchored in a real problem/demo.
+- **LinkedIn**: Concrete founder build logs, teardown stories, zero cringe broetry.
 
-When woken by a recurring Trigger (configured with the `triggers` skill) or asked to produce today's batch:
+**Hard Anti-Slop Rules before any draft leaves Stage 2:**
+- Zero phrases from `brandKit.neverSay` (no *"In today's fast-paced world"*, *"Game-changer"*, *"Delve into"*, *"Unlock your potential"*, *"Seamless"*).
+- No em-dash spam, no inflated hype adjectives, no generic rhetorical triads. Every post must contain at least one concrete detail, number, customer quote, or product truth.
 
-1. Read the Content Calendar board (`cerin-boards`) and check what is already `ready_for_review` or `published` today — never duplicate today's slot.
-2. Pick the highest-priority `idea` (or generate a fresh on-brand concept grounded in recent product releases, commits, analytics, or trends if the queue is empty).
-3. Move the item to `producing` and run the business's asset pipeline (for example local Codex/video generation scripts, Remotion/HyperFrames renders, or screenshot captures).
-4. Verify the output before asking for review: confirm the file exists, is non-empty, has the expected format/dimensions/duration, and matches the brand's tone.
-5. Update the board item to `ready_for_review` with the verified `assetPath` and final `caption`.
-6. Surface **one crisp sign-off card** using `request_user_decision` (`category: 'approval'`) with:
-   - `question`: e.g. `"Today's video for <Business> is ready — post to X & Instagram?"`
-   - `body`: caption preview, `assetPath`, target platforms, and publish path (`social-publish` routing)
-   - `options`: `["Approve & post", "Edit caption", "Regenerate", "Skip"]`
+## Stage 3 — Brand-Locked Creative Production
 
-## 3. After Founder Decision
+Use `brand-design-studio` (Brand Kit + `open-design` `DESIGN.md` + `details.so` MCP when available + `cerin-visuals` / HyperFrames) to generate carousels, product stills, charts, or motion graphics locked to the team's exact palette and typography. Verify every rendered file exists and is visually clean.
 
-- **Approve & post:** Follow the `social-publish` skill immediately, update the board item to `published` with live URLs, and log a brief confirmation.
-- **Edit caption / Regenerate:** Apply the founder's feedback, update the board item, and re-submit the sign-off card.
-- **Skip:** Mark the board item `skipped` and record any preference learned into memory so future drafts improve automatically.
+## Stage 4 — Social Command Center Reporting & 1-Click Founder Sign-Off
+
+1. Ensure the team has a **Social Command Center** Custom Page (`POST /teams/$TEAM_ID/dashboards/templates/social-command-center` if missing) and keep the **Content Calendar** board synced (`cerin-boards`).
+2. Push live updates into the Custom Page panels (`POST /teams/$TEAM_ID/dashboards/$DASHBOARD_ID/panels/$PANEL_ID/report`):
+   - **Upcoming Posts & Content Calendar** (`feed`, `view: "calendar"`)
+   - **Connected Social Sources** (`status_list`)
+   - **Comments, Mentions & DMs Triage** (`feed`, `view: "list"`)
+   - **Winning Hooks & Competitor Radar** (`feed`, `view: "cards"`)
+3. Surface one crisp `request_user_decision` (`category: 'approval'`) card with final copy, asset path, target accounts, and publish path (`options: ["Approve & post", "Edit caption", "Regenerate", "Skip"]`). On approval, execute via `social-publish` and record live URLs.
+
+## Stage 5 — Weekly Closed-Loop Performance Learning
+
+Every week (via a recurring Trigger):
+1. Pull real impressions, saves, shares, replies, and profile clicks for published posts and mine high-intent comments/DMs.
+2. Push the chart (`Engagement & Reach Performance`) and executive summary (`Weekly Strategy & Performance Brief` with source citation counts) to the Social Command Center.
+3. Explicitly double down on the top 2 winning hooks/formats and drop the bottom format in next week's calendar.

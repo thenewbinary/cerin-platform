@@ -109,6 +109,9 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/business-context$/u },
   { method: 'PUT', path: /^\/business-context$/u },
   { method: 'POST', path: /^\/business-context\/extract$/u },
+  // Growth tools proxy (social intelligence & Phonic outbound voice calls).
+  { method: 'GET', path: /^\/growth-tools\/(?:status|social-intel)$/u },
+  { method: 'POST', path: /^\/growth-tools\/voice\/outbound-call$/u },
 ]
 
 // Connector discovery and read/proxy surfaces stay on their canonical
