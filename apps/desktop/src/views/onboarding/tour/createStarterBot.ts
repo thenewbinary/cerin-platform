@@ -26,6 +26,7 @@ export async function createStarterBot({
   name,
   avatar,
   picks,
+  starter,
 }: {
   teamId: string
   runtime: StarterRuntime
@@ -33,6 +34,8 @@ export async function createStarterBot({
   /** A face's name, e.g. "14-napoleon". */
   avatar: string
   picks: readonly TourTool[]
+  /** The working style picked; absent for a standard Bot. */
+  starter?: StarterBotOptions['starter']
 }): Promise<string> {
   const target = { teamId, ...runtime }
   const slot = `${teamId}/${runtime.runtimeId}`
@@ -43,6 +46,7 @@ export async function createStarterBot({
       locale,
       // As on iOS: only the tools the chat can offer a Connect button for.
       connectorNames: connectableTools(picks),
+      ...(starter ? { starter } : {}),
     })
 
   importing.set(slot, running)

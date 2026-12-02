@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { BotStarterPicker } from '../../../components/sidebar/BotStarterPicker'
 import { Button } from '../../../components/ui/button'
 import { t } from '../../../i18n'
 
@@ -12,6 +13,7 @@ import { TourLayout } from './TourLayout'
 
 import type { StarterRuntime } from './starterSelection'
 import type { TourTool } from './tools'
+import type { BotStarterMode } from '../../../components/sidebar/BotStarterPicker'
 import type { AtlasTeam } from '../../../types'
 
 /**
@@ -34,6 +36,7 @@ export function FirstBotPage({
   const { revealed } = useSequence(() => [[0.3, () => {}]])
   const [face, setFace] = useState(randomFace)
   const [name, setName] = useState('')
+  const [starter, setStarter] = useState<BotStarterMode>('standard')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const cancelled = useRef(false)
@@ -65,6 +68,7 @@ export function FirstBotPage({
         name: name.trim() || suggested,
         avatar: face,
         picks,
+        ...(starter === 'standard' ? {} : { starter }),
       })
 
       if (!cancelled.current) onFinish(team.current, channelId)
@@ -114,6 +118,9 @@ export function FirstBotPage({
                 onChange={(event) => setName(event.target.value)}
                 className="h-12 w-60 rounded-full border border-line-control bg-surface-raised px-4 text-center text-[17px] font-semibold text-primary outline-none placeholder:text-tertiary focus:border-line-focus"
               />
+              <div className="w-full max-w-sm">
+                <BotStarterPicker value={starter} onChange={setStarter} disabled={creating} />
+              </div>
             </div>
             <div className="w-full" inert={creating}>
               <FacePicker face={face} onPick={setFace} />

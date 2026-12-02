@@ -32,3 +32,30 @@ test('the language note follows the onboarding locale', () => {
     /The user selected Japanese/,
   )
 })
+
+test('a standard Bot gets no working-style guidance', () => {
+  assert.doesNotMatch(starterInstructions({ ...base, agentRuntime: 'codex' }), /Working style/)
+})
+
+test('each working style adds its standing guidance after the template', () => {
+  const coordinate = starterInstructions({ ...base, agentRuntime: 'codex', starter: 'coordinate' })
+
+  assert.match(coordinate, /TEMPLATE\n\nWorking style: Coordinate\./)
+  for (const tool of ['create_thread', 'list_tasks', 'report_task'])
+    assert.match(coordinate, new RegExp(tool))
+
+  const autonomous = starterInstructions({ ...base, agentRuntime: 'codex', starter: 'autonomous' })
+
+  for (const skill of ['triggers', 'cerin-boards', 'social-publish', 'content-pipeline'])
+    assert.match(autonomous, new RegExp(skill))
+  assert.match(autonomous, /request_user_decision/)
+  assert.match(autonomous, /explore-and-dream/)
+
+  const ceo = starterInstructions({ ...base, agentRuntime: 'opencode', starter: 'ceo' })
+
+  assert.match(ceo, /ceo-factory/)
+  assert.match(ceo, /Business Operating Board/)
+  assert.match(ceo, /office-hours/)
+  assert.match(ceo, /never wait for a slash command/)
+  assert.match(ceo, /temporary starter Box/, 'the onboarding note still follows')
+})

@@ -4,8 +4,16 @@ import { AgentAvatar } from '../../components/agent/AgentAvatar.tsx'
 import { t } from '../../i18n/index.ts'
 
 import { homeTime } from './businessHomeFormat.ts'
+import {
+  decisionCategoryLabel,
+  extractDecisionMedia,
+  previewDecisionBody,
+  quickDecisionChoices,
+} from './decisionMedia.ts'
+import { DecisionMediaStrip } from './DecisionMediaStrip.tsx'
 
 import type { InboxQuestion } from '../inbox/inboxItems.ts'
+import type { InboxReply } from '../inbox/useInbox.ts'
 
 const SHOWN = 3
 
@@ -20,6 +28,7 @@ export function HomeAttention({
   checkedAt,
   problems,
   onOpen,
+  onAnswer,
   onSources,
 }: {
   questions: readonly InboxQuestion[] | null
@@ -28,6 +37,8 @@ export function HomeAttention({
   checkedAt: number
   problems: number
   onOpen: (sessionId: string) => void
+  /** Answers in place; without it a decision only opens its conversation. */
+  onAnswer?: (row: InboxQuestion, reply: InboxReply) => void
   onSources: () => void
 }) {
   const rows = questions ?? []
@@ -44,31 +55,9 @@ export function HomeAttention({
           {checkedAt ? ` ${t('Checked')} ${homeTime(checkedAt)}` : ''}
         </small>
       )}
-      {rows.slice(0, SHOWN).map((row) => {
-        const who = row.bot ?? row.conversation
-
-        return (
-          <button
-            type="button"
-            key={row.request.id}
-            className="business-home-decision"
-            title={`${asker(row)}: ${row.request.question}`}
-            aria-label={`${asker(row)}: ${row.request.question}`}
-            onClick={() => onOpen(row.conversation.sessionId)}
-          >
-            <AgentAvatar
-              agentId={who.sessionId}
-              avatar={who.avatar}
-              avatarBackground={who.avatarBackground}
-              provider={who.agentRuntime}
-              size={20}
-              showBadge={false}
-            />
-            <span>{row.request.question}</span>
-            <ArrowUpRight aria-hidden size={13} />
-          </button>
-        )
-      })}
+      {rows.slice(0, SHOWN).map((row) => (
+        <HomeDecision key={row.request.id} row={row} onOpen={onOpen} onAnswer={onAnswer} />
+      ))}
       {rows.length > SHOWN && (
         <details className="business-home-more">
           <summary>+{rows.length - SHOWN}</summary>
@@ -98,5 +87,67 @@ export function HomeAttention({
         </small>
       )}
     </section>
+  )
+}
+
+/** One decision: who asks, what, the draft it is about, and its one-click answers. */
+function HomeDecision({
+  row,
+  onOpen,
+  onAnswer,
+}: {
+  row: InboxQuestion
+  onOpen: (sessionId: string) => void
+  onAnswer?: (row: InboxQuestion, reply: InboxReply) => void
+}) {
+  const who = row.bot ?? row.conversation
+  const badge = decisionCategoryLabel(row.request.category)
+  const preview = previewDecisionBody(row.request.body)
+  const media = extractDecisionMedia(row.request.body)
+  const choices = onAnswer ? quickDecisionChoices(row.request) : []
+
+  return (
+    <div className="business-home-decision-card">
+      <button
+        type="button"
+        className="business-home-decision"
+        title={`${asker(row)}: ${row.request.question}`}
+        aria-label={`${asker(row)}: ${row.request.question}`}
+        onClick={() => onOpen(row.conversation.sessionId)}
+      >
+        <AgentAvatar
+          agentId={who.sessionId}
+          avatar={who.avatar}
+          avatarBackground={who.avatarBackground}
+          provider={who.agentRuntime}
+          size={20}
+          showBadge={false}
+        />
+        <span className="business-home-decision-body">
+          <span className="business-home-decision-meta">
+            <b>{asker(row)}</b>
+            {badge && <em>{badge}</em>}
+          </span>
+          <span className="business-home-decision-question">{row.request.question}</span>
+          {preview && <span className="business-home-decision-preview">{preview}</span>}
+          <DecisionMediaStrip media={media} />
+        </span>
+        <ArrowUpRight aria-hidden size={13} />
+      </button>
+      {choices.length > 0 && (
+        <div className="business-home-decision-actions">
+          {choices.map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              title={choice}
+              onClick={() => onAnswer?.(row, { choices: [choice] })}
+            >
+              {choice}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

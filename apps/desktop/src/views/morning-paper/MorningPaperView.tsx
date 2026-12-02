@@ -6,6 +6,7 @@ import { useCurrentUser } from '../../hooks/useCurrentUser.ts'
 import { t } from '../../i18n/index.ts'
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices.ts'
 import { useAgentRuntimeStates } from '../../lib/agentRuntimeStates.ts'
+import { answerInboxWithUndo } from '../inbox/answerInboxWithUndo.ts'
 import { useInboxListing } from '../inbox/useInbox.ts'
 import { useInboxQuestions } from '../inbox/useInboxQuestions.ts'
 
@@ -17,11 +18,13 @@ import { homeSourceName } from './businessHomeFormat.ts'
 import { HomeHealth } from './businessHomeHealth.tsx'
 import { homeBriefingDraft, homeHasBusiness, homeStoredPeriod } from './businessHomeModel.ts'
 import { HomeNext } from './businessHomeNext.tsx'
+import { HomeScopeBar } from './businessHomeScopeBar.tsx'
 import { HomePeriodControl } from './businessHomeSegmented.tsx'
 import { homeOpenTarget, homeSources, oldestCheck } from './businessHomeSources.ts'
 import { HomeWork } from './businessHomeWork.tsx'
 import { firstName, greetingKey } from './morningPaperItems.ts'
 import { useBusinessHome } from './useBusinessHome.ts'
+import { useHomeScope } from './useHomeScope.ts'
 import './businessHome.css'
 
 import type { HomeDetail } from './businessHomeDetails.tsx'
@@ -67,6 +70,7 @@ export function MorningPaperView({
   const feed = useBusinessHome(teamId, currentUserId, period)
   const rows = sessions.data ?? []
   const isBot = (row: AgentConversation) => isBotRow(row, picks.get(row.sessionId))
+  const scope = useHomeScope(teamId, rows, isBot)
   const activeDays = !feed.activity.isError && feed.activity.data ? feed.activity.data.days : []
   const name = firstName(user?.name) || firstName(user?.email) || teamName || t('Workspace')
   const greeting =
@@ -188,12 +192,14 @@ export function MorningPaperView({
             </button>
           </div>
         </header>
+        <HomeScopeBar scopes={scope.scopes} value={scope.scopeId} onChange={scope.pick} />
         <HomeAttention
-          questions={questions}
+          questions={scope.questions(questions)}
           failed={inbox.isError}
           checkedAt={inbox.dataUpdatedAt}
           problems={problems.length}
           onOpen={onOpenConversation}
+          onAnswer={(row, reply) => answerInboxWithUndo(teamId, row, reply)}
           onSources={() => setDetail({ kind: 'sources' })}
         />
         {leadsWithBusiness && business}
@@ -206,7 +212,7 @@ export function MorningPaperView({
             onSources={() => setDetail({ kind: 'sources' })}
           />
           <HomeWork
-            rows={rows}
+            rows={scope.rows}
             runtimeStates={runtimeStates}
             isBot={isBot}
             onOpen={onOpenConversation}
@@ -226,7 +232,7 @@ export function MorningPaperView({
           <HomeNext
             calendar={feed.calendar.isError ? undefined : feed.calendar.data}
             calendarFailed={feed.calendar.isError}
-            triggers={feed.triggers.isError ? [] : (feed.triggers.data ?? [])}
+            triggers={scope.triggers(feed.triggers.isError ? [] : (feed.triggers.data ?? []))}
             rows={rows}
             isBot={isBot}
             now={now}

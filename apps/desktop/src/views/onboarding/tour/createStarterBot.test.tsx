@@ -14,12 +14,14 @@ let avatars = 0
 let previewGate: Promise<void> = Promise.resolve()
 let avatarFails = false
 const remembered: { chatId: string; names: readonly string[] }[] = []
+const options: Record<string, unknown>[] = []
 
 const item = () => ({ ...BOT, state: applied ? 'applied' : 'new' })
 
 mock.module('../../../api', () => ({
   api: {
-    agentPreviewStarterBot: async () => {
+    agentPreviewStarterBot: async (_target: unknown, sent: Record<string, unknown>) => {
+      options.push(sent)
       previews += 1
       await previewGate
 
@@ -66,6 +68,7 @@ beforeEach(() => {
   avatarFails = false
   previewGate = Promise.resolve()
   remembered.length = 0
+  options.length = 0
   globalThis.setTimeout = ((fire: () => void) => {
     timers.set(nextTimer, fire)
 
@@ -93,6 +96,23 @@ test('a first try imports the Bot once and returns its private chat', async () =
   assert.equal(await create(), 'chat-richard')
   assert.deepEqual([previews, applies, avatars], [1, 1, 1])
   assert.deepEqual(remembered, [{ chatId: 'chat-richard', names: [] }])
+})
+
+test('a picked working style is sent with the starter Bot, and a standard one sends none', async () => {
+  await create()
+  assert.equal('starter' in options[0], false)
+
+  applied = false
+  await createStarterBot({
+    teamId: 'team-hooli',
+    runtime: RUNTIME,
+    name: 'Gavin',
+    avatar: '14-napoleon',
+    picks: [],
+    starter: 'autonomous',
+  })
+  assert.equal(options[1]?.starter, 'autonomous')
+  assert.equal(options[1]?.name, 'Gavin')
 })
 
 test('Retry after the avatar failed finds the Bot applied and does not import it again', async () => {

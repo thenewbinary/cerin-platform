@@ -25,6 +25,7 @@ const RUNTIME = { runtimeId: 'opencode@box-1', agentRuntime: 'opencode' }
 let teams = 0
 let runtimes = 0
 const bots: { teamId: string; runtimeId: string; name: string }[] = []
+const starters: (string | undefined)[] = []
 let botResults: (() => Promise<string>)[] = []
 
 mock.module('./claimComputer', () => ({
@@ -41,8 +42,14 @@ mock.module('./claimComputer', () => ({
 }))
 mock.module('./createStarterBot', () => ({
   defaultBotName: () => 'Frida',
-  createStarterBot: (bot: { teamId: string; runtime: typeof RUNTIME; name: string }) => {
+  createStarterBot: (bot: {
+    teamId: string
+    runtime: typeof RUNTIME
+    name: string
+    starter?: string
+  }) => {
     bots.push({ teamId: bot.teamId, runtimeId: bot.runtime.runtimeId, name: bot.name })
+    starters.push(bot.starter)
 
     return (botResults.shift() ?? (async () => 'chat-richard'))()
   },
@@ -88,6 +95,10 @@ async function render() {
     started: () => started,
     text: () => container.textContent ?? '',
     button: () => container.querySelector('button[type="submit"]') as unknown as HTMLButtonElement,
+    style: (label: string) =>
+      [...container.querySelectorAll('[role="radio"]')].find(
+        (radio) => radio.textContent === label,
+      ) as unknown as HTMLButtonElement,
     submit: () => act(async () => submit()),
     unmount: () => act(() => root.unmount()),
   }
@@ -97,6 +108,7 @@ function reset() {
   teams = 0
   runtimes = 0
   bots.length = 0
+  starters.length = 0
   botResults = []
 }
 
@@ -110,6 +122,45 @@ test('Create makes one Bot with the suggested name and opens its chat', async ()
     assert.deepEqual(bots, [{ teamId: TEAM, runtimeId: RUNTIME.runtimeId, name: 'Frida' }])
     assert.deepEqual(page.finished, [[TEAM, 'chat-richard']])
     assert.equal(page.started(), 1)
+  } finally {
+    await page.unmount()
+  }
+})
+
+test('the Working style picker starts on Standard, which sends no starter', async () => {
+  reset()
+  const page = await render()
+
+  try {
+    assert.equal(page.style('Standard').getAttribute('aria-checked'), 'true')
+    await page.submit()
+    assert.deepEqual(starters, [undefined])
+  } finally {
+    await page.unmount()
+  }
+})
+
+test('a picked working style goes to the Bot and locks while it sets up', async () => {
+  reset()
+  let finish = (_chat: string) => {}
+
+  botResults = [
+    () =>
+      new Promise<string>((resolve) => {
+        finish = resolve
+      }),
+  ]
+  const page = await render()
+
+  try {
+    await act(async () => page.style('CEO').click())
+    assert.equal(page.style('CEO').getAttribute('aria-checked'), 'true')
+    assert.match(page.text(), /Runs businesses across teams/)
+    await page.submit()
+    assert.deepEqual(starters, ['ceo'])
+    assert.equal(page.style('Standard').disabled, true)
+    await act(async () => finish('chat-richard'))
+    assert.deepEqual(page.finished, [[TEAM, 'chat-richard']])
   } finally {
     await page.unmount()
   }
