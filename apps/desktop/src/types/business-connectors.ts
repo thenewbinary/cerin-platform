@@ -73,6 +73,7 @@ export type ConnectorCatalogItem = {
   keywords?: string
   rank: number
   iconKey: string | null
+  logoUrl?: string | null
 }
 
 export type CatalogGroupFacet = { id: BusinessGroupId; labelKey?: string; count: number }

@@ -57,6 +57,7 @@ export function CatalogMyConnections({
           <CatalogConnectionRow
             key={provider}
             provider={provider}
+            toolkit={accounts[0]?.toolkit}
             name={name}
             accounts={accounts}
             onOpen={() => onOpen(provider, name, accounts[0]?.toolkit)}

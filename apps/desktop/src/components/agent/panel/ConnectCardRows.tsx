@@ -25,7 +25,7 @@ function ProviderLogo({ provider, name }: { provider: RowProvider; name: string 
   return (
     <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-surface-sheet">
       {isComposioProvider(provider) ? (
-        <ServiceMark iconKey={null} name={name} size={18} />
+        <ServiceMark provider={provider} name={name} size={18} />
       ) : provider === 'linear' ? (
         <LinearMark size={18} />
       ) : (

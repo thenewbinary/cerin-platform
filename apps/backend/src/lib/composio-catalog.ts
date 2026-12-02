@@ -120,6 +120,7 @@ type RawToolkit = {
   meta?: {
     description?: string
     app_url?: string
+    logo?: string
     categories?: { id?: string; name?: string }[]
     tools_count?: number
     triggers_count?: number
@@ -493,6 +494,9 @@ function entryFor(
             ? "Cerin can't connect to this app yet."
             : null
   const nativeServiceKey = NATIVE_SERVICE_KEYS[toolkit.slug] ?? null
+  const logoUrl = safeComposioLogoUrl(toolkit.meta?.logo)
+    ? `/connector-logos/${encodeURIComponent(toolkit.slug)}`
+    : null
 
   return {
     providerId,
@@ -535,7 +539,8 @@ function entryFor(
       300,
     ),
     rank: index,
-    iconKey: null,
+    iconKey: nativeServiceKey,
+    logoUrl,
   }
 }
 
@@ -920,6 +925,50 @@ export async function getExactComposioTool(toolSlug: string): Promise<{
     toolkit: response.toolkit.slug,
     description: toolDescription(response),
   }
+}
+
+const PRIVATE_HOST_PATTERNS = [
+  /^localhost$/i,
+  /\.local$/i,
+  /\.internal$/i,
+  /^127\./,
+  /^10\./,
+  /^169\.254\./,
+  /^192\.168\./,
+  /^172\.(1[6-9]|2\d|3[01])\./,
+  /^0\./,
+  /^\[?(::1|fc|fd|fe80)/i,
+]
+
+export function safeComposioLogoUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+
+  if (!trimmed || trimmed.length > 512) return null
+  try {
+    const parsed = new URL(trimmed)
+
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) {
+      return null
+    }
+    const host = parsed.hostname.toLowerCase()
+
+    if (!host || !host.includes('.') || PRIVATE_HOST_PATTERNS.some((re) => re.test(host))) {
+      return null
+    }
+
+    return parsed.href
+  } catch {
+    return null
+  }
+}
+
+export async function getComposioToolkitLogoUrl(toolkit: string): Promise<string | null> {
+  if (!businessConnectorsEnabled() || !isToolkitSlug(toolkit)) return null
+  const snapshot = await loadToolkitSnapshot()
+  const record = snapshot.items.find((item) => item.slug === toolkit)
+
+  return safeComposioLogoUrl(record?.meta?.logo)
 }
 
 export async function getGenericAuthConfigs(toolkit: string) {

@@ -369,6 +369,11 @@
                           "iconKey": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "logoUrl": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -390,7 +395,8 @@
                           "collision",
                           "keywords",
                           "rank",
-                          "iconKey"
+                          "iconKey",
+                          "logoUrl"
                         ],
                         "additionalProperties": false
                       }
