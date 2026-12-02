@@ -33,6 +33,8 @@ import type {
   PlaudAccountBinding,
   PosthogIntegrationBinding,
   ResendIntegrationBinding,
+  FigmaIntegrationBinding,
+  SupabaseIntegrationBinding,
   TrelloIntegrationBinding,
   SecureframeIntegrationBinding,
   SlackIntegrationBinding,
@@ -115,6 +117,8 @@ export type TeamByosBindings = {
   trelloIntegrations?: TrelloIntegrationBinding[]
   // Optional: Composio-managed Slack connections for the agent (not the bot).
   slackIntegrations?: SlackIntegrationBinding[]
+  figmaIntegrations?: FigmaIntegrationBinding[]
+  supabaseIntegrations?: SupabaseIntegrationBinding[]
   posthogIntegrations?: PosthogIntegrationBinding[]
   plaudAccounts?: PlaudAccountBinding[]
   instaboxAccounts?: InstaboxAccountBinding[]
@@ -159,6 +163,7 @@ export function emptyTeamByosBindings(): Omit<TeamByosBindings, '_id' | 'updated
     notionIntegrations: [],
     upstashAccounts: [],
     posthogIntegrations: [],
+    figmaIntegrations: [],
     plaudAccounts: [],
   }
 }
@@ -262,15 +267,7 @@ export type TeamRuntimeFallback = {
 export const teamRuntimeFallbacks = (): Collection<TeamRuntimeFallback> =>
   db().collection<TeamRuntimeFallback>('team_runtime_fallbacks')
 
-/**
- * One-time backfill for the Aliyun AccessKey → RAM-role-OIDC migration. Legacy
- * bindings store `accessKeyId`/`encryptedAccessKeySecret` and lack the
- * now-required `roleArn`; they can't be auto-converted (there is no role to
- * point at), and the new adapter would fail every ACK/ECS/SWAS call for them.
- * Remove them so they don't surface as permanently-broken accounts — the
- * customer re-binds via the new OIDC wizard. Returns the number of team docs
- * that had at least one legacy binding pulled.
- */
+/** One-time backfill removing legacy Aliyun AccessKey bindings lacking `roleArn`. */
 export async function migrateLegacyAliyunBindings(): Promise<number> {
   const res = await teamByosBindings().updateMany(
     { 'aliyunAccounts.roleArn': { $exists: false } },
@@ -280,13 +277,7 @@ export async function migrateLegacyAliyunBindings(): Promise<number> {
   return res.modifiedCount
 }
 
-/**
- * One-time backfill for the Tencent SecretId/SecretKey -> CAM-role-OIDC
- * migration, mirroring {@link migrateLegacyAliyunBindings}. Legacy bindings
- * store `secretId`/`encryptedSecretKey` and lack the now-required `roleArn`;
- * they can't be auto-converted, so remove them and let the customer re-bind via
- * the OIDC wizard. Returns the number of team docs affected.
- */
+/** One-time backfill removing legacy Tencent SecretId/SecretKey bindings lacking `roleArn`. */
 export async function migrateLegacyTencentBindings(): Promise<number> {
   const res = await teamByosBindings().updateMany(
     { 'tencentAccounts.roleArn': { $exists: false } },

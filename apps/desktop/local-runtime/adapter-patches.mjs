@@ -1,6 +1,8 @@
 import { cerinBoxDesktopMcpServers } from './box-desktop-mcp.mjs'
 import { cerinAuthorizeComputerUse } from './computer-use-permission.mjs'
 import { cerinDesktopClaudeEnv } from './claude-session-env.mjs'
+import { cerinOfferTeamSkills, cerinSkillsTreeIntact } from './skills-plugin.mjs'
+import { cerinReloadSkillPlugins } from './skills-reload.mjs'
 import { cerinLocalSyncSkills } from './skills-sync.mjs'
 
 const CODEX_HANDOFF = /cerinBridgeMcpServers\(request\.mcpServers( \?\? \[\])?\)/gu
@@ -56,7 +58,7 @@ export function patchDesktopAdapter(source, provider) {
     'await cerinLocalSyncSkills(params);',
   )
   if (provider === 'claude-code') {
-    // A Linux Box gives every session a `cerin-desktop` server on its own desktop.
+    // A Linux Box gives every session a `cerin-desktop` server on the Box's desktop.
     patched = replaceOnce(
       patched,
       'for (const server of cerinBridgeMcpServers(params.mcpServers)) {',
@@ -71,6 +73,13 @@ export function patchDesktopAdapter(source, provider) {
       patched,
       '...cerinSessionHomeEnv(userProvidedOptions?.env),',
       '...cerinDesktopClaudeEnv(cerinSessionHomeEnv(userProvidedOptions?.env)),',
+    )
+    // A turn that changed a team skill (skill_create) shows it in the `/` menu as it
+    // ends, not only once the next prompt re-syncs.
+    patched = replaceOnce(
+      patched,
+      'async prompt(params) {\n        await globalThis.cerinRefreshSkills?.(this, params);',
+      'async prompt(params) {\n        try {\n            return await this.cerin_promptTurn(params);\n        } finally {\n            void globalThis.cerinRefreshSkills?.(this, params, true);\n        }\n    }\n    async cerin_promptTurn(params) {\n        await globalThis.cerinRefreshSkills?.(this, params);',
     )
   }
   if (provider === 'codex') {
@@ -96,7 +105,7 @@ export function patchDesktopAdapter(source, provider) {
 
   const claudeEnv =
     provider === 'claude-code'
-      ? `import { constants as cerinDesktopFs, mkdirSync as cerinDesktopMkdir, writeFileSync as cerinDesktopWrite } from 'node:fs';\nimport { join as cerinDesktopJoin } from 'node:path';\n${cerinDesktopClaudeEnv.toString()}\n${cerinBoxDesktopMcpServers.toString()}\n`
+      ? `import { constants as cerinDesktopFs, mkdirSync as cerinDesktopMkdir, writeFileSync as cerinDesktopWrite } from 'node:fs';\nimport { join as cerinDesktopJoin } from 'node:path';\n${cerinDesktopClaudeEnv.toString()}\n${cerinBoxDesktopMcpServers.toString()}\n${cerinSkillsTreeIntact.toString()}\n${cerinOfferTeamSkills.toString()}\n${cerinReloadSkillPlugins.toString()}\n`
       : ''
 
   const computerUse =

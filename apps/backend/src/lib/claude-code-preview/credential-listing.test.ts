@@ -96,6 +96,8 @@ function oneOfEach(): AgentCredentialOptions {
       },
     ],
     plaudAccounts: [{ bindingId: ID, label }],
+    figmaIntegrations: [{ integrationId: ID, label, handle: 'fixture' }],
+    supabaseIntegrations: [{ integrationId: ID, label, handle: 'fixture' }],
     cloudflareAccounts: [{ accountId: ID, accountName: label }],
     instaboxAccounts: [{ accountId: ID, label }],
     personalCredentials: [{ id: 'c1', provider: 'github', login: label }],
@@ -117,9 +119,10 @@ const VENDED_CLOUDS = [
   'plaudAccountIds',
 ]
 
-// teamIdentity picks who GitHub acts as; it is not a credential to list.
+// teamIdentity picks who GitHub acts as; mcpServerIds attaches a remote MCP
+// server to the session; neither is a credential list_credentials can vend.
 // Choices about the selection, not credential lists.
-const NOT_LISTED = new Set(['teamIdentity', 'allCredentials', 'allDevices'])
+const NOT_LISTED = new Set(['teamIdentity', 'mcpServerIds', 'allCredentials', 'allDevices'])
 const credentialKeys = Object.keys(agentCredentialSelectionSchema.shape).filter(
   (key) => !NOT_LISTED.has(key),
 )
@@ -273,13 +276,22 @@ describe('usage notes', () => {
     )
 
     expect(entries.map((entry) => [entry.provider, entry.usage])).toEqual([
-      ['github', 'No raw value to fetch; use the github skill with this id.'],
+      [
+        'github',
+        'No raw value to fetch; use the github skill (skills/github/SKILL.md) with this id.',
+      ],
       [
         'gitlab',
         `No raw value to fetch; call POST /gitlab-bindings/${ID}/proxy under $CERIN_BACKEND_URL/teams/$TEAM with $CERIN_TOKEN.`,
       ],
-      ['grafana', 'No raw value to fetch; use the grafana skill with this id.'],
-      ['sonarqube', 'No raw value to fetch; use the sonarqube skill with this id.'],
+      [
+        'grafana',
+        'No raw value to fetch; use the grafana skill (skills/grafana/SKILL.md) with this id.',
+      ],
+      [
+        'sonarqube',
+        'No raw value to fetch; use the sonarqube skill (skills/sonarqube/SKILL.md) with this id.',
+      ],
     ])
   })
 })

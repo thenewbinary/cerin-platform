@@ -24,6 +24,8 @@ export const agentCredentialSelectionSchema = z.object({
   resendIntegrationIds: z.array(objectIdStringSchema).default([]),
   trelloIntegrationIds: z.array(objectIdStringSchema).default([]),
   slackIntegrationIds: z.array(objectIdStringSchema).default([]),
+  figmaIntegrationIds: z.array(objectIdStringSchema).default([]),
+  supabaseIntegrationIds: z.array(objectIdStringSchema).default([]),
   // Left optional on purpose: undefined means "not narrowed", which for these
   // connectors is still team-wide reach, unlike an explicit empty list.
   githubInstallationIds: z.array(z.string().min(1)).optional(),
@@ -39,8 +41,8 @@ export const agentCredentialSelectionSchema = z.object({
     .array(z.string().refine(isPersonalCredentialProvider, 'Invalid Personal Credential provider'))
     .optional(),
   deviceIds: z.array(z.string().min(1)).default([]),
-  // Everything the owner can use when read, including what is added later.
-  allCredentials: z.boolean().optional(),
+  mcpServerIds: z.array(objectIdStringSchema).optional(), // opt-in remote MCP servers
+  allCredentials: z.boolean().optional(), // everything the owner can use when read
   allDevices: z.boolean().optional(),
 })
 
@@ -64,6 +66,8 @@ const agentCredentialAccessSchema = z.object({
   resendIntegrationIds: z.array(objectIdStringSchema).optional(),
   trelloIntegrationIds: z.array(objectIdStringSchema).optional(),
   slackIntegrationIds: z.array(objectIdStringSchema).optional(),
+  figmaIntegrationIds: z.array(objectIdStringSchema).optional(),
+  supabaseIntegrationIds: z.array(objectIdStringSchema).optional(),
   githubInstallationIds: z.array(z.string().min(1)).optional(),
   gitlabBindingIds: z.array(objectIdStringSchema).optional(),
   grafanaInstanceIds: z.array(objectIdStringSchema).optional(),
@@ -77,11 +81,18 @@ const agentCredentialAccessSchema = z.object({
     .array(z.string().refine(isPersonalCredentialProvider, 'Invalid Personal Credential provider'))
     .optional(),
   deviceIds: z.array(z.string().min(1)).optional(),
+  mcpServerIds: z.array(objectIdStringSchema).optional(),
   allCredentials: z.boolean().optional(),
   allDevices: z.boolean().optional(),
   updatedAt: z.string().datetime().optional(),
   updatedBy: objectIdStringSchema.optional(),
 })
+
+const composioIntegrationOptions = z
+  .array(
+    z.object({ integrationId: objectIdStringSchema, label: z.string().min(1), handle: z.string() }),
+  )
+  .optional()
 
 export const agentCredentialOptionsSchema = z.object({
   awsRoles: z.array(
@@ -216,6 +227,8 @@ export const agentCredentialOptionsSchema = z.object({
       }),
     )
     .default([]),
+  figmaIntegrations: composioIntegrationOptions,
+  supabaseIntegrations: composioIntegrationOptions,
   resendIntegrations: z.array(
     z.object({
       integrationId: objectIdStringSchema,
@@ -242,6 +255,15 @@ export const agentCredentialOptionsSchema = z.object({
       available: z.boolean(),
     }),
   ),
+  mcpServers: z
+    .array(
+      z.object({
+        id: objectIdStringSchema,
+        name: z.string().min(1),
+        url: z.string().url().optional(),
+      }),
+    )
+    .default([]),
 })
 
 export const agentCredentialOptionsQuerySchema = z.object({
@@ -268,30 +290,8 @@ export const agentSessionIdentitySchema = z.object({
   subjectId: z.string(),
 })
 
-export const awsCredentialsSchema = z.object({
-  accessKeyId: z.string().min(1),
-  secretAccessKey: z.string().min(1),
-  sessionToken: z.string().min(1),
-  expiresAt: z.string().datetime(),
-})
-
-export const gcpCredentialsSchema = z.object({
-  accessToken: z.string().min(1),
-  projectId: z.string().min(1),
-  serviceAccountEmail: z.string().email(),
-  expiresAt: z.string().datetime(),
-})
-
-export const tailscaleCredentialsSchema = z.object({
-  clientId: objectIdStringSchema,
-  label: z.string().min(1),
-  oauthClientId: z.string().min(1).describe('Tailscale OAuth client ID used to mint this token.'),
-  accessToken: z.string().min(1),
-  tokenType: z.string().min(1),
-  expiresAt: z.string().datetime(),
-  scope: z.string().nullable(),
-  tailnet: z
-    .literal('-')
-    .describe('Tailscale OAuth tokens use "-" to represent the current tailnet.'),
-  authType: z.literal('oauth_access_token').optional(),
-})
+export {
+  awsCredentialsSchema,
+  gcpCredentialsSchema,
+  tailscaleCredentialsSchema,
+} from './provider-credential-schemas'

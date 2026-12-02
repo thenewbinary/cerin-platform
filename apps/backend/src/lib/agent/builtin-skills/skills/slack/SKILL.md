@@ -1,6 +1,6 @@
 ---
 name: slack
-description: Read Slack channels and threads and post messages through a Slack workspace connected to the Cerin team. Not two-way chat with Cerin.
+description: "Read Slack channels and threads and post messages via a team-bound Composio workspace."
 ---
 
 # Slack connector

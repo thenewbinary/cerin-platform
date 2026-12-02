@@ -15,3 +15,8 @@ The Home chart composition in apps/desktop/src/views/morning-paper/businessHomeC
 adapted from Panelo (https://www.paneloui.com) Revenue Lines and Balance Chart, under the MIT
 License, Copyright (c) 2026 Raycanvas. See
 apps/desktop/src/views/morning-paper/PANELO-LICENSE.txt.
+
+The macOS and Windows builds of Cerin Desktop and the macOS builds of the
+Cerin CLI bundle Cua Driver from trycua/cua, under the MIT License, Copyright
+(c) 2025 Cua AI, Inc. Its LICENSE and THIRD_PARTY_NOTICES.md ship beside the
+binary as cua-driver-LICENSE and cua-driver-THIRD_PARTY_NOTICES.md.

@@ -18,9 +18,10 @@ import {
 } from '@/lib/agent/db/channels'
 import { addConversationParticipants } from '@/lib/agent/db/participants'
 import { channelUploadPart, resolveChannelFiles } from '@/lib/agent/channel-attachments'
+import { greetFromTask } from '@/lib/agent/bot-onboarding'
 import { withPresence } from '@/lib/agent/channel-agent-presence'
 import { channelFacesField } from '@/lib/agent/channel-faces'
-import { postChannelMessage, wakeChannelAgents } from '@/lib/agent/channel-chat'
+import { postChannelMessage } from '@/lib/agent/channel-chat'
 import { replyQuote } from '@/lib/agent/channel-reply'
 import { resolveMentions } from '@/lib/agent/mentions'
 import { createMessageMetadata } from '@/lib/agent/message-attribution'
@@ -165,7 +166,11 @@ channelRoutes.post('/conversations/:sessionId/agents', async (c) => {
   if (!(await ownsChannelAgent(agentSessionId, userId, teamId)))
     throw new AppError(403, 'forbidden', 'Only its owner can add this agent')
 
-  return c.json(await agentsResponse(await addChannelAgent(channelId, agentSessionId)))
+  const channel = await addChannelAgent(channelId, agentSessionId)
+
+  await greetFromTask(userId, teamId, agentSessionId, channel)
+
+  return c.json(await agentsResponse(channel))
 })
 
 // Either side may end it: the channel's owner, or the agent's owner, even when
@@ -188,22 +193,6 @@ channelRoutes.delete('/conversations/:sessionId/agents/:agentSessionId', async (
   await removeChannelAgent(channelId, agentSessionId)
 
   // Nothing back: the agent's owner may not be allowed to see who else is here.
-  return c.body(null, 204)
-})
-
-// Retry after an agent could not reply: it reads again what it has not read yet.
-channelRoutes.post('/conversations/:sessionId/agents/:agentSessionId/wake', async (c) => {
-  const teamId = await requireTeam(c)
-  const channel = channelOrNotFound(
-    await assertConversationSendable(c.req.param('sessionId'), c.get('userId'), teamId),
-  )
-  const agentSessionId = c.req.param('agentSessionId')
-
-  if (!channel.agentSessionIds?.includes(agentSessionId))
-    throw new AppError(404, 'not_found', 'This agent is not in the channel')
-  // A person's wake, as their post would be, but for this agent alone.
-  await wakeChannelAgents({ ...channel, teamId, agentSessionIds: [agentSessionId] }, undefined)
-
   return c.body(null, 204)
 })
 

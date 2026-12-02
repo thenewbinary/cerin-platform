@@ -1,6 +1,6 @@
 ---
 name: sentry
-description: "Investigate Sentry errors read-only: why something is failing, issues, stack traces, release health, and correlation with deploys."
+description: "Investigate Sentry errors read-only: issues, stack traces, release health and deploys."
 ---
 
 # Sentry

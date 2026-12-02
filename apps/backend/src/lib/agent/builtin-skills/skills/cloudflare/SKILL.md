@@ -1,6 +1,6 @@
 ---
 name: cloudflare
-description: Inspect or change Cloudflare resources through an account connected to Cerin with a scoped API token held by Composio.
+description: "Inspect or change Cloudflare resources via a team-bound Composio API token."
 ---
 
 # Cloudflare

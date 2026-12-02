@@ -19,6 +19,8 @@ import type {
   LinearWorkspace,
   LinodeAccount,
   NotionIntegration,
+  FigmaIntegration,
+  SupabaseIntegration,
   OnpremCluster,
   PlaudAccount,
   PosthogIntegration,
@@ -51,6 +53,8 @@ export type TeamHomeViewProps = {
   secureframeIntegrations: SecureframeIntegration[]
   sonarqubeIntegrations: SonarqubeIntegration[]
   notionIntegrations: NotionIntegration[]
+  figmaIntegrations: FigmaIntegration[]
+  supabaseIntegrations: SupabaseIntegration[]
   onpremClusters: OnpremCluster[]
   upstashAccounts: UpstashAccount[]
   resendIntegrations: ResendIntegration[]

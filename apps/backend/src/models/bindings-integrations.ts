@@ -202,6 +202,23 @@ export type ResendIntegrationBinding = {
   access?: BindingAccess
 }
 
+// A connector reached through Composio (Figma, Supabase). Composio holds the grant; the
+// binding keeps the connected account and the provider identity read on the callback.
+type ComposioIntegrationBinding = {
+  id: ObjectId
+  label: string
+  handle: string
+  email: string | null
+  composioAccountId: string
+  composioUserId: string
+  authorizedBy: string
+  createdAt: Date
+  access?: BindingAccess
+}
+
+export type FigmaIntegrationBinding = ComposioIntegrationBinding & { figmaUserId: string }
+export type SupabaseIntegrationBinding = ComposioIntegrationBinding & { supabaseOrgId: string }
+
 // A team's own instabox account, for Boxes billed to it instead of the deployment's
 // account. The API key is static (no expiry or refresh), so only it is stored.
 export type InstaboxAccountBinding = {
@@ -268,29 +285,4 @@ export type PlaudAccountBinding = {
   access?: BindingAccess
 }
 
-export type TrelloIntegrationBinding = {
-  id: ObjectId
-  label: string
-  memberId: string
-  username: string
-  composioAccountId: string
-  composioUserId: string
-  authorizedBy: string
-  createdAt: Date
-  access?: BindingAccess
-}
-
-/** Agent API access through Composio, distinct from Cerin's inbound Slack bot. */
-export type SlackIntegrationBinding = {
-  id: ObjectId
-  label: string
-  slackTeamId: string
-  slackTeamName: string
-  slackUserId: string
-  slackUserName: string | null
-  composioAccountId: string
-  composioUserId: string
-  authorizedBy: string
-  createdAt: Date
-  access?: BindingAccess
-}
+export type { SlackIntegrationBinding, TrelloIntegrationBinding } from '@/models/bindings-composio'

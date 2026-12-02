@@ -26,6 +26,8 @@ export type AgentCredentialAccessSelection = Pick<
   | 'resendIntegrationIds'
   | 'trelloIntegrationIds'
   | 'slackIntegrationIds'
+  | 'figmaIntegrationIds'
+  | 'supabaseIntegrationIds'
   | 'posthogIntegrationIds'
   | 'plaudAccountIds'
   | 'githubInstallationIds'
@@ -163,6 +165,16 @@ export function selectAgentCredentials(
     resendIntegrations: pick(
       options.resendIntegrations,
       access.resendIntegrationIds,
+      (integration) => integration.integrationId,
+    ),
+    figmaIntegrations: pick(
+      options.figmaIntegrations,
+      access.figmaIntegrationIds,
+      (integration) => integration.integrationId,
+    ),
+    supabaseIntegrations: pick(
+      options.supabaseIntegrations,
+      access.supabaseIntegrationIds,
       (integration) => integration.integrationId,
     ),
     posthogIntegrations: pick(

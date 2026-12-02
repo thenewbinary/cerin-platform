@@ -610,6 +610,7 @@ test('a host run by the `cerin` CLI reports that CLI, which a Box updates by', a
     hermes: { runtime: null },
     pi: { runtime: null },
     cursor: { runtime: null },
+    codebuddy: { runtime: null },
   } as unknown as Parameters<typeof tunnelStatusOf>[0]
   const before = process.env.CERIN_CLI_VERSION
 
@@ -644,6 +645,7 @@ test('a running agent reports which account it spends beside its usage, not in i
       'hermes',
       'pi',
       'cursor',
+      'codebuddy',
     ].map((p) => [p, p === 'claude-code' ? { runtime: {}, cli: signedIn } : { runtime: null }]),
   ) as unknown as Parameters<typeof tunnelStatusOf>[0]
 

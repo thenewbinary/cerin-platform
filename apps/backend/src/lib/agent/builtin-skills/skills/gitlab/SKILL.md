@@ -1,6 +1,6 @@
 ---
 name: gitlab
-description: "Work with gitlab.com projects, merge requests, pipelines and repository files through a team-bound account: read code, open/update/comment on MRs, check CI."
+description: "GitLab projects, merge requests, pipelines and files via a team-bound Composio account."
 ---
 
 # GitLab

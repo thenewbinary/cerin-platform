@@ -37,11 +37,18 @@ export function allCredentialAccessFromOptions(
     ),
     trelloIntegrationIds: (options.trelloIntegrations ?? []).map((entry) => entry.integrationId),
     slackIntegrationIds: (options.slackIntegrations ?? []).map((entry) => entry.integrationId),
+    figmaIntegrationIds: (options.figmaIntegrations ?? []).map((entry) => entry.integrationId),
+    supabaseIntegrationIds: (options.supabaseIntegrations ?? []).map(
+      (entry) => entry.integrationId,
+    ),
     resendIntegrationIds: options.resendIntegrations.map((entry) => entry.integrationId),
     // Offline and long-gone registrations are listed too; a default takes only usable ones.
     deviceIds: options.devices
       .filter((device) => device.available)
       .map((device) => device.deviceId),
+    // Custom remote MCP servers are opt-in and carry team secrets: never included in
+    // defaults or select-all.
+    mcpServerIds: [],
     ...(selectAll
       ? {
           githubInstallationIds: options.githubInstallations.map((entry) => entry.installationId),
@@ -122,7 +129,10 @@ export async function resolveTriggerCredentialAccess(
   return allCredentialAccessFromOptions(options, userId, true)
 }
 
-/** What a new Bot may use: All, as Desktop's new chat selects it, ones added later included. */
+/**
+ * What a new Bot may use: All, as Desktop's new chat selects it, ones added later
+ * included. Sending mail (Resend), Trello, and custom MCP servers stay opt-in.
+ */
 export async function defaultCredentialAccess(
   teamId: string,
   userId: string,
@@ -170,6 +180,8 @@ export function hasCredentialOptions(options: AgentCredentialOptions): boolean {
       options.resendIntegrations.length +
       (options.trelloIntegrations?.length ?? 0) +
       (options.slackIntegrations?.length ?? 0) +
+      (options.figmaIntegrations?.length ?? 0) +
+      (options.supabaseIntegrations?.length ?? 0) +
       options.githubInstallations.length +
       options.gitlabBindings.length +
       options.grafanaInstances.length +
@@ -179,7 +191,8 @@ export function hasCredentialOptions(options: AgentCredentialOptions): boolean {
       options.cloudflareAccounts.length +
       options.instaboxAccounts.length +
       options.personalCredentials.length +
-      options.devices.length >
+      options.devices.length +
+      (options.mcpServers?.length ?? 0) >
     0
   )
 }
@@ -214,6 +227,8 @@ export function isEmptyCredentialAccess(access: AgentCredentialAccess | undefine
       (access.resendIntegrationIds?.length ?? 0) +
       (access.trelloIntegrationIds?.length ?? 0) +
       (access.slackIntegrationIds?.length ?? 0) +
+      (access.figmaIntegrationIds?.length ?? 0) +
+      (access.supabaseIntegrationIds?.length ?? 0) +
       (access.githubInstallationIds?.length ?? 0) +
       (access.gitlabBindingIds?.length ?? 0) +
       (access.grafanaInstanceIds?.length ?? 0) +
@@ -222,7 +237,8 @@ export function isEmptyCredentialAccess(access: AgentCredentialAccess | undefine
       (access.upstashAccountIds?.length ?? 0) +
       (access.cloudflareAccountIds?.length ?? 0) +
       (access.instaboxAccountIds?.length ?? 0) +
-      (access.deviceIds?.length ?? 0) ===
+      (access.deviceIds?.length ?? 0) +
+      (access.mcpServerIds?.length ?? 0) ===
     0
   )
 }
@@ -236,8 +252,11 @@ export function credentialAccessResponse(access: AgentCredentialAccess) {
     trelloIntegrationIds: access.trelloIntegrationIds ?? [],
     slackIntegrationIds: access.slackIntegrationIds ?? [],
     posthogIntegrationIds: access.posthogIntegrationIds ?? [],
+    figmaIntegrationIds: access.figmaIntegrationIds ?? [],
+    supabaseIntegrationIds: access.supabaseIntegrationIds ?? [],
     plaudAccountIds: access.plaudAccountIds ?? [],
     deviceIds: access.deviceIds ?? [],
+    mcpServerIds: access.mcpServerIds ?? [],
     updatedAt: access.updatedAt.toISOString(),
   }
 }

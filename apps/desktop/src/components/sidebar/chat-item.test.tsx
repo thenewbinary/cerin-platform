@@ -185,9 +185,9 @@ test('a pinned face receives its actual rendering size rather than a larger wrap
     size: 56,
   })
 
-  assert.ok(isValidElement<{ size: number; sidebar: boolean }>(result))
-  assert.equal(result.props.size, 56)
-  assert.equal(result.props.sidebar, false)
+  const html = markup(result)
+
+  assert.equal((html.match(/width:56px;height:56px/g) ?? []).length, 2, html)
 })
 
 test('Bots show actual sub-agents directly, without a duplicate own Task', () => {
@@ -270,9 +270,7 @@ test('a Bot question stays out of the preview, which keeps the newest post', () 
       openId: undefined,
     })
 
-    assert.ok(isValidElement<{ dot: string | null }>(row?.trailing))
-    assert.equal(row.trailing.props.dot, unread ? 'unread' : null)
-    assert.equal(row.dot, unread ? 'unread' : null)
+    assert.equal(row?.dot, unread ? 'unread' : null)
     assert.equal(row.previewNode, undefined)
     assert.equal(row.preview, 'The newest reply posted in this chat')
   }
@@ -375,4 +373,19 @@ test("a Bot whose last run failed keeps the chat's newest post, with the alert m
   assert.equal(failedRow.preview, 'The newest reply posted in this chat')
   assert.ok(isValidElement<{ runtimeState: unknown }>(failedRow.trailing))
   assert.equal(failedRow.trailing.props.runtimeState, failed, 'the alert mark still says it failed')
+})
+
+test('an unread Bot with no failure leaves the mark empty, so its pinned face shows the dot', () => {
+  const [unreadRow] = botChatRows({
+    chat: { ...item(), key: 'chat', channel: true },
+    bot: { conversation, runtimeState: { state: 'idle', schemaVersion: 2 } },
+    kids: [],
+    faces: [],
+    teamId: 'team-a',
+    unread: true,
+    openId: undefined,
+  })
+
+  assert.equal(unreadRow?.dot, 'unread')
+  assert.equal(unreadRow.trailing, undefined)
 })

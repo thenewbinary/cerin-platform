@@ -29,6 +29,8 @@ export type BindingAccessProvider =
   | 'sentry'
   | 'slack'
   | 'notion'
+  | 'figma'
+  | 'supabase'
   | 'resend'
   | 'sonarqube'
   | 'vanta'
@@ -132,6 +134,8 @@ export const PROVIDERS: Record<BindingAccessProvider, ProviderConfig> = {
   sentry: generic('sentry-accounts', t('Sentry account')),
   slack: generic('slack-integrations', t('Slack workspace')),
   notion: generic('notion-integrations', t('Notion integration')),
+  figma: generic('figma-integrations', t('Figma account')),
+  supabase: generic('supabase-integrations', t('Supabase account')),
   resend: generic('resend-integrations', t('Resend integration')),
   sonarqube: generic('sonarqube-integrations', t('SonarQube integration')),
   vanta: generic('vanta-integrations', t('Vanta integration')),

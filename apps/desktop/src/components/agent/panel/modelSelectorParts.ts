@@ -7,6 +7,13 @@ import type { SessionConfigOption, SessionConfigState } from '../../../api/sessi
 
 export const EFFORT_SHORTCUT = 'ctrl+shift+m'
 
+export function chipLabel(name: string, fast: string | undefined) {
+  if (fast === 'on') return t('Model settings: {name}, fast mode on', { name })
+  if (fast === 'ultrafast') return t('Model settings: {name}, Ultrafast mode on', { name })
+
+  return t('Model settings: {name}', { name })
+}
+
 /** "OpenCode/Big Pickle" → ["OpenCode", "Big Pickle"]; a plain name has no provider. */
 export function splitProvider(name: string): [string, string] {
   const slash = name.indexOf('/')

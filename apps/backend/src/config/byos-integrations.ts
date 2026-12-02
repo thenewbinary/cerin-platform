@@ -41,6 +41,15 @@ export function byosIntegrationsConfig() {
       encryptionKey: optional('CLOUDFLARE_BYOK_ENCRYPTION_KEY'),
       encryptionKeyId: process.env.CLOUDFLARE_BYOK_ENCRYPTION_KEY_ID ?? 'default',
     },
+    customMcp: {
+      // Header values on a team's remote MCP servers. Falls back so an existing
+      // deployment can store them without a dedicated key.
+      encryptionKey:
+        optional('CUSTOM_MCP_BYOK_ENCRYPTION_KEY') ??
+        optional('LINODE_BYOK_ENCRYPTION_KEY') ??
+        optional('CLOUDFLARE_BYOK_ENCRYPTION_KEY'),
+      encryptionKeyId: 'default',
+    },
     linode: {
       encryptionKey:
         optional('LINODE_BYOK_ENCRYPTION_KEY') ?? optional('CLOUDFLARE_BYOK_ENCRYPTION_KEY'),
@@ -177,9 +186,9 @@ export function byosIntegrationsConfig() {
     // code. Off until Desktop, iOS and Android builds that confirm have shipped.
     connectorOAuthDeferredBind: bool('CONNECTOR_OAUTH_DEFERRED_BIND', false),
     composio: {
-      // A Composio project's API key enables Trello, Slack, Linear, Jira, Asana,
-      // Sentry, GitLab and Cloudflare, plus Gmail / Drive / Calendar for teams
-      // without their own Google OAuth client. Auth configs are found or created
+      // A Composio project's API key enables Trello, Figma, Supabase, Slack, Linear,
+      // Jira, Asana, Sentry, GitLab and Cloudflare, plus Gmail / Drive / Calendar for
+      // teams without their own Google OAuth client. Auth configs are found or created
       // on first use; Cloudflare uses a custom API-key config instead of OAuth.
       apiKey: optional('CERIN_COMPOSIO_API_KEY'),
       // Independent rollout switch for composio:<toolkit> business connectors.

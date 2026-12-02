@@ -8,6 +8,7 @@
         <exclude domain="sharedpref" path="cerin.voice.xml" />
         <exclude domain="sharedpref" path="cerin.secure.fallback.xml" />
         <exclude domain="sharedpref" path="cerin.composer-drafts.xml" />
+        <exclude domain="sharedpref" path="cerin.launch-lists.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="cerin.secure.xml" />
@@ -15,5 +16,6 @@
         <exclude domain="sharedpref" path="cerin.voice.xml" />
         <exclude domain="sharedpref" path="cerin.secure.fallback.xml" />
         <exclude domain="sharedpref" path="cerin.composer-drafts.xml" />
+        <exclude domain="sharedpref" path="cerin.launch-lists.xml" />
     </device-transfer>
 </data-extraction-rules>

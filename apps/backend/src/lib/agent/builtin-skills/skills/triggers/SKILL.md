@@ -1,6 +1,6 @@
 ---
 name: triggers
-description: "Manage Cerin cron and webhook Triggers through the team REST API: recurring agent work, webhooks from monitoring or other senders, and delivery tests."
+description: "Manage Cerin cron and webhook Triggers."
 ---
 
 # Cerin Triggers API

@@ -65,6 +65,9 @@ function definitionsOf(tools: ClassicTools) {
       name,
       description: tool.description ?? name,
       inputSchema: toolInputJsonSchema(tool.inputSchema),
+      // Claude Code defers every MCP tool behind ToolSearch; an agent that has to
+      // look the card up first writes its question in chat instead.
+      ...(name === REQUEST ? { _meta: { 'anthropic/alwaysLoad': true } } : {}),
     }))
 }
 
@@ -151,8 +154,11 @@ function requestHandler(
     const about = await aboutRefs(ctx, args.about)
 
     if (typeof about === 'string') return toolError(about)
+    const device = typeof args.device === 'string' ? args.device : undefined
     const desktop =
-      args.category === 'computer' ? await computerDesktop(ctx.teamId, ctx.sessionId) : undefined
+      args.category === 'computer'
+        ? await computerDesktop(ctx.teamId, ctx.sessionId, device)
+        : undefined
 
     if (typeof desktop === 'string') return toolError(desktop)
 

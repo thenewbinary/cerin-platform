@@ -14,6 +14,8 @@ type ConnectorKeys =
   | 'plaudAccounts'
   | 'trelloIntegrations'
   | 'slackIntegrations'
+  | 'figmaIntegrations'
+  | 'supabaseIntegrations'
   | 'cloudflareAccounts'
   | 'instaboxAccounts'
 
@@ -31,6 +33,8 @@ export type ConnectorCredentialOptions = Pick<
   | 'plaudAccounts'
   | 'trelloIntegrations'
   | 'slackIntegrations'
+  | 'figmaIntegrations'
+  | 'supabaseIntegrations'
   | 'cloudflareAccounts'
   | 'instaboxAccounts'
 >
@@ -46,6 +50,8 @@ export const emptyConnectorCredentialOptions = (): ConnectorCredentialOptions =>
   plaudAccounts: [],
   trelloIntegrations: [],
   slackIntegrations: [],
+  figmaIntegrations: [],
+  supabaseIntegrations: [],
   cloudflareAccounts: [],
   instaboxAccounts: [],
 })
@@ -61,6 +67,8 @@ export const connectorCredentialOptionsProjection = {
   plaudAccounts: 1,
   trelloIntegrations: 1,
   slackIntegrations: 1,
+  figmaIntegrations: 1,
+  supabaseIntegrations: 1,
   cloudflareAccounts: 1,
   instaboxAccounts: 1,
 } as const
@@ -135,6 +143,20 @@ export function connectorCredentialOptions(
       label: binding.label,
       teamName: binding.slackTeamName,
     }))
+  const figmaIntegrations = (doc?.figmaIntegrations ?? [])
+    .filter((binding) => canUseAllowList(binding.access?.memberAllowList, userId))
+    .map((binding) => ({
+      integrationId: binding.id.toHexString(),
+      label: binding.label,
+      handle: binding.handle,
+    }))
+  const supabaseIntegrations = (doc?.supabaseIntegrations ?? [])
+    .filter((binding) => canUseAllowList(binding.access?.memberAllowList, userId))
+    .map((binding) => ({
+      integrationId: binding.id.toHexString(),
+      label: binding.label,
+      handle: binding.handle,
+    }))
   const plaudAccounts = (doc?.plaudAccounts ?? [])
     .filter((binding) => canUseAllowList(binding.access?.memberAllowList, userId))
     .map((binding) => ({ bindingId: binding.id.toHexString(), label: binding.label }))
@@ -163,6 +185,8 @@ export function connectorCredentialOptions(
     plaudAccounts,
     trelloIntegrations,
     slackIntegrations,
+    figmaIntegrations,
+    supabaseIntegrations,
     cloudflareAccounts,
     instaboxAccounts,
   }

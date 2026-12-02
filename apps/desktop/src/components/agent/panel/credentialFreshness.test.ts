@@ -34,6 +34,8 @@ function selection(partial: Partial<AgentCredentialSelection>): AgentCredentialS
     grafanaInstanceIds: [],
     sonarqubeIntegrationIds: [],
     notionIntegrationIds: [],
+    figmaIntegrationIds: [],
+    supabaseIntegrationIds: [],
     upstashAccountIds: [],
     cloudflareAccountIds: [],
     deviceIds: [],

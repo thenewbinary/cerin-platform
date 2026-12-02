@@ -1,12 +1,16 @@
 import * as atlas from '../atlas'
 
 import { bindingAccessChannels } from './channels-binding-access'
+import { figmaChannels } from './channels-figma'
+import { supabaseChannels } from './channels-supabase'
 import { plaudChannels } from './channels-plaud'
 import { slackIntegrationChannels } from './channels-slack-integrations'
 import { vpsChannels } from './channels-vps'
 
 export const integrationsChannels = {
   ...plaudChannels,
+  ...figmaChannels,
+  ...supabaseChannels,
   ...bindingAccessChannels,
   ...vpsChannels,
   ...slackIntegrationChannels,

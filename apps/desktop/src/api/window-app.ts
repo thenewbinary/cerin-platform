@@ -25,8 +25,8 @@ import type {
   TeamSkillObject,
   TeamSkillObjectDetail,
 } from './plan-types.ts'
+import type { WindowDashboardsApi } from './window-dashboards.ts'
 import type { Diagram, DiagramSummary } from '../architecture/schema.ts'
-import type { DashboardViewRange } from '../dashboards/schema'
 import type { Design, DesignOp, DesignPage, DesignSummary } from '../design/schema.ts'
 import type { ConnectAgentLink } from '../lib/connectAgentLink.ts'
 import type { SocialOption } from '../types/app-misc.ts'
@@ -49,9 +49,15 @@ import type {
 /** Whether the OS opens Cerin at login (macOS and Windows releases only). */
 export type LoginItemState = { supported: boolean; openAtLogin: boolean }
 
-export type WindowAppApi = {
+export type WindowAppApi = WindowDashboardsApi & {
   claimFirstLaunchIntro?(): Promise<boolean>
   authUpdateProfile(input: { name: string; username: string; avatarURL: string }): Promise<UserInfo>
+  /** The AI data sharing notice this build shows, and whether the account agreed to it. */
+  authAIConsent(): Promise<{ version: string; accepted: boolean }>
+  authSetAIConsent(accepted: boolean): Promise<{ version: string; accepted: boolean }>
+  /** Shows a first notification, which is what makes macOS ask for permission. */
+  appRequestNotifications(): Promise<'shown' | 'failed' | 'pending' | 'unsupported'>
+  appOpenNotificationSettings(): Promise<void>
   atlasListPersonalCredentials(): Promise<PersonalCredential[]>
   atlasStartPersonalCredential(
     provider: PersonalCredentialProvider,
@@ -105,6 +111,7 @@ export type WindowAppApi = {
   appSetNativeTheme(source: 'system' | 'light' | 'dark'): Promise<void>
   appGetAppIcon(): Promise<string>
   appSetAppIcon(icon: string): Promise<void>
+  appSetDockBadge(count: number): Promise<void>
   appGetLoginItem(): Promise<LoginItemState>
   appSetLoginItem(openAtLogin: boolean): Promise<LoginItemState>
   onNativeThemeUpdated(cb: (payload: { shouldUseDarkColors: boolean }) => void): () => void
@@ -123,6 +130,7 @@ export type WindowAppApi = {
   openAgentChatSkillsFolder(target: AgentChatSkillTarget): Promise<void>
   onAgentChatDeepLink(cb: (payload: AgentChatDeepLinkPayload) => void): () => void
   onAppOpenDeepLink(cb: (payload: AppOpenDeepLinkPayload) => void): () => void
+  onBotTemplateDeepLink(cb: (payload: { id: string; version: string }) => void): () => void
   onConnectAgentDeepLink(cb: (payload: ConnectAgentLink) => void): () => void
   onConnectorStaleDeepLink(cb: (payload: { name: string }) => void): () => void
   onWebUrlDeepLink(cb: (url: string) => void): () => void
@@ -164,72 +172,6 @@ export type WindowAppApi = {
   ): Promise<Design>
   designsApplyOps(teamId: string, designId: string, ops: DesignOp[]): Promise<Design>
   designsDelete(teamId: string, designId: string): Promise<void>
-  dashboardsList(teamId: string): Promise<import('../dashboards/schema').CerinDashboard[]>
-  homeActivity(
-    teamId: string,
-    range: '7d' | '30d',
-    timeZone: string,
-  ): Promise<import('../views/morning-paper/homeCalendarTypes').HomeActivityReading>
-  homeCalendar(
-    teamId: string,
-  ): Promise<import('../views/morning-paper/homeCalendarTypes').HomeCalendarReading>
-  dashboardsFormerMembers(teamId: string): Promise<import('../dashboards/schema').CerinDashboard[]>
-  dashboardsCreate(
-    teamId: string,
-    input: import('../dashboards/schema').CreateDashboardInput,
-  ): Promise<import('../dashboards/schema').CerinDashboard>
-  dashboardsGet(
-    teamId: string,
-    dashboardId: string,
-    viewRange?: DashboardViewRange,
-  ): Promise<import('../dashboards/schema').CerinDashboardDetail>
-  dashboardsUpdate(
-    teamId: string,
-    dashboardId: string,
-    input: import('../dashboards/schema').UpdateDashboardInput,
-  ): Promise<import('../dashboards/schema').CerinDashboard>
-  dashboardsDelete(teamId: string, dashboardId: string): Promise<void>
-  dashboardsRefresh(
-    teamId: string,
-    dashboardId: string,
-    force?: boolean,
-    viewRange?: DashboardViewRange,
-  ): Promise<{ snapshots: import('../dashboards/schema').DashboardPanelSnapshot[] }>
-  dashboardsCreatePanel(
-    teamId: string,
-    dashboardId: string,
-    input: import('../dashboards/schema').CreatePanelInput,
-  ): Promise<import('../dashboards/schema').DashboardPanel>
-  dashboardsUpdatePanel(
-    teamId: string,
-    dashboardId: string,
-    panelId: string,
-    input: import('../dashboards/schema').UpdatePanelInput,
-  ): Promise<import('../dashboards/schema').DashboardPanel>
-  dashboardsDeletePanel(teamId: string, dashboardId: string, panelId: string): Promise<void>
-  dashboardsExecutePanel(
-    teamId: string,
-    dashboardId: string,
-    panelId: string,
-    force?: boolean,
-    viewRange?: DashboardViewRange,
-  ): Promise<import('../dashboards/schema').DashboardPanelSnapshot>
-  dashboardsGetAlert(
-    teamId: string,
-    dashboardId: string,
-    panelId: string,
-  ): Promise<{ alert: import('../dashboards/schema').DashboardPanelAlert | null }>
-  dashboardsSaveAlert(
-    teamId: string,
-    dashboardId: string,
-    panelId: string,
-    input: import('../dashboards/schema').DashboardPanelAlertInput,
-  ): Promise<import('../dashboards/schema').DashboardPanelAlert>
-  dashboardsDeleteAlert(
-    teamId: string,
-    dashboardId: string,
-    panelId: string,
-  ): Promise<{ ok: boolean }>
   teamSkillsGetManifest(teamId: string, scope?: SkillScope): Promise<TeamSkillManifest>
   teamSkillsListObjects(
     teamId: string,

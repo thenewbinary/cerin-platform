@@ -110,7 +110,7 @@ export function AddIntegrationModal({
       description={
         <>
           {t(
-            'Connect a cloud, observability, networking, compliance, source-control, project, document, or messaging tool to this team.',
+            'Connect a cloud, observability, networking, compliance, source-control, project, document, design, or messaging tool to this team.',
           )}{' '}
           {CONNECTOR_CAPABILITIES_URL && (
             <button

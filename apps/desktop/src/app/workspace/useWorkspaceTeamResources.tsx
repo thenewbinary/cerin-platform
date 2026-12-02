@@ -102,6 +102,8 @@ export function useWorkspaceTeamResources(a: Args) {
             sentry: bundle.sentry ?? [],
             posthog: bundle.posthog ?? [],
             plaud: bundle.plaud ?? [],
+            figma: bundle.figma ?? [],
+            supabase: bundle.supabase ?? [],
             discordConnection: bundle.discord ?? null,
             slackInstallation: bundle.slack?.installation ?? null,
             slackIntegrations: bundle.slackIntegrations ?? [],

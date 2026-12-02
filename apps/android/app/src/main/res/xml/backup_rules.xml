@@ -5,4 +5,5 @@
     <exclude domain="sharedpref" path="cerin.voice.xml" />
     <exclude domain="sharedpref" path="cerin.secure.fallback.xml" />
     <exclude domain="sharedpref" path="cerin.composer-drafts.xml" />
+    <exclude domain="sharedpref" path="cerin.launch-lists.xml" />
 </full-backup-content>

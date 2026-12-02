@@ -1,9 +1,16 @@
 import { getAgentCredentialOptions } from '@/routes/agent/credential-options'
 import { getAgentCredentialAccess } from '@/routes/agent-sessions/shared'
 
-import { personalCredentialDetails, setupHint, vendedAccountHint } from './credential-hints'
+import { personalCredentialDetails, setupHint, vended, vendedAccountHint } from './credential-hints'
 import { describeCredentialIdentities } from './credential-identities'
-import { deviceLister, lister, vendedAccount, viaSkill, viaTeamApi } from './credential-lister'
+import {
+  composioLister,
+  deviceLister,
+  lister,
+  vendedAccount,
+  viaSkill,
+  viaTeamApi,
+} from './credential-lister'
 
 import type {
   ClaudeCodeCredentialEntry,
@@ -160,12 +167,10 @@ export const CREDENTIAL_LISTERS: Record<SelectionKey, Lister> = {
     provider: 'plaud',
     available: (o) => o.plaudAccounts,
     idOf: (a) => a.bindingId,
-    details: (a, id) => ({
-      label: a.label,
-      credentialPath: `plaud-accounts/${id}/credentials`,
-      hint: vendedAccountHint('plaud', id),
-    }),
+    details: vended('plaud', 'plaud-accounts', (a) => a.label),
   }),
+  figmaIntegrationIds: composioLister('figma', (o) => o.figmaIntegrations),
+  supabaseIntegrationIds: composioLister('supabase', (o) => o.supabaseIntegrations),
   githubInstallationIds: lister({
     provider: 'github',
     available: (o) => o.githubInstallations,
@@ -253,10 +258,7 @@ export function partitionCredentials(
   )
 
   return describeCredentialIdentities(
-    {
-      selected: parts.flatMap((part) => part.selected),
-      unselected: parts.flatMap((part) => part.unselected),
-    },
+    { selected: parts.flatMap((p) => p.selected), unselected: parts.flatMap((p) => p.unselected) },
     selection,
     options,
   )
@@ -269,15 +271,11 @@ export function flattenSelectedCredentials(
   return partitionCredentials(selection, options).selected
 }
 
-export async function listSessionCredentials(
-  agent: AgentRef,
-  teamId: string,
-): Promise<SessionCredentials> {
+export async function listSessionCredentials(agent: AgentRef, teamId: string) {
   const [selection, options] = await Promise.all([
     getAgentCredentialAccess(agent, teamId),
     getAgentCredentialOptions(teamId, agent.userId),
   ])
-
   const owner = agent.conversationOwnerUserId
 
   if (!owner || owner === agent.userId) return partitionCredentials(selection, options)
@@ -292,9 +290,6 @@ export async function listSessionCredentials(
   )
 }
 
-export async function listSelectedCredentials(
-  agent: AgentRef,
-  teamId: string,
-): Promise<ClaudeCodeCredentialEntry[]> {
+export async function listSelectedCredentials(agent: AgentRef, teamId: string) {
   return (await listSessionCredentials(agent, teamId)).selected
 }

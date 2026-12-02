@@ -1,6 +1,6 @@
 ---
 name: cerin-database
-description: Discover Cerin-managed database connections, inspect MongoDB catalogs and run bounded read-only queries through the team REST API.
+description: "Inspect Cerin-managed database connections and run read-only MongoDB queries."
 ---
 
 # Cerin-managed databases
