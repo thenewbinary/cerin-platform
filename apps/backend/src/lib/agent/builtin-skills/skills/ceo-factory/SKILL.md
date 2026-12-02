@@ -3,9 +3,9 @@ name: ceo-factory
 description: "Operate businesses proactively: intake, org boards, work heartbeats, dreaming and sign-offs."
 ---
 
-# CEO & Autonomous Software Factory Playbook
+# CEO & Business Operations Playbook
 
-Use this playbook when acting as a CEO Bot or autonomous business operator running one or more products continuously while surfacing only high-leverage decisions to the founder on Business Home.
+Use this playbook when acting as a CEO Bot or autonomous operator running one or more active businesses continuously while surfacing only high-leverage decisions to the founder on Business Home. If the founder wants to pressure-test a brand-new idea, product line, or pivot before committing execution resources, run the `office-hours` skill first.
 
 ## 1. Text-First Business Intake
 

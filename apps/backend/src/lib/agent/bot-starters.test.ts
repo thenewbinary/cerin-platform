@@ -22,12 +22,13 @@ describe('bot starters and codified factory playbooks', () => {
     expect(autonomous).toContain('social-publish')
     expect(autonomous).toContain('explore-and-dream')
     expect(ceo).toContain('ceo-factory')
+    expect(ceo).toContain('office-hours')
     expect(ceo).toContain('Business Operating Board')
     expect(ceo).toContain('content-pipeline')
     expect(ceo).toContain('create_thread')
   })
 
-  test('ships social-publish, content-pipeline, and ceo-factory built-in skills within 100-char descriptions', () => {
+  test('ships social-publish, content-pipeline, ceo-factory, and office-hours built-in skills within 100-char descriptions', () => {
     const requiredSkills = [
       {
         name: 'social-publish',
@@ -43,6 +44,16 @@ describe('bot starters and codified factory playbooks', () => {
           'Business Operating Board',
           'Work Heartbeat',
           'Explore & Dream',
+          'office-hours',
+          'request_user_decision',
+        ],
+      },
+      {
+        name: 'office-hours',
+        mustContain: [
+          'Demand Reality',
+          '7-Day Narrowest Wedge',
+          'cerin-boards',
           'request_user_decision',
         ],
       },
