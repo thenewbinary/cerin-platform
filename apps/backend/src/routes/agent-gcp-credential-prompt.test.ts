@@ -132,3 +132,43 @@ describe('Zeabur guidance in the agent prompt', () => {
     expect(attached).toContain('setupCommand="bash skills/zeabur/scripts/setup-credentials.sh')
   })
 })
+
+describe('Personal and Composio business credentials in the agent prompt', () => {
+  test('surfaces selected Composio connectors with discovery and execute commands', () => {
+    const prompt = renderAgentCredentialPrompt(
+      { personalCredentialIds: ['composio:mercury_mcp', 'gmail'] } as unknown as Parameters<
+        typeof renderAgentCredentialPrompt
+      >[0],
+      {
+        ...EMPTY_OPTIONS,
+        personalCredentials: [
+          {
+            id: 'composio:mercury_mcp',
+            provider: 'composio:mercury_mcp',
+            login: null,
+            name: 'Mercury Mcp',
+            accountCount: 1,
+          },
+          {
+            id: 'gmail',
+            provider: 'gmail',
+            login: 'founder@cerin.ai',
+            name: 'Gmail',
+            accountCount: 1,
+          },
+        ],
+      } as unknown as Parameters<typeof renderAgentCredentialPrompt>[1],
+      TEAM_ID,
+    )
+
+    expect(prompt).toContain('Personal & connected business accounts:')
+    expect(prompt).toContain('providerId=composio:mercury_mcp')
+    expect(prompt).toContain(
+      `bash skills/composio/scripts/tools.sh ${TEAM_ID} composio:mercury_mcp`,
+    )
+    expect(prompt).toContain(`bash skills/composio/scripts/execute.sh ${TEAM_ID}`)
+    expect(prompt).toContain('skills/composio/SKILL.md')
+    expect(prompt).toContain('google-workspace skill')
+    expect(prompt).not.toContain('No credentials are selected for this session.')
+  })
+})

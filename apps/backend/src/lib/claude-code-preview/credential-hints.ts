@@ -1,6 +1,7 @@
-import type { PersonalCredentialProvider } from '@/models/personal-credentials'
-
 import { providerName } from '@/lib/personal-credentials/exchange'
+import { isComposioPersonalProvider } from '@/models'
+
+import type { PersonalCredentialProvider } from '@/models/personal-credentials'
 
 type SetupScript = {
   /** Arguments after `$TEAM <id>`. */
@@ -66,8 +67,18 @@ export function personalCredentialDetails(c: {
   provider: PersonalCredentialProvider
   login: string | null
 }) {
+  const label = `${c.login ?? providerName(c.provider)} (your own ${providerName(c.provider)})`
+
+  if (isComposioPersonalProvider(c.provider)) {
+    return {
+      label,
+      usage: `No raw token to fetch; discover tools with GET /teams/$TEAM/composio/tools?providerId=${encodeURIComponent(c.provider)} and run them with POST /teams/$TEAM/composio/execute via skills/composio.`,
+      hint: `Use the composio skill (skills/composio/SKILL.md): list tools with \`bash skills/composio/scripts/tools.sh $TEAM ${c.provider} [query]\`, then run one with \`bash skills/composio/scripts/execute.sh $TEAM <TOOL_SLUG> '<arguments JSON>'\`. If multiple accounts are connected for this service, omit COMPOSIO_CONNECTION_ID first — a 409 personal_credential_account_required response lists the available account connectionIds — ask the user which account to use, then pass COMPOSIO_CONNECTION_ID=<accountId>.`,
+    }
+  }
+
   return {
-    label: `${c.login ?? providerName(c.provider)} (your own ${providerName(c.provider)})`,
+    label,
     credentialPath: `personal-credentials/${c.provider}/token`,
     hint: `${personalSetupHint(c.provider)} This account's connectionId is ${c.id}: pass it when several accounts are connected, and ask which one when the request does not say.`,
   }

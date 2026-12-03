@@ -1,3 +1,5 @@
+import { isNativePersonalProvider } from '@/models'
+
 import type { AgentCredentialOptions } from './types'
 import type { AgentCredentialAccess } from '@/lib/agent/db'
 
@@ -38,6 +40,7 @@ export type AgentCredentialAccessSelection = Pick<
   | 'upstashAccountIds'
   | 'cloudflareAccountIds'
   | 'instaboxAccountIds'
+  | 'personalCredentialIds'
   | 'deviceIds'
 >
 
@@ -51,6 +54,15 @@ function pick<T>(
   const selected = new Set(ids ?? [])
 
   return (items ?? []).filter((item) => selected.has(idOf(item)))
+}
+
+function selectPersonalCredentials(
+  items: AgentCredentialOptions['personalCredentials'] | undefined,
+  ids: string[] | undefined,
+) {
+  if (ids !== undefined) return pick(items, ids, (credential) => credential.provider)
+
+  return (items ?? []).filter((credential) => isNativePersonalProvider(credential.provider))
 }
 
 export function selectAgentCredentials(
@@ -226,6 +238,13 @@ export function selectAgentCredentials(
       options.instaboxAccounts,
       access.instaboxAccountIds,
       (account) => account.accountId,
+    ),
+    // Absent personalCredentialIds keeps native personal grants authorized by default
+    // (matching ownerClaims); explicit arrays (including []) and generic Composio
+    // connectors follow exact selection.
+    personalCredentials: selectPersonalCredentials(
+      options.personalCredentials,
+      access.personalCredentialIds,
     ),
     // Only devices usable now are offered to the model; a selected offline one waits.
     devices: pick(options.devices, access.deviceIds, (device) => device.deviceId).filter(
