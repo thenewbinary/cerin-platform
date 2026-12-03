@@ -86,9 +86,39 @@ export function resolveUpstreamModel(requested: unknown): {
   throw new AppError(400, 'invalid_model', `Unsupported model: ${normalized}`)
 }
 
+function extractScrubbedDetail(rawBody: string): string {
+  let detail = ''
+
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      error?: string | { message?: unknown } | null
+      message?: unknown
+    }
+    const candidate =
+      typeof parsed.error === 'object' && parsed.error !== null
+        ? parsed.error.message
+        : (parsed.message ?? parsed.error)
+
+    if (typeof candidate === 'string') detail = candidate
+  } catch {
+    detail = rawBody
+  }
+
+  const scrubbed = detail
+    .replace(/https?:\/\/[^\s"'<>]*openrouter[^\s"'<>]*/giu, 'Cerin Models')
+    .replace(/\bopenrouter(?:\.ai)?\b/giu, 'Cerin Models')
+    .replace(/\bsk-or-[a-z0-9_-]+\b/giu, '[redacted]')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, 320)
+
+  return scrubbed
+}
+
 /**
  * Translates upstream provider errors into clean Cerin-branded AppErrors so neither
- * upstream vendor names nor upstream API keys ever leak to clients.
+ * upstream vendor names nor upstream API keys ever leak to clients, while preserving
+ * actionable 400/422 validation messages so Bots can self-correct.
  */
 export function sanitizeRouterError(status: number, rawBody: string): AppError {
   const lower = rawBody.toLowerCase()
@@ -114,10 +144,14 @@ export function sanitizeRouterError(status: number, rawBody: string): AppError {
     )
   }
   if (status === 400 || status === 404 || status === 422) {
+    const detail = extractScrubbedDetail(rawBody)
+
     return new AppError(
       400,
       'model_router_bad_request',
-      'Cerin Models rejected the request parameters or selected model.',
+      detail
+        ? `Cerin Models rejected the request: ${detail}`
+        : 'Cerin Models rejected the request parameters or selected model.',
     )
   }
 

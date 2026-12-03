@@ -191,11 +191,20 @@ function createHarness(
 
       return Promise.resolve(next as unknown as SocialPostRecord)
     },
-    deletePost: (teamId, postId) => {
+    deletePost: (teamId, postId, delOpts) => {
       const existing = store.get(postId.toHexString())
 
-      if (existing?.teamId !== teamId || existing.status === 'published')
+      if (existing?.teamId !== teamId) return Promise.resolve(false)
+      if (delOpts?.unapprovedDraftOnly) {
+        if (!['draft', 'pending_approval'].includes(existing.status) || existing.approvedByUserId) {
+          return Promise.resolve(false)
+        }
+
+        return Promise.resolve(store.delete(postId.toHexString()))
+      }
+      if (existing.status === 'publishing' || existing.status === 'published') {
         return Promise.resolve(false)
+      }
 
       return Promise.resolve(store.delete(postId.toHexString()))
     },
@@ -214,9 +223,9 @@ function createHarness(
 }
 
 describe('social-posts security, concurrency, and approval invariants', () => {
-  test('Rejects all machine principals (conversationAgent, agentRun, cliToken) from human-only routes', async () => {
+  test('Rejects all machine principals from human-only routes, while allowing Bot cleanup of unapproved drafts only', async () => {
     for (const mode of [{ asBot: true }, { asAgentRun: true }, { asCliToken: true }]) {
-      const { app } = createHarness(mode)
+      const { app, store } = createHarness(mode)
       const created = await app.request('/posts', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -234,7 +243,29 @@ describe('social-posts security, concurrency, and approval invariants', () => {
         ).status,
       ).toBe(403)
       expect((await app.request(`/posts/${post.id}/publish`, { method: 'POST' })).status).toBe(403)
-      expect((await app.request(`/posts/${post.id}`, { method: 'DELETE' })).status).toBe(403)
+
+      // Deleting an unapproved draft/pending_approval post succeeds for Bots so they can scrap concepts
+      expect((await app.request(`/posts/${post.id}`, { method: 'DELETE' })).status).toBe(200)
+
+      // Deleting a human-approved/scheduled post remains strictly forbidden (403) for all machine principals
+      const scheduledId = new ObjectId()
+      const now = new Date('2026-12-03T01:00:00.000Z')
+
+      store.set(scheduledId.toHexString(), {
+        _id: scheduledId,
+        teamId: 'team-1',
+        channel: 'instagram',
+        format: 'reel',
+        title: 'Approved scheduled post',
+        status: 'scheduled',
+        approvedByUserId: 'user-founder',
+        approvedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      })
+      expect(
+        (await app.request(`/posts/${scheduledId.toHexString()}`, { method: 'DELETE' })).status,
+      ).toBe(403)
     }
   })
 

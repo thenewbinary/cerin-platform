@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
+import { readBoundedText } from '@/lib/growth-tools/proxy'
 import {
   listPublicCerinModels,
   resolveUpstreamModel,
@@ -20,7 +21,8 @@ import { requireTeamRole } from '@/middleware/auth'
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { Context } from 'hono'
 
-const PROXY_TIMEOUT_MS = 120_000
+const PROXY_TIMEOUT_MS = 300_000
+const MAX_ERROR_BYTES = 16_384
 const MAX_BODY_BYTES = 10 * 1024 * 1024
 
 const grantCreditsSchema = z.object({
@@ -105,6 +107,7 @@ async function forwardProxyRequest(
         'x-title': 'Cerin',
         ...(anthropicVersion ? { 'anthropic-version': anthropicVersion } : {}),
       },
+      redirect: 'error',
       body: upstreamBody,
       signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
     })
@@ -117,7 +120,7 @@ async function forwardProxyRequest(
   }
 
   if (!upstreamResponse.ok) {
-    const errorText = await upstreamResponse.text().catch(() => '')
+    const errorText = await readBoundedText(upstreamResponse, MAX_ERROR_BYTES).catch(() => '')
 
     throw sanitizeRouterError(upstreamResponse.status, errorText)
   }
@@ -159,6 +162,9 @@ export function createModelRouterRoutes(overrides: ModelRouterDeps = {}) {
   routes.post('/v1/chat/completions', (c) => forwardProxyRequest(c, '/v1/chat/completions', deps))
   routes.post('/v1/responses', (c) => forwardProxyRequest(c, '/v1/responses', deps))
   routes.post('/v1/messages', (c) => forwardProxyRequest(c, '/v1/messages', deps))
+  routes.post('/v1/embeddings', (c) => forwardProxyRequest(c, '/v1/embeddings', deps))
+  // Public route stays OpenAI-compatible (`/v1/images/generations`); upstream translates to `/v1/images`.
+  routes.post('/v1/images/generations', (c) => forwardProxyRequest(c, '/v1/images', deps))
 
   return routes
 }

@@ -8,9 +8,34 @@ import { createGrowthToolsRoutes } from './growth-tools'
 
 import type { GrowthToolsDeps } from './growth-tools'
 import type { GrowthToolsConfig } from '@/config/growth-tools'
+import type { PhonicScopeStore } from '@/lib/growth-tools/phonic-scope'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 type FetchInput = Parameters<typeof fetch>[0]
+
+function makeMemoryPhonicScope(): PhonicScopeStore {
+  const keys = new Set<string>()
+
+  return {
+    record: (teamId, kind, externalId) => {
+      keys.add(`${teamId}:${kind}:${externalId}`)
+
+      return Promise.resolve()
+    },
+    owns: (teamId, kind, externalId) =>
+      Promise.resolve(keys.has(`${teamId}:${kind}:${externalId}`)),
+    listIds: (teamId, kind) => {
+      const prefix = `${teamId}:${kind}:`
+      const out = new Set<string>()
+
+      for (const k of keys) {
+        if (k.startsWith(prefix)) out.add(k.slice(prefix.length))
+      }
+
+      return Promise.resolve(out)
+    },
+  }
+}
 
 function urlOf(input: FetchInput): string {
   if (typeof input === 'string') return input
@@ -19,7 +44,7 @@ function urlOf(input: FetchInput): string {
   return input.url
 }
 
-function buildApp(deps: GrowthToolsDeps = {}) {
+function buildApp(deps: GrowthToolsDeps = {}, teamId = 'team-1') {
   const app = new Hono<{ Variables: TeamAuthVariables }>()
 
   app.onError((err, c) => {
@@ -30,12 +55,12 @@ function buildApp(deps: GrowthToolsDeps = {}) {
     return c.json({ error: { code: 'internal', message: err.message } }, 500)
   })
   app.use('*', async (c, next) => {
-    c.set('teamId', 'team-1')
+    c.set('teamId', teamId)
     c.set('userId', 'user-1')
     c.set('teamRole', 'EDITOR')
     await next()
   })
-  app.route('/', createGrowthToolsRoutes(deps))
+  app.route('/', createGrowthToolsRoutes({ phonicScope: makeMemoryPhonicScope(), ...deps }))
 
   return app
 }
@@ -120,12 +145,13 @@ describe('growth-tools routes', () => {
 
     expect(bad.status).toBe(400)
 
+    // Existing outbound-call test uses an owned agent or no agent reference
     const ok = await app.request('/voice/outbound-call', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         toPhoneNumber: '+15551234567',
-        config: { agent: 'growth-caller' },
+        config: { system_prompt: 'Follow up on demo request' },
         dryRun: true,
       }),
     })
@@ -135,7 +161,7 @@ describe('growth-tools routes', () => {
     expect(seen.auth).toBe('Bearer phonic_secret')
     expect(seen.body).toEqual({
       to_phone_number: '+15551234567',
-      config: { agent: 'growth-caller' },
+      config: { system_prompt: 'Follow up on demo request' },
       dry_run: true,
     })
   })
@@ -238,11 +264,173 @@ describe('growth-tools routes', () => {
     expect(await limited.text()).toContain('Quota exceeded for handle')
   })
 
-  test('conversation tokens can call all growth-tools endpoints including overview, Treg, and Opencommerce', () => {
+  test('isolates Phonic resources per team, blocks credential/project endpoints, and proxies ScrapeCreators paths', async () => {
+    const seen: { method: string; url: string; auth: string | null; apiKey: string | null }[] = []
+    const sharedScope = makeMemoryPhonicScope()
+    const deps: GrowthToolsDeps = {
+      phonicScope: sharedScope,
+      growthConfig: () => ({
+        scrapeCreators: { apiKey: 'sc_key', apiUrl: 'https://api.scrapecreators.com' },
+        treg: null,
+        phonic: { apiKey: 'phonic_secret', apiUrl: 'https://api.phonic.ai' },
+        openCommerce: null,
+      }),
+      fetchFn: ((input: FetchInput, init?: RequestInit) => {
+        const headers = new Headers(init?.headers)
+        const url = urlOf(input)
+
+        seen.push({
+          method: init?.method ?? 'GET',
+          url,
+          auth: headers.get('authorization'),
+          apiKey: headers.get('x-api-key'),
+        })
+        if (url.endsWith('/v1/agents')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ id: 'agent_team1', name: 'team1-caller' }), {
+              status: 201,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        }
+        if (url.endsWith('/v1/conversations/outbound_call')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ conversation_id: 'conv_team1' }), {
+              status: 201,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        }
+        if (url.endsWith('/v1/conversations')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ conversations: [{ id: 'conv_team1' }, { id: 'conv_other' }] }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        }
+
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, id: 'conv_team1' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      }) as typeof fetch,
+    }
+    const team1 = buildApp(deps, 'team-1')
+    const team2 = buildApp(deps, 'team-2')
+
+    // Shared workspace / credential endpoints are strictly rejected before touching Phonic
+    expect(
+      (
+        await team1.request('/phonic/v1/api_keys', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'exfil' }),
+        })
+      ).status,
+    ).toBe(403)
+    expect((await team1.request('/phonic/v1/projects')).status).toBe(403)
+    expect(seen).toHaveLength(0)
+
+    // Team 1 creates an agent -> Team 1 can dial with it; Team 2 gets 403 on BOTH call routes
+    expect(
+      (
+        await team1.request('/phonic/v1/agents', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'team1-caller' }),
+        })
+      ).status,
+    ).toBe(201)
+
+    const seenBeforeTeam2 = seen.length
+
+    expect(
+      (
+        await team2.request('/voice/outbound-call', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            toPhoneNumber: '+15551234567',
+            config: { agent: 'team1-caller' },
+          }),
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await team2.request('/phonic/v1/conversations/outbound_call', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            to_phone_number: '+15551234567',
+            config: { agent: 'agent_team1' },
+          }),
+        })
+      ).status,
+    ).toBe(403)
+    expect(seen).toHaveLength(seenBeforeTeam2)
+
+    // Team 1 places a call with its own agent -> owns conv_team1 and can fetch transcript + filtered list
+    const dial = await team1.request('/phonic/v1/conversations/outbound_call', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        to_phone_number: '+15551234567',
+        config: { agent: 'team1-caller' },
+      }),
+    })
+
+    expect(dial.status).toBe(201)
+
+    const transcript = await team1.request('/phonic/v1/conversations/conv_team1')
+
+    expect(transcript.status).toBe(200)
+    expect(seen[2]).toEqual({
+      method: 'GET',
+      url: 'https://api.phonic.ai/v1/conversations/conv_team1',
+      auth: 'Bearer phonic_secret',
+      apiKey: null,
+    })
+
+    const team1List = await team1.request('/phonic/v1/conversations')
+
+    expect(await team1List.json()).toEqual({ conversations: [{ id: 'conv_team1' }] })
+
+    // Team 2 cannot access Team 1's conversation or see it in list
+    expect((await team2.request('/phonic/v1/conversations/conv_team1')).status).toBe(404)
+    expect(await (await team2.request('/phonic/v1/conversations')).json()).toEqual({
+      conversations: [],
+    })
+
+    const scrapePost = await team1.request('/social-intel/v4/tiktok/search?region=US', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'founder workflow' }),
+    })
+
+    expect(scrapePost.status).toBe(200)
+    expect(seen[seen.length - 1]).toEqual({
+      method: 'POST',
+      url: 'https://api.scrapecreators.com/v4/tiktok/search?region=US',
+      auth: null,
+      apiKey: 'sc_key',
+    })
+  })
+
+  test('conversation tokens can call all growth-tools endpoints including overview, Phonic, ScrapeCreators, Treg, and Opencommerce', () => {
     expect(conversationTeamApiRoute('GET', '/growth-tools/status')).toBe('canonical')
     expect(conversationTeamApiRoute('GET', '/growth-tools/overview')).toBe('canonical')
     expect(conversationTeamApiRoute('GET', '/growth-tools/social-intel')).toBe('canonical')
+    expect(conversationTeamApiRoute('POST', '/growth-tools/social-intel/v4/search')).toBe(
+      'canonical',
+    )
     expect(conversationTeamApiRoute('POST', '/growth-tools/voice/outbound-call')).toBe('canonical')
+    expect(conversationTeamApiRoute('GET', '/growth-tools/phonic/v1/conversations/c1')).toBe(
+      'canonical',
+    )
     expect(conversationTeamApiRoute('POST', '/growth-tools/treg/v1/seo/audit')).toBe('canonical')
     expect(conversationTeamApiRoute('DELETE', '/growth-tools/opencommerce/v1/carts/c1')).toBe(
       'canonical',
