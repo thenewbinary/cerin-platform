@@ -191,7 +191,7 @@ jobs:
           KEY_PATH: ${{ steps.restore_key.outputs.key_path }}
           KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APP_ID: '6812533633'
+          APP_ID: '6842662739'
           GROUP: External Beta
           BUILD_NUMBER: ${{ steps.build.outputs.number }}
           ASC_VERSION: 5.14.3
@@ -243,7 +243,7 @@ jobs:
         if: steps.beta.outputs.build_id != '' && inputs.review
         working-directory: apps/ios
         env:
-          APP_ID: '6812533633'
+          APP_ID: '6842662739'
           VERSION: ${{ needs.validate.outputs.version }}
           BUILD_ID: ${{ steps.beta.outputs.build_id }}
           # App Store Connect can take more than asc's default 10 minutes to

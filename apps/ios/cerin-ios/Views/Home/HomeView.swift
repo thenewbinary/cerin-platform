@@ -38,12 +38,14 @@ struct HomeView: View {
     @State private var resumeTwoFactor = false
     @State private var showNewBot = false
     @State private var showNewTask = false
+    @State private var draftTaskPrompt: String?
     @State private var submittedTask: AgentPage.OpenChat?
     @State private var workspacePage: HomePage? = Self.initialWorkspacePage
     @State private var titleCollapsed = false
     @State private var store: AgentStore?
     @State private var plans: PlansStore?
     @State private var connectors: ConnectorsStore?
+    @State private var growth: GrowthStore?
     /// The selected team's open questions: the Inbox page and its badge.
     @State private var inbox: OpenQuestions?
     @State private var openChat: AgentPage.OpenChat?
@@ -106,7 +108,7 @@ struct HomeView: View {
         // such as iPhone Duo's inner display and iPad.
         NavigationSplitView(columnVisibility: columns, preferredCompactColumn: compactColumn) {
             Group {
-                if let store, let plans, let connectors {
+                if let store, let plans, let connectors, let growth {
                     pageContent
                         .sheet(item: Bindable(PushNotifications.shared).pendingPlan) { target in
                             PlanLinkSheet(target: target) { PushNotifications.shared.pendingPlan = nil }
@@ -114,6 +116,7 @@ struct HomeView: View {
                         .environment(store)
                         .environment(plans)
                         .environment(connectors)
+                        .environment(growth)
                         // The root content reappears after a pushed chat is
                         // popped; the enclosing NavigationStack never left.
                         .onAppear {
@@ -153,6 +156,7 @@ struct HomeView: View {
             .onAppear { if ProcessInfo.processInfo.arguments.contains("-show-app-icons") { showProfile = true } }
             #endif
             .sheet(isPresented: $showNewTask, onDismiss: {
+                draftTaskPrompt = nil
                 if let submittedTask {
                     openChat = submittedTask
                     self.submittedTask = nil
@@ -165,11 +169,15 @@ struct HomeView: View {
                         }
                         .defaultScrollAnchor(.center, for: .alignment)
                         .frame(maxHeight: .infinity)
-                        NewChatComposer(autoFocus: true, openChat: Binding(get: { nil }, set: { chat in
-                            guard let chat else { return }
-                            submittedTask = chat
-                            showNewTask = false
-                        }))
+                        NewChatComposer(
+                            autoFocus: true,
+                            openChat: Binding(get: { nil }, set: { chat in
+                                guard let chat else { return }
+                                submittedTask = chat
+                                showNewTask = false
+                            }),
+                            initialContent: draftTaskPrompt.map { ComposerSubmission(text: $0, attachments: []) }
+                        )
                         .readableWidth()
                     }
                     .background(Theme.chatCanvas)
@@ -185,8 +193,18 @@ struct HomeView: View {
                 .presentationDetents([.large])
             }
             .onAppear { if TwoFactorView.takeResume() { resumeTwoFactor = true; showProfile = true } }
-            .sheet(isPresented: $showProfile, onDismiss: { resumeTwoFactor = false }) {
-                ProfileSheet(user: user, openTwoFactor: resumeTwoFactor)
+            .sheet(isPresented: $showProfile, onDismiss: {
+                resumeTwoFactor = false
+                if draftTaskPrompt != nil {
+                    showNewTask = true
+                }
+            }) {
+                ProfileSheet(user: user, openTwoFactor: resumeTwoFactor, onLaunchPrompt: { prompt in
+                    draftTaskPrompt = prompt
+                    showProfile = false
+                })
+                .environment(store)
+                .environment(growth)
             }
             .sheet(item: workspaceSheet) { destination in
                 NavigationStack {
@@ -279,6 +297,7 @@ struct HomeView: View {
         .environment(store)
         .environment(plans)
         .environment(connectors)
+        .environment(growth)
         // Wide, a conversation shows its desktop beside it, with the list put away meanwhile.
         .environment(\.desktopBeside, desktopBeside)
         .tint(Theme.heading)
@@ -298,6 +317,7 @@ struct HomeView: View {
                 store?.userId = user.id
                 plans = PlansStore(token: token)
                 connectors = ConnectorsStore(token: token)
+                growth = GrowthStore(token: token)
                 if let firstBotChat, let store {
                     openChat = .init(channel: store.channel(
                         sessionId: firstBotChat.sessionId, title: firstBotChat.title, teamId: firstBotChat.teamId
@@ -367,8 +387,15 @@ struct HomeView: View {
                   let team = store.teams.first(where: { $0.id == firstBotChat.teamId }) else { return }
             store.select(team: team)
         }
-        .onChange(of: store?.selectedTeam?.id) { _, teamID in
+        .onChange(of: store?.selectedTeam?.id, initial: true) { _, teamID in
             Analytics.shared.screen(page.rawValue, teamID: teamID)
+            growth?.select(teamId: teamID)
+        }
+        .task(id: store?.selectedTeam?.id) {
+            guard let growth, let teamID = store?.selectedTeam?.id else { return }
+            growth.select(teamId: teamID)
+            await growth.loadOverview()
+            await growth.loadPosts()
         }
         // Off the lists, a notification or link opens over the list it is on: Tasks lists no Bot,
         // chat or Bot's Task (#2708), so anything but a listed Task returns to Bots.
@@ -487,7 +514,7 @@ struct HomeView: View {
         #if DEBUG
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "-page"), i + 1 < args.count, let page = HomePage(rawValue: args[i + 1]),
-           page.isHomeList || page == .inbox {
+           page.isHomeList || page == .inbox || page == .studio {
             return page
         }
         #endif
@@ -527,6 +554,11 @@ struct HomeView: View {
         page = newPage
     }
 
+    private func launchGrowthPrompt(_ prompt: String) {
+        draftTaskPrompt = prompt
+        showNewTask = true
+    }
+
     private var pageContent: some View {
         TabView(selection: Binding(get: { page }, set: show)) {
             Tab("Bots", image: "home-tab-bots", value: HomePage.chats) {
@@ -541,6 +573,10 @@ struct HomeView: View {
                 withCoverHeader(InboxPage(inbox: inbox, wide: sizeClass == .regular))
             }
             .badge(inbox?.waiting.count ?? 0)
+            Tab("Studio", systemImage: "rectangle.stack", value: HomePage.studio) {
+                withCoverHeader(SocialStudioView(onLaunchPrompt: launchGrowthPrompt, embeddedInTab: true))
+            }
+            .badge(growth?.pendingApprovalCount ?? 0)
         }
     }
 

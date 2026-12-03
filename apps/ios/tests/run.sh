@@ -28,6 +28,8 @@ swiftc cerin-ios/Services/PushTarget.swift tests/PushTargetTests.swift -o "$test
 "$test_dir/push-target-tests"
 swiftc cerin-ios/Models/Connector.swift cerin-ios/Services/Chat/JSONValue.swift tests/ConnectorCategoryTests.swift -o "$test_dir/connector-category-tests"
 "$test_dir/connector-category-tests"
+swiftc -parse-as-library cerin-ios/Services/Chat/JSONValue.swift cerin-ios/Models/GrowthModels.swift tests/GrowthTests.swift -o "$test_dir/growth-tests"
+"$test_dir/growth-tests"
 swiftc BotAvatars/BotAvatars.swift cerin-ios/Models/SelectorBox.swift cerin-ios/Models/AgentRuntime.swift cerin-ios/Views/Home/FreeComputerClaim.swift tests/FreeComputerClaimTests.swift -o "$test_dir/free-computer-claim-tests"
 swiftc cerin-ios/Models/Team.swift cerin-ios/Views/Home/MobileOnboardingGate.swift tests/MobileOnboardingGateTests.swift -o "$test_dir/mobile-onboarding-gate-tests"
 "$test_dir/mobile-onboarding-gate-tests"
