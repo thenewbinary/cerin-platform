@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { t } from '../../i18n'
 
 import { formatDuration, isVideo } from './calendarModel'
-import { platformLabel, safeHref } from './outputFormat'
+import { formatLabel, platformLabel, safeHref } from './outputFormat'
 
 import type { DashboardFeedItem } from '../schema'
 import type { ReactNode } from 'react'
@@ -26,15 +26,6 @@ function artFor(id: string): string {
   for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0
 
   return PLACEHOLDER_ART[Math.abs(hash) % PLACEHOLDER_ART.length]
-}
-
-const FORMAT_LABELS: Record<NonNullable<DashboardFeedItem['format']>, () => string> = {
-  reel: () => t('Reel'),
-  tiktok: () => 'TikTok',
-  short: () => t('Short'),
-  carousel: () => t('Carousel'),
-  thread: () => t('Thread'),
-  post: () => t('Post'),
 }
 
 /** A dark pill over artwork: a duration, a slide count, a platform. */
@@ -98,7 +89,7 @@ export function MediaCover({
   const src = safeHref(item.mediaUrl)
   // Keyed by URL, so a new image gets its own try after an old one failed.
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
-  const format = item.format && FORMAT_LABELS[item.format]()
+  const format = item.format && formatLabel(item.format)
 
   return (
     <div className={clsx('relative overflow-hidden', className)}>

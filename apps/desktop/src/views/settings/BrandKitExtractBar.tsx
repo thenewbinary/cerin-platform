@@ -30,19 +30,12 @@ export function BrandKitExtractBar({
   }
 
   return (
-    <div className="mb-6 min-h-[96px] rounded-2xl border border-line-control bg-surface-raised p-6 shadow-sm">
-      <div className="flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-secondary">
-          <Globe className="size-[18px]" aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <p className="text-[14px] font-semibold text-main">{t('Start from your website')}</p>
-          <p className="mt-0.5 text-[12.5px] text-tertiary">
-            {t('Cerin reads the page and fills in what it finds. What you already wrote is kept.')}
-          </p>
-        </div>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+    <div className="mb-6 rounded-xl border border-line-control bg-surface p-4">
+      <p className="flex items-center gap-2 text-[12.5px] text-tertiary">
+        <Globe className="size-4 shrink-0" aria-hidden />
+        {t('Cerin reads the page and fills in what it finds. What you already wrote is kept.')}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
           value={url}
           maxLength={LIMITS.websiteUrl}
@@ -50,7 +43,7 @@ export function BrandKitExtractBar({
           spellCheck={false}
           aria-label={t('Website URL')}
           disabled={extracting}
-          className={`${inputClasses} !h-11 min-w-[12rem] flex-1`}
+          className={`${inputClasses} min-w-[12rem] flex-1`}
           onChange={(event) => setUrl(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return
@@ -62,7 +55,7 @@ export function BrandKitExtractBar({
         <Button
           type="button"
           size="md"
-          className="!h-11 w-44 justify-center"
+          className="!h-10 w-44 justify-center"
           disabled={!ready}
           onClick={submit}
         >

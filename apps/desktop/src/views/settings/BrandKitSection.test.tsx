@@ -68,6 +68,9 @@ for (const [key, value] of Object.entries({
   HTMLInputElement: dom.HTMLInputElement,
   Element: dom.Element,
   Node: dom.Node,
+  getComputedStyle: dom.getComputedStyle.bind(dom),
+  requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+  cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
   IS_REACT_ACT_ENVIRONMENT: true,
 }))
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })

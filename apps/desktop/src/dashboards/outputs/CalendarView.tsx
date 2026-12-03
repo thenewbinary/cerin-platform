@@ -28,7 +28,7 @@ const MODES: { value: CalendarMode; label: () => string }[] = [
   { value: 'list', label: () => t('List') },
 ]
 
-function ModeSwitch({
+export function ModeSwitch({
   mode,
   onMode,
 }: {

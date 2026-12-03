@@ -1,7 +1,7 @@
 import { t } from '../../i18n'
 
 import { LIMITS } from './brandKit'
-import { BrandKitCard, ChipListField } from './BrandKitFields'
+import { ChipListField } from './BrandKitFields'
 import { Field } from './shared'
 import { inputClasses } from './styles'
 
@@ -9,13 +9,10 @@ import type { BrandKitDraft } from './brandKit'
 
 type Props = { draft: BrandKitDraft; update: (patch: Partial<BrandKitDraft>) => void }
 
-/** Who the company is and who it sells to, edited in place. */
-export function IdentityCard({ draft, update }: Props) {
+/** Who the company is and who it sells to. */
+export function IdentityFields({ draft, update }: Props) {
   return (
-    <BrandKitCard
-      title={t('Business identity')}
-      description={t('Who you are and who you sell to.')}
-    >
+    <>
       <Field label={t('Company name')}>
         <input
           value={draft.companyName}
@@ -52,55 +49,37 @@ export function IdentityCard({ draft, update }: Props) {
           onChange={(event) => update({ audience: event.target.value })}
         />
       </Field>
-    </BrandKitCard>
+    </>
   )
 }
 
-/** How Bots sound, what they say and what they never say, as three cards side by side. */
-export function VoiceRow({ draft, update }: Props) {
+/** How Bots sound, what they say and what they never say. */
+export function VoiceFields({ draft, update }: Props) {
   return (
     <>
-      <BrandKitCard
-        title={t('Voice')}
-        description={t('How Bots sound when they write as you.')}
-        className="border-line-control bg-surface-raised"
-      >
-        <ChipListField
-          label={t('Tone of voice')}
-          placeholder={t('Confident, warm, plain-spoken…')}
-          values={draft.toneOfVoice}
-          max={LIMITS.toneOfVoice}
-          onChange={(toneOfVoice) => update({ toneOfVoice })}
-        />
-      </BrandKitCard>
-      <BrandKitCard
-        title={t('Preferred phrasing')}
-        description={t('Words and phrases Bots reach for.')}
-        className="border-line-control border-t-2 border-t-status-success/60 bg-surface-canvas"
-      >
-        <ChipListField
-          label={t('Preferred phrasing')}
-          placeholder={t('Phrases you like to use')}
-          values={draft.doSay}
-          max={LIMITS.phrasing}
-          tone="positive"
-          onChange={(doSay) => update({ doSay })}
-        />
-      </BrandKitCard>
-      <BrandKitCard
-        title={t('Never say')}
-        description={t('Bots leave these out of everything they write for you.')}
-        className="border-status-warning/30 border-l-2 border-l-status-warning bg-status-warning/5"
-      >
-        <ChipListField
-          label={t('Never say')}
-          placeholder={t('Game-changer, synergy, delve…')}
-          values={draft.neverSay}
-          max={LIMITS.phrasing}
-          tone="negative"
-          onChange={(neverSay) => update({ neverSay })}
-        />
-      </BrandKitCard>
+      <ChipListField
+        label={t('Tone of voice')}
+        placeholder={t('Confident, warm, plain-spoken…')}
+        values={draft.toneOfVoice}
+        max={LIMITS.toneOfVoice}
+        onChange={(toneOfVoice) => update({ toneOfVoice })}
+      />
+      <ChipListField
+        label={t('Preferred phrasing')}
+        placeholder={t('Phrases you like to use')}
+        values={draft.doSay}
+        max={LIMITS.phrasing}
+        tone="positive"
+        onChange={(doSay) => update({ doSay })}
+      />
+      <ChipListField
+        label={t('Never say')}
+        placeholder={t('Game-changer, synergy, delve…')}
+        values={draft.neverSay}
+        max={LIMITS.phrasing}
+        tone="negative"
+        onChange={(neverSay) => update({ neverSay })}
+      />
     </>
   )
 }
