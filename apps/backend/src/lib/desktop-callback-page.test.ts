@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { desktopCallbackPage } from '@/lib/desktop-callback-page'
+import { desktopCallbackPage, githubInstallConfirmPage } from '@/lib/desktop-callback-page'
 
 // The page is the escaping boundary for every connector's OAuth callback:
 // attacker-influenceable state/error/error_description eventually reach the
@@ -66,5 +66,56 @@ describe('desktopCallbackPage', () => {
     const lit = scriptLiteral(desktopCallbackPage(link))
 
     expect(JSON.parse(lit.replaceAll('\\u003c', '<'))).toBe(link)
+  })
+})
+
+describe('page design', () => {
+  const pages = [
+    desktopCallbackPage('cerin://slack-callback?state=abc'),
+    githubInstallConfirmPage({ accountLogin: 'acme', teamName: 'Acme', action: '/x', state: 's' }),
+  ]
+
+  test('uses the Cerin mark and ink action, not a generic brand purple', () => {
+    for (const html of pages) {
+      expect(html).toContain('<svg class="mark"')
+      expect(html).toContain('fill="currentColor"')
+      expect(html).toContain('prefers-color-scheme:light')
+      expect(html.toLowerCase()).not.toContain('#7d36ec')
+    }
+  })
+
+  test('copy has no em dashes', () => {
+    for (const html of pages) expect(html).not.toContain('\u2014')
+  })
+})
+
+describe('githubInstallConfirmPage', () => {
+  test('escapes every interpolated value', () => {
+    const html = githubInstallConfirmPage({
+      accountLogin: '<img src=x onerror=alert(1)>',
+      teamName: 'Tom & "Jerry"',
+      action: '/github/confirm?a=1&b="2"',
+      state: "s'<x>",
+    })
+
+    expect(html).not.toContain('<img src=x')
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+    expect(html).toContain('Tom &amp; &quot;Jerry&quot;')
+    expect(html).toContain('action="/github/confirm?a=1&amp;b=&quot;2&quot;"')
+    expect(html).toContain('value="s&#39;&lt;x&gt;"')
+  })
+
+  test('posts the state back to the confirm action', () => {
+    const html = githubInstallConfirmPage({
+      accountLogin: 'thenewbinary',
+      teamName: 'Cerin Labs',
+      action: '/github/confirm',
+      state: 's1',
+    })
+
+    expect(html).toContain('<form method="post" action="/github/confirm">')
+    expect(html).toContain('<input type="hidden" name="state" value="s1" />')
+    expect(html).toContain('>thenewbinary</span>')
+    expect(html).toContain('>Cerin Labs</span>')
   })
 })

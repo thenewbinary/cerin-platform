@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
 
-import { api } from '../../api'
-import { toast } from '../../components/ui/toast'
+import { isRouteMissing } from '../../api/errors.ts'
+import { api } from '../../api.ts'
+import { toast } from '../../components/ui/toast.ts'
 import { t } from '../../i18n/index.ts'
 
-import { createCerinDashboard } from './helpers'
-import { writesTeam } from './visibility'
+import { createCerinDashboard } from './helpers.ts'
+import { writesTeam } from './visibility.ts'
 
 import type { TeamRole } from '../../types'
 import type {
@@ -99,7 +100,16 @@ export function useDashboardActions({
       setDashboards((prev) => [dashboard, ...prev])
       onDashboardOpened?.({ dashboardId: dashboard.id, dashboardName: dashboard.name })
     } catch (err) {
-      toast.apiError(t('Could not create the Social Command Center'), err)
+      // A server older than this client has no template route, and its 404
+      // would otherwise read as an unexplained failure.
+      if (isRouteMissing(err)) {
+        toast.error(
+          t('Social Command Center is not available yet'),
+          t('Update your Cerin server to enable Social Command Center.'),
+        )
+      } else {
+        toast.apiError(t('Could not create the Social Command Center'), err)
+      }
     } finally {
       creatingTemplateRef.current = false
       setCreatingTemplate(false)

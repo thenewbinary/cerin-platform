@@ -1,3 +1,6 @@
+import { providerName } from '@/lib/personal-credentials/exchange'
+import { isComposioPersonalProvider } from '@/models'
+
 import {
   appendAliyunAccountLines,
   appendAwsRoleLines,
@@ -12,6 +15,7 @@ import {
   appendTencentAccountLines,
   appendUptimeKumaInstanceLines,
   appendVolcengineAccountLines,
+  safePromptField,
 } from './credential-prompt-sections'
 import {
   appendCloudflareAccountLines,
@@ -41,6 +45,38 @@ import { hasNoSelectedCredentials, selectAgentCredentials } from './credential-p
 
 import type { AgentCredentialAccessSelection } from './credential-prompt-selection'
 import type { AgentCredentialOptions } from './types'
+
+function appendPersonalCredentialLines(
+  lines: string[],
+  personalCredentials: AgentCredentialOptions['personalCredentials'],
+  teamId: string,
+) {
+  if (personalCredentials.length === 0) return
+  lines.push('', 'Personal & connected business accounts:')
+  for (const credential of personalCredentials) {
+    const name = safePromptField(credential.name ?? providerName(credential.provider))
+    const account = credential.login ? `, account=${safePromptField(credential.login)}` : ''
+
+    if (isComposioPersonalProvider(credential.provider)) {
+      const multi =
+        (credential.accountCount ?? 1) > 1
+          ? ' (multiple accounts connected; check list_credentials or pass COMPOSIO_CONNECTION_ID=<id>)'
+          : ''
+
+      lines.push(
+        `- ${name} (Composio connector, providerId=${credential.provider}${account}${multi}); list tools with "bash skills/composio/scripts/tools.sh ${teamId} ${credential.provider} [query]" and run one with "bash skills/composio/scripts/execute.sh ${teamId} <TOOL_SLUG> '<arguments JSON>'" (see skills/composio/SKILL.md). Check this Cerin connector directly before saying ${name} is unavailable. Never print credentials.`,
+      )
+    } else if (credential.provider === 'github') {
+      lines.push(
+        `- GitHub (personal account${account}); setupCommand="bash skills/github/scripts/setup-credentials.sh ${teamId} personal"; see skills/github/SKILL.md. Never print credentials.`,
+      )
+    } else {
+      lines.push(
+        `- ${name} (personal account${account}); use the google-workspace skill for team ${teamId} (skills/google-workspace/SKILL.md). Never print credentials.`,
+      )
+    }
+  }
+}
 
 export function renderAgentCredentialPrompt(
   access: AgentCredentialAccessSelection | undefined,
@@ -107,6 +143,7 @@ export function renderAgentCredentialPrompt(
   appendNotionIntegrationLines(lines, selected.notionIntegrations, teamId)
   appendUpstashAccountLines(lines, selected.upstashAccounts, teamId)
   appendCloudflareAccountLines(lines, selected.cloudflareAccounts, teamId)
+  appendPersonalCredentialLines(lines, selected.personalCredentials, teamId)
   appendDeviceLines(lines, selected.devices)
 
   return lines.join('\n')
