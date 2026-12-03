@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   byScheduledTime,
   feedStatus,
+  formatLabel,
   formatMetric,
   metricEntries,
   platformLabel,
@@ -70,4 +71,25 @@ test('byScheduledTime puts the soonest first and undated items last, in order', 
     sorted.map((item) => item.id),
     ['sooner', 'later', 'undated-1', 'undated-2'],
   )
+})
+
+test('open formats and newer networks read cleanly, and unknown ones pass through', () => {
+  assert.equal(formatLabel('newsletter'), 'Newsletter')
+  assert.equal(formatLabel('Carousel'), 'Carousel')
+  assert.equal(formatLabel('livestream'), 'livestream')
+  assert.equal(platformLabel('threads'), 'Threads')
+  assert.equal(platformLabel('bluesky'), 'Bluesky')
+  assert.equal(platformLabel('bsky'), 'Bluesky')
+  assert.equal(platformLabel('product_hunt'), 'Product Hunt')
+  assert.equal(platformLabel('mastodon'), 'mastodon')
+})
+
+test('labels never resolve to Object.prototype members', () => {
+  assert.equal(formatLabel('constructor'), 'constructor')
+  assert.equal(formatLabel('__proto__'), '__proto__')
+  assert.equal(formatLabel('toString'), 'toString')
+  assert.equal(platformLabel('constructor'), 'constructor')
+  assert.equal(platformLabel('__proto__'), '__proto__')
+  assert.equal(platformLabel('toString'), 'toString')
+  assert.deepEqual(feedStatus('constructor'), { label: 'Constructor', tone: 'neutral' })
 })

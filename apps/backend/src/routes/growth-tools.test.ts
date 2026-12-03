@@ -140,9 +140,112 @@ describe('growth-tools routes', () => {
     })
   })
 
-  test('conversation tokens can call growth-tools endpoints', () => {
+  test('proxies all Treg and Opencommerce tools with server-side auth, redirect:error, full pass-through, and error details', async () => {
+    const seen: {
+      method: string
+      url: string
+      auth: string
+      apiKey: string
+      redirect?: string
+      body: string
+    }[] = []
+    const bigText = 'x'.repeat(5000)
+    const app = buildApp({
+      growthConfig: () => ({
+        scrapeCreators: { apiKey: 'sc_key', apiUrl: 'https://api.scrapecreators.com' },
+        treg: { apiKey: 'treg_secret', apiUrl: 'https://api.treg.to' },
+        phonic: null,
+        openCommerce: { apiKey: 'oc_secret', apiUrl: 'https://api.opencommerce.ai' },
+      }),
+      fetchFn: ((input: FetchInput, init?: RequestInit) => {
+        const url = urlOf(input)
+        const headers = new Headers(init?.headers)
+
+        seen.push({
+          method: init?.method ?? 'GET',
+          url,
+          auth: headers.get('authorization') ?? '',
+          apiKey: headers.get('x-api-key') ?? '',
+          redirect: init?.redirect,
+          body: typeof init?.body === 'string' ? init.body : '',
+        })
+        if (url.includes('rate-limited')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ message: 'Quota exceeded for handle' }), {
+              status: 429,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        }
+        if (url.includes('export.csv')) {
+          return Promise.resolve(
+            new Response(bigText, { status: 202, headers: { 'content-type': 'text/csv' } }),
+          )
+        }
+        if (url.includes('carts/c1')) {
+          return Promise.resolve(new Response(null, { status: 204 }))
+        }
+
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, proxied: url }), {
+            status: init?.method === 'POST' ? 201 : 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      }) as typeof fetch,
+    })
+
+    const tregPost = await app.request('/treg/v1/seo/audit?region=us', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ domain: 'northwind.studio' }),
+    })
+
+    expect(tregPost.status).toBe(201)
+    expect(seen[0]).toEqual({
+      method: 'POST',
+      url: 'https://api.treg.to/v1/seo/audit?region=us',
+      auth: 'Bearer treg_secret',
+      apiKey: 'treg_secret',
+      redirect: 'error',
+      body: JSON.stringify({ domain: 'northwind.studio' }),
+    })
+
+    const ocGet = await app.request('/opencommerce/v1/products/search?q=studio+light')
+
+    expect(ocGet.status).toBe(200)
+    expect(seen[1]?.url).toBe('https://api.opencommerce.ai/v1/products/search?q=studio+light')
+    expect(seen[1]?.auth).toBe('Bearer oc_secret')
+    expect(seen[1]?.redirect).toBe('error')
+
+    const bigPass = await app.request('/treg/v1/export.csv')
+
+    expect(bigPass.status).toBe(202)
+    expect(bigPass.headers.get('content-type')).toBe('text/csv')
+    expect(await bigPass.text()).toBe(bigText)
+
+    const delCart = await app.request('/opencommerce/v1/carts/c1', { method: 'DELETE' })
+
+    expect(delCart.status).toBe(204)
+
+    const traversal = await app.request('/treg/v1/%252e%252e/secret')
+
+    expect(traversal.status).toBe(400)
+
+    const limited = await app.request('/social-intel?path=/v1/rate-limited/feed')
+
+    expect(limited.status).toBe(429)
+    expect(await limited.text()).toContain('Quota exceeded for handle')
+  })
+
+  test('conversation tokens can call all growth-tools endpoints including overview, Treg, and Opencommerce', () => {
     expect(conversationTeamApiRoute('GET', '/growth-tools/status')).toBe('canonical')
+    expect(conversationTeamApiRoute('GET', '/growth-tools/overview')).toBe('canonical')
     expect(conversationTeamApiRoute('GET', '/growth-tools/social-intel')).toBe('canonical')
     expect(conversationTeamApiRoute('POST', '/growth-tools/voice/outbound-call')).toBe('canonical')
+    expect(conversationTeamApiRoute('POST', '/growth-tools/treg/v1/seo/audit')).toBe('canonical')
+    expect(conversationTeamApiRoute('DELETE', '/growth-tools/opencommerce/v1/carts/c1')).toBe(
+      'canonical',
+    )
   })
 })

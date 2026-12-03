@@ -1,7 +1,7 @@
 import { Tabs } from '@base-ui/react/tabs'
 import { useState } from 'react'
 
-import { panelActionPrompt } from '../agentPanel'
+import { isAgentPanel, panelActionPrompt } from '../agentPanel'
 import { fixChannelPrompt } from '../outputs/feedActions'
 
 import { BestStrip } from './BestStrip'
@@ -24,12 +24,15 @@ import { TopVideosSurface } from './TopVideosSurface'
 import type { StudioEntry, StudioTab } from './studioModel'
 import type { StudioPostBackend } from './StudioPostActions'
 import type { DashboardPanel, OpenAgentChat } from '../schema'
+import type { ReactNode } from 'react'
 
 type Props = {
   panels: DashboardPanel[]
   dashboardId: string
   onOpenAgentChat: OpenAgentChat
   onAskBotUpdate: (panel: DashboardPanel) => void
+  /** Draws the panels the studio has no surface for; without it their titles are listed. */
+  renderExtraPanels?: (extras: DashboardPanel[]) => ReactNode
   /** Fixed in tests; otherwise now. */
   today?: Date
 } & StudioPostBackend
@@ -43,6 +46,7 @@ export function SocialStudioView({
   dashboardId,
   onOpenAgentChat,
   onAskBotUpdate,
+  renderExtraPanels,
   today,
   teamId,
   onRefreshDashboard,
@@ -66,7 +70,7 @@ export function SocialStudioView({
     setSelectedKey(entryKey(entry))
     setTab('calendar')
   }
-  const updatable = data.calendar[0]?.panel ?? panels[0]
+  const updatable = data.calendar[0]?.panel ?? panels.find(isAgentPanel)
 
   return (
     <Tabs.Root
@@ -119,6 +123,20 @@ export function SocialStudioView({
       </Tabs.Panel>
       <Tabs.Panel value="brief" className="flex min-h-0 flex-1 flex-col outline-none">
         <BriefChannelsSurface brief={data.brief} channels={data.channels} onAction={panelAct} />
+      </Tabs.Panel>
+      <Tabs.Panel
+        value="analytics"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto p-5 outline-none"
+      >
+        {renderExtraPanels ? (
+          renderExtraPanels(data.extras)
+        ) : (
+          <ul className="flex flex-col gap-2 text-[13px] text-secondary">
+            {data.extras.map((panel) => (
+              <li key={panel.id}>{panel.title}</li>
+            ))}
+          </ul>
+        )}
       </Tabs.Panel>
     </Tabs.Root>
   )

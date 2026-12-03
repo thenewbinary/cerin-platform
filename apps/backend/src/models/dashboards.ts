@@ -198,7 +198,7 @@ export type DashboardPanelOutput =
         metrics?: Record<string, string | number>
         url?: string
         mediaUrl?: string
-        format?: 'reel' | 'tiktok' | 'short' | 'carousel' | 'thread' | 'post'
+        format?: string
         aspectRatio?: '9:16' | '4:5' | '16:9' | '1:1'
         durationSec?: number
         slideCount?: number

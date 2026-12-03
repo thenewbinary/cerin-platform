@@ -10,7 +10,7 @@ import type { DashboardFeedItem, DashboardPanel, DashboardPanelOutput } from '..
 
 // Loaded before the DOM globals exist, so analytics stays off as it does in the other tests.
 const { SocialStudioView } = await import('./SocialStudioView')
-const { isSocialStudioDashboard } = await import('./studioModel')
+const { isSocialStudioDashboard, studioData, studioTabs } = await import('./studioModel')
 
 const dom = new Window()
 
@@ -114,7 +114,7 @@ const panels = [
   } as DashboardPanelOutput),
 ]
 
-async function render() {
+async function render(extra: Partial<Parameters<typeof SocialStudioView>[0]> = {}) {
   const container = dom.document.createElement('div')
 
   dom.document.body.append(container)
@@ -129,6 +129,7 @@ async function render() {
           onOpenAgentChat: (prompt: string) => prompts.push(prompt),
           onAskBotUpdate: () => undefined,
           today: new Date('2026-12-02T12:00:00.000Z'),
+          ...extra,
         }),
       )
     })
@@ -144,21 +145,65 @@ async function render() {
   return { container, prompts, button, tab, rerender, unmount: () => act(() => root.unmount()) }
 }
 
-test('only a page of Bot-reported social panels opens as the studio', () => {
+test('only a page with a Bot-reported calendar or top posts opens as the studio', () => {
   assert.equal(isSocialStudioDashboard(panels), true)
   assert.equal(isSocialStudioDashboard(panels.map((p) => ({ ...p, sourceMode: 'script' }))), false)
   assert.equal(isSocialStudioDashboard([panels[2]]), false)
 })
 
-test('a page with a panel the studio cannot show stays a grid, so no panel is dropped', () => {
-  const chart = panel('chart', { kind: 'chart', title: 'Followers' } as DashboardPanelOutput)
-  const brief = (id: string) =>
-    panel(id, { kind: 'brief', title: 'Weekly brief' } as DashboardPanelOutput)
+const chart = panel('chart', { kind: 'chart', title: 'Followers' } as DashboardPanelOutput)
+const brief = (id: string) =>
+  panel(id, { kind: 'brief', title: `Brief ${id}` } as DashboardPanelOutput)
+const script = panel(
+  'script',
+  { kind: 'scalar', title: 'Revenue' } as DashboardPanelOutput,
+  'script',
+)
+const withExtras = [...panels, brief('b1'), chart, brief('b2'), script, panels[2]]
 
-  assert.equal(isSocialStudioDashboard([panels[0], chart]), false)
-  assert.equal(isSocialStudioDashboard([...panels, brief('b1')]), true)
-  assert.equal(isSocialStudioDashboard([...panels, brief('b1'), brief('b2')]), false)
-  assert.equal(isSocialStudioDashboard([...panels, panels[2]]), false)
+test('panels the studio has no surface for keep it a studio and land in Analytics', () => {
+  assert.equal(isSocialStudioDashboard([panels[0], chart]), true)
+  assert.equal(isSocialStudioDashboard(withExtras), true)
+  const data = studioData(withExtras)
+
+  assert.equal(data.brief?.panel.id, 'b1')
+  assert.equal(data.channels?.panel.id, 'chan')
+  assert.deepEqual(
+    data.extras.map((p) => p.id),
+    ['chart', 'b2', 'script', 'chan'],
+  )
+  assert.deepEqual(studioTabs(data).at(-1), { tab: 'analytics', count: 4 })
+  assert.equal(
+    studioTabs(studioData(panels)).some((t) => t.tab === 'analytics'),
+    false,
+  )
+})
+
+test('the Analytics tab draws the extra panels through renderExtraPanels', async () => {
+  const seen: string[][] = []
+  const { container, tab, rerender, unmount } = await render({
+    renderExtraPanels: (extras) => {
+      seen.push(extras.map((p) => p.id))
+
+      return createElement('p', null, 'extra panels drawn')
+    },
+  })
+
+  await rerender([...panels, chart, brief('b1'), brief('b2')])
+  assert.match(tab(/Analytics/)?.textContent ?? '', /2/)
+  await act(async () => tab(/Analytics/)?.click())
+  assert.match(container.textContent ?? '', /extra panels drawn/)
+  assert.deepEqual(seen.at(-1), ['chart', 'b2'])
+  await unmount()
+})
+
+test('without renderExtraPanels the Analytics tab still names every extra panel', async () => {
+  const { container, tab, rerender, unmount } = await render()
+
+  await rerender([...panels, chart])
+  await act(async () => tab(/Analytics/)?.click())
+  assert.match(container.textContent ?? '', /Followers/)
+  await unmount()
 })
 
 function instagramOnly() {

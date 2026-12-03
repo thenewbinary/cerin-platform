@@ -1,6 +1,6 @@
 // Sorts a Custom Page's agent panels into the Social Studio's surfaces: the
 // content calendar, the top posts, the competitor radar, the inbox, the brief
-// and the connected channels.
+// and the connected channels. Any other panel goes to the Analytics tab.
 
 import { t } from '../../i18n'
 import { isAgentPanel } from '../agentPanel.ts'
@@ -20,7 +20,7 @@ export type StudioEntry = { item: DashboardFeedItem; panel: DashboardPanel; sour
 
 export const entryKey = (entry: StudioEntry) => `${entry.panel.id}:${entry.item.id}`
 
-export type StudioTab = 'calendar' | 'top' | 'inbox' | 'brief'
+export type StudioTab = 'calendar' | 'top' | 'inbox' | 'brief' | 'analytics'
 
 type BriefOutput = Extract<DashboardPanelOutput, { kind: 'brief' }>
 
@@ -31,6 +31,8 @@ export type StudioData = {
   inbox: StudioEntry[]
   brief: { panel: DashboardPanel; output: BriefOutput } | null
   channels: { panel: DashboardPanel; items: DashboardStatusListItem[] } | null
+  /** Panels the studio has no surface for (charts, tables, scripts, a second brief), shown as cards. */
+  extras: DashboardPanel[]
   /** When the last of these panels was reported, for the one "Synced" stamp. */
   syncedAt: string | null
 }
@@ -57,29 +59,39 @@ export const isTextOnly = (item: DashboardFeedItem) =>
 const outputOf = (panel: DashboardPanel) =>
   (panel.currentSnapshot ?? panel.lastSuccessfulSnapshot)?.output ?? null
 
-const FEED_SOURCES: Record<string, StudioSource> = {
+const FEED_SOURCES: Partial<Record<string, StudioSource>> = {
   calendar: 'calendar',
   media: 'top',
   cards: 'radar',
   list: 'inbox',
 }
 
+const agentOutput = (panel: DashboardPanel) => (isAgentPanel(panel) ? outputOf(panel) : null)
+
 /**
- * A page of agent panels reads as one studio, not a grid, only when the studio
- * shows every one of them: feeds, at most one brief and one channel list, and a
- * content calendar or top posts among the feeds.
+ * A page reads as one studio, not a grid, once a Bot reports a content calendar
+ * or top posts to it. Panels the studio has no surface for stay on the page
+ * under the Analytics tab rather than turning the studio back into a grid.
  */
 export function isSocialStudioDashboard(panels: DashboardPanel[]): boolean {
-  if (!panels.every(isAgentPanel)) return false
-  const outputs = panels.map(outputOf)
-  const count = (kind: string) => outputs.filter((o) => o?.kind === kind).length
+  return panels.some((panel) => {
+    const output = agentOutput(panel)
 
-  return (
-    outputs.every((o) => o?.kind === 'feed' || o?.kind === 'brief' || o?.kind === 'status_list') &&
-    count('brief') <= 1 &&
-    count('status_list') <= 1 &&
-    outputs.some((o) => o?.kind === 'feed' && (o.view === 'calendar' || o.view === 'media'))
-  )
+    return output?.kind === 'feed' && (output.view === 'calendar' || output.view === 'media')
+  })
+}
+
+/** Puts one panel on its studio surface, or with the extras when it has none. */
+function place(data: StudioData, panel: DashboardPanel) {
+  const output = agentOutput(panel)
+  const source = output?.kind === 'feed' ? FEED_SOURCES[output.view] : undefined
+
+  if (output?.kind === 'feed' && source)
+    data[source].push(...output.items.map((item) => ({ item, panel, source })))
+  else if (output?.kind === 'brief' && !data.brief) data.brief = { panel, output }
+  else if (output?.kind === 'status_list' && !data.channels)
+    data.channels = { panel, items: output.items }
+  else data.extras.push(panel)
 }
 
 export function studioData(panels: DashboardPanel[]): StudioData {
@@ -90,20 +102,15 @@ export function studioData(panels: DashboardPanel[]): StudioData {
     inbox: [],
     brief: null,
     channels: null,
+    extras: [],
     syncedAt: null,
   }
 
   for (const panel of panels) {
-    const output = outputOf(panel)
     const finishedAt = (panel.currentSnapshot ?? panel.lastSuccessfulSnapshot)?.finishedAt
 
     if (finishedAt && (!data.syncedAt || finishedAt > data.syncedAt)) data.syncedAt = finishedAt
-    if (output?.kind === 'feed') {
-      const source = FEED_SOURCES[output.view]
-
-      data[source].push(...output.items.map((item) => ({ item, panel, source })))
-    } else if (output?.kind === 'brief') data.brief ??= { panel, output }
-    else if (output?.kind === 'status_list') data.channels ??= { panel, items: output.items }
+    place(data, panel)
   }
   const at = (e: StudioEntry) =>
     validDate(e.item.scheduledAt ?? e.item.publishedAt)?.getTime() ?? Infinity
@@ -121,6 +128,7 @@ export function studioTabs(data: StudioData): { tab: StudioTab; count: number }[
     { tab: 'top', count: data.top.length + data.radar.length },
     { tab: 'inbox', count: data.inbox.filter((e) => e.item.unread).length || data.inbox.length },
     { tab: 'brief', count: data.channels?.items.length ?? 0 },
+    { tab: 'analytics', count: data.extras.length },
   ]
 
   return tabs.filter(({ tab, count }) => count > 0 || (tab === 'brief' && data.brief))
