@@ -4,6 +4,12 @@ import { z } from 'zod'
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 import {
+  assertPhonicCallBodyAllowed,
+  defaultPhonicScopeStore,
+  extractPhonicResourceId,
+  forwardScopedPhonicProxy,
+} from '@/lib/growth-tools/phonic-scope'
+import {
   forwardRailProxy,
   mapProxyErrorStatus,
   parseUpstreamJson,
@@ -16,6 +22,7 @@ import { zv } from '@/lib/validate'
 import { teamBusinessContext } from '@/models/business-context'
 
 import type { GrowthToolsConfig } from '@/config/growth-tools'
+import type { PhonicScopeStore } from '@/lib/growth-tools/phonic-scope'
 import type { TeamCreditBalance } from '@/lib/model-router/team-credits'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
@@ -39,6 +46,7 @@ export type GrowthToolsDeps = {
     teamId: string,
   ) => Promise<{ companyName?: string; websiteUrl?: string } | null>
   cloudProvider?: () => 'fly' | 'instabox' | 'none'
+  phonicScope?: PhonicScopeStore
 }
 
 function detectCloudProvider(): 'fly' | 'instabox' | 'none' {
@@ -57,6 +65,7 @@ const defaultDeps = {
   readBusinessContext: (teamId: string) =>
     teamBusinessContext().findOne({ teamId }, { projection: { companyName: 1, websiteUrl: 1 } }),
   cloudProvider: detectCloudProvider,
+  phonicScope: defaultPhonicScopeStore,
 }
 
 export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
@@ -154,6 +163,18 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
     return c.json(payload)
   })
 
+  /** Full pass-through ScrapeCreators proxy: any endpoint/method allowed; API key stays server-side. */
+  routes.on([...PROXY_METHODS], '/social-intel/*', (c) =>
+    forwardRailProxy(c, {
+      railName: 'Social intelligence',
+      errorPrefix: 'social_intel',
+      prefix: '/social-intel/',
+      authMode: 'api-key',
+      cfg: deps.growthConfig().scrapeCreators,
+      fetchFn: deps.fetchFn,
+    }),
+  )
+
   /** Full pass-through Treg proxy: all tools/endpoints allowed; keys & billing stay server-side. */
   routes.on([...PROXY_METHODS], '/treg/*', (c) =>
     forwardRailProxy(c, {
@@ -176,6 +197,15 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
     }),
   )
 
+  /** Tenant-scoped Phonic.ai proxy: agents, outbound calls, status, transcripts, and recordings. */
+  routes.on([...PROXY_METHODS], '/phonic/*', (c) =>
+    forwardScopedPhonicProxy(c, {
+      cfg: deps.growthConfig().phonic,
+      fetchFn: deps.fetchFn,
+      scope: deps.phonicScope,
+    }),
+  )
+
   /** Outbound AI voice call proxy backed by Phonic.ai (`POST /v1/conversations/outbound_call`). */
   routes.post('/voice/outbound-call', zv('json', outboundCallSchema), async (c) => {
     const cfg = deps.growthConfig().phonic
@@ -189,6 +219,12 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
     }
 
     const body = c.req.valid('json')
+
+    await assertPhonicCallBodyAllowed(
+      c.get('teamId'),
+      { ...(body.config ? { config: body.config } : {}) },
+      deps.phonicScope,
+    )
     let response: Response
 
     try {
@@ -219,6 +255,10 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
         `Outbound voice call failed (HTTP ${String(response.status)})${upstreamErrorSummary(payload)}`,
       )
     }
+
+    const externalId = extractPhonicResourceId(payload)
+
+    if (externalId) await deps.phonicScope.record(c.get('teamId'), 'conversation', externalId)
 
     return c.json(payload, 201)
   })

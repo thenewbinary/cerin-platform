@@ -10,7 +10,7 @@ Never draft social media posts in a vacuum. Run this skill before planning a con
 ## 1. Check Available Intelligence Rails
 
 Call `GET /teams/$TEAM_ID/growth-tools/overview` (or `/status`):
-- **`socialIntel: true`** -> Use `GET /teams/$TEAM_ID/growth-tools/social-intel?path=<endpoint>&<params>` (server-side ScrapeCreators proxy; keys stay server-side).
+- **`socialIntel: true`** -> Use the full ScrapeCreators pass-through proxy at `/teams/$TEAM_ID/growth-tools/social-intel/<endpoint>` (`GET`/`POST`, e.g. `/v2/instagram/user/posts?handle=...`) or the query alias `GET /teams/$TEAM_ID/growth-tools/social-intel?path=<endpoint>&<params>` (keys stay server-side).
 - **`treg: true`** -> All Treg endpoints and tools are available through the server-side proxy at `/teams/$TEAM_ID/growth-tools/treg/<endpoint>` (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`; auth and billing are managed server-side) or via connected Treg MCP tools.
 
 Key `social-intel` endpoints:

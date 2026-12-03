@@ -203,12 +203,84 @@ describe('model-router routes', () => {
     expect(bodyText).not.toContain('sk-or-v1')
   })
 
-  test('conversation tokens can call inference/balance/models but never credit grants', () => {
+  test('preserves scrubbed 400 error details, sets redirect:error, and supports embeddings & image generation', async () => {
+    const seen: { url: string; redirect?: string }[] = []
+    const app = buildApp('EDITOR', {
+      upstreamBase: () => 'https://upstream.example/api',
+      resolveKey: () => Promise.resolve('sk-or-v1-secret'),
+      fetchFn: ((input: FetchInput, init?: RequestInit) => {
+        const url = urlOf(input)
+
+        seen.push({ url, redirect: init?.redirect })
+        if (url.endsWith('/v1/chat/completions')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                error: {
+                  message:
+                    'OpenRouter rejected sk-or-v1-secret: max_tokens exceeds context length 128000',
+                },
+              }),
+              { status: 400, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        }
+
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, url }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      }) as typeof fetch,
+    })
+
+    const bad = await app.request('/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'cerin/auto', messages: [] }),
+    })
+
+    expect(bad.status).toBe(400)
+    const badText = await bad.text()
+
+    expect(badText).toContain('max_tokens exceeds context length 128000')
+    expect(badText.toLowerCase()).not.toContain('openrouter')
+    expect(badText).not.toContain('sk-or-v1-secret')
+
+    const emb = await app.request('/v1/embeddings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'openai/text-embedding-3-small', input: 'hello' }),
+    })
+
+    expect(emb.status).toBe(200)
+
+    const img = await app.request('/v1/images/generations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'openai/gpt-image-1', prompt: 'minimal poster' }),
+    })
+
+    expect(img.status).toBe(200)
+    expect(seen.map((s) => s.url)).toEqual([
+      'https://upstream.example/api/v1/chat/completions',
+      'https://upstream.example/api/v1/embeddings',
+      'https://upstream.example/api/v1/images',
+    ])
+    expect(seen.every((s) => s.redirect === 'error')).toBe(true)
+  })
+
+  test('conversation tokens can call inference/embeddings/images/balance/models but never credit grants', () => {
     expect(conversationTeamApiRoute('GET', '/model-router/balance')).toBe('canonical')
     expect(conversationTeamApiRoute('GET', '/model-router/v1/models')).toBe('canonical')
     expect(conversationTeamApiRoute('POST', '/model-router/v1/chat/completions')).toBe('canonical')
     expect(conversationTeamApiRoute('POST', '/model-router/v1/responses')).toBe('canonical')
     expect(conversationTeamApiRoute('POST', '/model-router/v1/messages')).toBe('canonical')
+    expect(conversationTeamApiRoute('POST', '/model-router/v1/embeddings')).toBe('canonical')
+    expect(conversationTeamApiRoute('POST', '/model-router/v1/images/generations')).toBe(
+      'canonical',
+    )
     expect(conversationTeamApiRoute('POST', '/model-router/credits')).toBeNull()
   })
 })

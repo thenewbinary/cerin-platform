@@ -103,7 +103,7 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/model-router\/(?:balance|v1\/models)$/u },
   {
     method: 'POST',
-    path: /^\/model-router\/v1\/(?:chat\/completions|responses|messages)$/u,
+    path: /^\/model-router\/v1\/(?:chat\/completions|responses|messages|embeddings|images\/generations)$/u,
   },
   // Shared Business Context & Brand Kit: Bots read, update, deep-merge, extract, and bootstrap.
   { method: 'GET', path: /^\/business-context$/u },
@@ -111,15 +111,16 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'PATCH', path: /^\/business-context$/u },
   { method: 'POST', path: /^\/business-context\/extract$/u },
   { method: 'POST', path: /^\/business-context\/bootstrap$/u },
-  // Growth tools proxy: social intel, overview, Phonic voice, and full Treg + Opencommerce rails.
+  // Growth tools proxy: overview, social-intel, Phonic voice, Treg, and Opencommerce rails.
   { method: 'GET', path: /^\/growth-tools\/(?:status|overview|social-intel)$/u },
   { method: 'POST', path: /^\/growth-tools\/voice\/outbound-call$/u },
-  { method: '*', path: /^\/growth-tools\/(?:treg|opencommerce)\//u },
-  // Social Publishing Engine: Bots read, draft, update copy/metrics, and sync dashboards.
-  // Approval, rejection, publishing, and deletion remain strictly human-only.
+  { method: '*', path: /^\/growth-tools\/(?:social-intel|treg|opencommerce|phonic)\//u },
+  // Social Publishing Engine: Bots read, draft, update copy/metrics, clean up unapproved drafts,
+  // and sync dashboards. Approval, rejection, publishing, and deleting approved posts remain human-only.
   { method: 'GET', path: /^\/social\/posts$/u },
   { method: 'POST', path: /^\/social\/posts$/u },
   { method: 'PATCH', path: /^\/social\/posts\/[^/]+$/u },
+  { method: 'DELETE', path: /^\/social\/posts\/[^/]+$/u },
   { method: 'POST', path: /^\/social\/sync-dashboard$/u },
 ]
 

@@ -188,12 +188,24 @@ export function registerSocialReviewRoutes(
   })
 
   routes.delete('/posts/:postId', requireTeamRole('EDITOR', 'ADMINISTRATOR'), async (c) => {
-    const userId = assertHuman(c)
+    const isMachine = Boolean(c.get('conversationAgent') || c.get('agentRun') || c.get('cliToken'))
+    const userId = isMachine ? c.get('userId') : assertHuman(c)
     const teamId = c.get('teamId')
     const postId = parseObjectId(c.req.param('postId'), 'postId')
-    const deleted = await store.deletePost(teamId, postId)
+    const deleted = await store.deletePost(
+      teamId,
+      postId,
+      isMachine ? { unapprovedDraftOnly: true } : undefined,
+    )
 
     if (!deleted) {
+      if (isMachine && (await store.findPost(teamId, postId))) {
+        throw new AppError(
+          403,
+          'human_approval_required',
+          'Only an authenticated human team member can delete approved, scheduled, or published social posts.',
+        )
+      }
       throw new AppError(
         404,
         'not_found',
@@ -201,7 +213,10 @@ export function registerSocialReviewRoutes(
       )
     }
 
-    await syncSilently(teamId, { viewer: { userId, role: c.get('teamRole') } })
+    await syncSilently(teamId, {
+      viewer: { userId, role: c.get('teamRole') },
+      botId: c.get('conversationAgent')?.sessionId,
+    })
 
     return c.json({ deleted: true })
   })

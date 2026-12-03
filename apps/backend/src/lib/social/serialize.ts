@@ -246,12 +246,24 @@ export const defaultSocialPostStore = {
 
     return res ?? null
   },
-  deletePost: async (teamId: string, postId: ObjectId): Promise<boolean> => {
-    const res = await socialPosts().deleteOne({
-      _id: postId,
-      teamId,
-      status: { $nin: ['publishing', 'published'] },
-    })
+  deletePost: async (
+    teamId: string,
+    postId: ObjectId,
+    opts?: { unapprovedDraftOnly?: boolean },
+  ): Promise<boolean> => {
+    const filter: Record<string, unknown> = opts?.unapprovedDraftOnly
+      ? {
+          _id: postId,
+          teamId,
+          status: { $in: ['draft', 'pending_approval'] },
+          $or: [{ approvedByUserId: { $exists: false } }, { approvedByUserId: '' }],
+        }
+      : {
+          _id: postId,
+          teamId,
+          status: { $nin: ['publishing', 'published'] },
+        }
+    const res = await socialPosts().deleteOne(filter)
 
     return res.deletedCount > 0
   },

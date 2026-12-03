@@ -9,7 +9,7 @@ export const PROXY_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const SAFE_PROXY_SUBPATH = /^[a-z0-9][a-z0-9/._-]*$/iu
 const MAX_ERROR_BYTES = 16_384
 
-async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+export async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
   const reader = response.body?.getReader()
 
   if (!reader) return (await response.text().catch(() => '')).slice(0, maxBytes)
@@ -71,11 +71,9 @@ export function mapProxyErrorStatus(status: number): 400 | 404 | 409 | 422 | 429
   return 502
 }
 
-export function resolveProxyUrl(
-  baseUrl: string,
-  reqUrl: string,
-  prefix: '/treg/' | '/opencommerce/',
-): string {
+export type RailProxyPrefix = '/treg/' | '/opencommerce/' | '/phonic/' | '/social-intel/'
+
+export function resolveProxyUrl(baseUrl: string, reqUrl: string, prefix: RailProxyPrefix): string {
   const parsedReq = new URL(reqUrl)
   const markerIdx = parsedReq.pathname.indexOf(prefix)
   const rawSubpath = markerIdx >= 0 ? parsedReq.pathname.slice(markerIdx + prefix.length) : ''
@@ -133,7 +131,8 @@ export async function forwardRailProxy(
   opts: {
     railName: string
     errorPrefix: string
-    prefix: '/treg/' | '/opencommerce/'
+    prefix: RailProxyPrefix
+    authMode?: 'both' | 'bearer' | 'api-key'
     cfg: { apiKey: string; apiUrl: string } | null
     fetchFn: typeof fetch
   },
@@ -148,9 +147,10 @@ export async function forwardRailProxy(
 
   const targetUrl = resolveProxyUrl(opts.cfg.apiUrl, c.req.url, opts.prefix)
   const method = c.req.method.toUpperCase()
+  const authMode = opts.authMode ?? 'both'
   const headers: Record<string, string> = {
-    authorization: `Bearer ${opts.cfg.apiKey}`,
-    'x-api-key': opts.cfg.apiKey,
+    ...(authMode !== 'api-key' ? { authorization: `Bearer ${opts.cfg.apiKey}` } : {}),
+    ...(authMode !== 'bearer' ? { 'x-api-key': opts.cfg.apiKey } : {}),
     accept: c.req.header('accept') ?? 'application/json',
   }
   let body: string | undefined
