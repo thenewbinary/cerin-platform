@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb'
 
+import { AppError } from '@/lib/errors'
 import { socialPosts } from '@/models/social-posts'
 
 import type {
@@ -60,11 +61,46 @@ const METRICS_ONLY_FIELDS = [
 
 const NULLABLE_REVIEWED_FIELDS = ['mediaUrl', 'durationSec', 'slideCount'] as const
 
+function applyPublishedTransition(
+  existing: Pick<SocialPostRecord, 'status' | 'approvedByUserId'>,
+  reviewedChanged: boolean,
+  set: Record<string, unknown>,
+  unset: Record<string, ''>,
+  now: Date,
+): { set: Record<string, unknown>; unset: Record<string, ''>; requireApproved: boolean } {
+  const canPublish =
+    (existing.status === 'scheduled' || existing.status === 'failed') &&
+    Boolean(existing.approvedByUserId)
+
+  if (!canPublish) {
+    throw new AppError(
+      409,
+      'post_not_approved',
+      'Only a human-approved scheduled or failed post can be marked published.',
+    )
+  }
+  if (reviewedChanged) {
+    throw new AppError(
+      409,
+      'cannot_edit_while_publishing',
+      'Cannot edit reviewed post content or schedule while marking it published.',
+    )
+  }
+  set.status = 'published'
+  set.publishedAt = now
+  unset.lastError = ''
+  unset.publishOutcomeUncertain = ''
+  unset.publishingStartedAt = ''
+
+  return { set, unset, requireApproved: true }
+}
+
 export function buildSocialPostPatch(
   body: ReturnType<typeof updateSocialPostSchema.parse>,
-  existingStatus: SocialPostStatus,
+  existing: Pick<SocialPostRecord, 'status' | 'approvedByUserId'>,
   now: Date,
-): { set: Record<string, unknown>; unset: Record<string, ''> } {
+): { set: Record<string, unknown>; unset: Record<string, ''>; requireApproved: boolean } {
+  const existingStatus = existing.status
   const set: Record<string, unknown> = { updatedAt: now }
   const unset: Record<string, ''> = {}
   let reviewedChanged = false
@@ -95,6 +131,12 @@ export function buildSocialPostPatch(
     reviewedChanged = true
   }
 
+  // Bots and users can mark an already human-approved scheduled/failed post as published
+  // after posting via browser/computer-use, without modifying any reviewed fields.
+  if (body.status === 'published' && existingStatus !== 'published') {
+    return applyPublishedTransition(existing, reviewedChanged, set, unset, now)
+  }
+
   // Editing any reviewed content/schedule field on an unpublished post ALWAYS invalidates approval.
   if (existingStatus !== 'published' && (reviewedChanged || body.status !== undefined)) {
     set.status = body.status ?? (existingStatus === 'draft' ? 'draft' : 'pending_approval')
@@ -102,7 +144,7 @@ export function buildSocialPostPatch(
     unset.approvedAt = ''
   }
 
-  return { set, unset }
+  return { set, unset, requireApproved: false }
 }
 
 export function buildNewSocialPost(
@@ -178,15 +220,19 @@ export const defaultSocialPostStore = {
     allowedStatuses: SocialPostStatus[],
     set: Record<string, unknown>,
     unset?: Record<string, ''>,
+    opts?: { requireApproved?: boolean },
   ): Promise<SocialPostRecord | null> => {
     const update: Record<string, unknown> = { $set: set }
 
     if (unset && Object.keys(unset).length > 0) update.$unset = unset
-    const res = await socialPosts().findOneAndUpdate(
-      { _id: postId, teamId, status: { $in: allowedStatuses } },
-      update,
-      { returnDocument: 'after' },
-    )
+    const filter: Record<string, unknown> = {
+      _id: postId,
+      teamId,
+      status: { $in: allowedStatuses },
+    }
+
+    if (opts?.requireApproved) filter.approvedByUserId = { $type: 'string', $ne: '' }
+    const res = await socialPosts().findOneAndUpdate(filter, update, { returnDocument: 'after' })
 
     return res ?? null
   },

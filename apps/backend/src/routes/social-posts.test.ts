@@ -178,11 +178,12 @@ function createHarness(
 
       return Promise.resolve()
     },
-    updatePostWithStatuses: (teamId, postId, allowed, set, unset) => {
+    updatePostWithStatuses: (teamId, postId, allowed, set, unset, updateOpts) => {
       const existing = store.get(postId.toHexString())
 
       if (existing?.teamId !== teamId || !allowed.includes(existing.status))
         return Promise.resolve(null)
+      if (updateOpts?.requireApproved && !existing.approvedByUserId) return Promise.resolve(null)
       const next = { ...existing, ...set } as Record<string, unknown>
 
       for (const key of Object.keys(unset ?? {})) Reflect.deleteProperty(next, key)
@@ -581,5 +582,139 @@ describe('social-posts security, concurrency, and approval invariants', () => {
     }
     expect(projected.summary.avgSaveRatePct).toBe(7)
     expect(projected.summary.topOutlierMultiplier).toBe(4.5)
+  })
+
+  test('Bot can mark an already human-approved scheduled or failed post as published with externalUrl', async () => {
+    const { app, store, syncCalls } = createHarness({ asBot: true })
+    const now = new Date('2026-12-03T01:00:00.000Z')
+    const scheduledId = new ObjectId()
+    const failedId = new ObjectId()
+
+    store.set(scheduledId.toHexString(), {
+      _id: scheduledId,
+      teamId: 'team-1',
+      channel: 'instagram',
+      format: 'reel',
+      title: 'Instagram Web Reel',
+      status: 'scheduled',
+      scheduledAt: now,
+      approvedByUserId: 'user-founder',
+      approvedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+    store.set(failedId.toHexString(), {
+      _id: failedId,
+      teamId: 'team-1',
+      channel: 'twitter',
+      format: 'thread',
+      title: 'Recovered X thread',
+      status: 'failed',
+      approvedByUserId: 'user-founder',
+      approvedAt: now,
+      lastError: 'Temporary webhook timeout',
+      publishOutcomeUncertain: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    const pubRes = await app.request(`/posts/${scheduledId.toHexString()}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        status: 'published',
+        externalUrl: 'https://www.instagram.com/reel/abc123/',
+        externalPostId: 'ig-abc123',
+      }),
+    })
+
+    expect(pubRes.status).toBe(200)
+    const pubJson = (await pubRes.json()) as {
+      post: {
+        status: string
+        publishedAt: string | null
+        externalUrl: string | null
+        approvedByUserId: string | null
+      }
+    }
+
+    expect(pubJson.post.status).toBe('published')
+    expect(pubJson.post.publishedAt).toBeTruthy()
+    expect(pubJson.post.externalUrl).toBe('https://www.instagram.com/reel/abc123/')
+    expect(pubJson.post.approvedByUserId).toBe('user-founder')
+    expect(syncCalls).toHaveLength(1)
+
+    const recRes = await app.request(`/posts/${failedId.toHexString()}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        status: 'published',
+        externalUrl: 'https://x.com/cerin/status/999',
+      }),
+    })
+
+    expect(recRes.status).toBe(200)
+    const recJson = (await recRes.json()) as {
+      post: { status: string; lastError: string | null; publishOutcomeUncertain: boolean }
+    }
+
+    expect(recJson.post.status).toBe('published')
+    expect(recJson.post.lastError).toBeNull()
+    expect(recJson.post.publishOutcomeUncertain).toBe(false)
+  })
+
+  test('Rejects marking an unapproved post as published or tampering with content while marking published', async () => {
+    const { app, store } = createHarness({ asBot: true })
+    const now = new Date('2026-12-03T01:00:00.000Z')
+    const pendingId = new ObjectId()
+    const approvedId = new ObjectId()
+
+    store.set(pendingId.toHexString(), {
+      _id: pendingId,
+      teamId: 'team-1',
+      channel: 'instagram',
+      format: 'post',
+      title: 'Not approved yet',
+      status: 'pending_approval',
+      createdAt: now,
+      updatedAt: now,
+    })
+    store.set(approvedId.toHexString(), {
+      _id: approvedId,
+      teamId: 'team-1',
+      channel: 'instagram',
+      format: 'post',
+      title: 'Approved copy',
+      status: 'scheduled',
+      approvedByUserId: 'user-founder',
+      approvedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    const unapprovedRes = await app.request(`/posts/${pendingId.toHexString()}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'published', externalUrl: 'https://instagram.com/p/1' }),
+    })
+
+    expect(unapprovedRes.status).toBe(409)
+    expect(((await unapprovedRes.json()) as { error?: string }).error).toBe('post_not_approved')
+
+    const tamperRes = await app.request(`/posts/${approvedId.toHexString()}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        status: 'published',
+        title: 'Sneaky unapproved rewrite',
+        externalUrl: 'https://instagram.com/p/2',
+      }),
+    })
+
+    expect(tamperRes.status).toBe(409)
+    expect(((await tamperRes.json()) as { error?: string }).error).toBe(
+      'cannot_edit_while_publishing',
+    )
+    expect(store.get(approvedId.toHexString())?.status).toBe('scheduled')
   })
 })

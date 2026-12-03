@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
 import { Check, Loader2, Send } from 'lucide-react'
+import { useRef } from 'react'
 
 import { api, isNotFound, isRouteMissing, parseAtlasError } from '../../api'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
-import { approvePrompt } from '../outputs/feedActions'
+import { approvePrompt, publishPrompt } from '../outputs/feedActions'
 import { SendToBotButton } from '../outputs/FeedButtons'
 
 import { isMongoObjectId } from './studioModel'
@@ -82,6 +83,8 @@ function DirectApproveButton({
   scheduledAt: string
   onRefreshDashboard?: () => Promise<void>
 }) {
+  // isPending only renders after the click, so a second click before then would approve twice.
+  const lockedRef = useRef(false)
   const approve = useMutation({
     mutationFn: () => api.atlasApproveSocialPost(teamId, item.id, { scheduledAt }),
     onSuccess: () => {
@@ -90,7 +93,10 @@ function DirectApproveButton({
     },
     onError: (err) => {
       if (botApproves(err)) act(approvePrompt(item), { send: true })
-      else toast.apiError(t('Couldn’t approve post'), err)
+      else {
+        lockedRef.current = false
+        toast.apiError(t('Couldn’t approve post'), err)
+      }
     },
   })
   const settled = approve.isSuccess || (approve.isError && botApproves(approve.error))
@@ -103,7 +109,9 @@ function DirectApproveButton({
       disabled={approve.isPending || settled}
       onClick={(event: MouseEvent) => {
         event.stopPropagation()
-        if (!approve.isPending && !settled) approve.mutate()
+        if (lockedRef.current || approve.isPending || settled) return
+        lockedRef.current = true
+        approve.mutate()
       }}
     >
       {approve.isPending ? (
@@ -116,43 +124,54 @@ function DirectApproveButton({
   )
 }
 
-function publisherMissing(err: unknown): boolean {
-  return parseAtlasError(err).code === 'social_publisher_not_configured'
+/** No publisher, a post the backend does not hold, or no route: the Bot publishes it itself. */
+function botPublishes(err: unknown): boolean {
+  return (
+    parseAtlasError(err).code === 'social_publisher_not_configured' ||
+    isNotFound(err) ||
+    isRouteMissing(err)
+  )
 }
 
 /** Publishes a stored, scheduled post now instead of waiting for its slot, or retries a failed one. */
 export function PublishNowButton({
   item,
+  act,
   teamId,
   retry = false,
   onRefreshDashboard,
 }: {
   item: DashboardFeedItem
+  act: OpenAgentChat
   teamId: string
   retry?: boolean
   onRefreshDashboard?: () => Promise<void>
 }) {
+  // isPending only renders after the click, so a second click before then would publish twice.
+  const lockedRef = useRef(false)
   const publish = useMutation({
     mutationFn: () => api.atlasPublishSocialPost(teamId, item.id),
     onSuccess: (result) => {
       if (result.published) toast.success(t('Published'))
-      else
+      else {
+        lockedRef.current = false
         toast.error(
           t('Couldn’t publish post'),
           result.post.lastError || t('The channel could not publish this post right now.'),
         )
+      }
       void onRefreshDashboard?.()
     },
     onError: (err) => {
-      if (publisherMissing(err))
-        toast.error(
-          t('Connect a social channel first'),
-          t('Ask your Growth Bot to connect this channel before publishing.'),
-        )
-      else toast.apiError(t('Couldn’t publish post'), err)
+      if (botPublishes(err)) act(publishPrompt(item), { send: true })
+      else {
+        lockedRef.current = false
+        toast.apiError(t('Couldn’t publish post'), err)
+      }
     },
   })
   const published = publish.data?.published === true
+  const settled = published || (publish.isError && botPublishes(publish.error))
   const idle = retry ? t('Retry publish') : t('Publish now')
 
   return (
@@ -160,9 +179,11 @@ export function PublishNowButton({
       size="sm"
       variant="secondary"
       className="flex-1"
-      disabled={publish.isPending || published}
+      disabled={publish.isPending || settled}
       onClick={() => {
-        if (!publish.isPending && !published) publish.mutate()
+        if (lockedRef.current || publish.isPending || settled) return
+        lockedRef.current = true
+        publish.mutate()
       }}
     >
       {publish.isPending ? (
