@@ -1,15 +1,10 @@
 import clsx from 'clsx'
-import { ArrowUpRight, Check, Pencil, Sparkles, Wand2 } from 'lucide-react'
+import { ArrowUpRight, Pencil, Sparkles, Wand2 } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
 import { ASPECT_CLASSES, fullStamp, itemDate, mediaAspect } from '../outputs/calendarModel'
-import {
-  approvePrompt,
-  editPrompt,
-  remixHookPrompt,
-  stealStructurePrompt,
-} from '../outputs/feedActions'
+import { editPrompt, remixHookPrompt, stealStructurePrompt } from '../outputs/feedActions'
 import { SendToBotButton } from '../outputs/FeedButtons'
 import { MediaCover, MediaMeta, PlatformBadge } from '../outputs/MediaCover'
 import {
@@ -22,9 +17,11 @@ import {
 } from '../outputs/outputFormat'
 import { ExternalLink, Pill } from '../outputs/Pill'
 
-import { hostOf, isTextOnly, metricLabel, outlier } from './studioModel'
+import { hostOf, isMongoObjectId, isTextOnly, metricLabel, outlier } from './studioModel'
+import { ApproveScheduleButton, PublishNowButton } from './StudioPostActions'
 
 import type { StudioEntry } from './studioModel'
+import type { StudioPostBackend } from './StudioPostActions'
 import type { DashboardFeedItem, OpenAgentChat } from '../schema'
 import type { ReactNode } from 'react'
 
@@ -79,10 +76,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function StudioInspector({
   entry,
   onAction,
+  ...backend
 }: {
   entry: StudioEntry | null
   onAction: (entry: StudioEntry) => OpenAgentChat
-}) {
+} & StudioPostBackend) {
   return (
     <aside
       aria-label={t('Inspector')}
@@ -93,6 +91,7 @@ export function StudioInspector({
           key={`${entry.panel.id}:${entry.item.id}`}
           entry={entry}
           act={onAction(entry)}
+          backend={backend}
         />
       ) : (
         <p className="m-auto px-8 text-center text-[12.5px] text-tertiary">
@@ -103,7 +102,15 @@ export function StudioInspector({
   )
 }
 
-function InspectorBody({ entry, act }: { entry: StudioEntry; act: OpenAgentChat }) {
+function InspectorBody({
+  entry,
+  act,
+  backend,
+}: {
+  entry: StudioEntry
+  act: OpenAgentChat
+  backend: StudioPostBackend
+}) {
   const { item } = entry
   const status = feedStatus(item.status)
   const date = itemDate(item)
@@ -143,7 +150,7 @@ function InspectorBody({ entry, act }: { entry: StudioEntry; act: OpenAgentChat 
         </dl>
       </div>
       <div className="flex flex-wrap gap-2 border-t border-line-control/70 p-4">
-        <Actions entry={entry} act={act} href={href} />
+        <Actions entry={entry} act={act} href={href} backend={backend} />
       </div>
     </>
   )
@@ -153,12 +160,16 @@ function Actions({
   entry,
   act,
   href,
+  backend,
 }: {
   entry: StudioEntry
   act: OpenAgentChat
   href: string | null
+  backend: StudioPostBackend
 }) {
   const { item } = entry
+  const { teamId, onRefreshDashboard } = backend
+  const status = item.status?.toLowerCase()
   const source = href && (
     <ExternalLink href={href} className={LINK_BUTTON}>
       <ArrowUpRight aria-hidden className="size-3.5" />
@@ -169,15 +180,7 @@ function Actions({
   if (needsSignOff(item.status))
     return (
       <>
-        <SendToBotButton
-          variant="primary"
-          prompt={() => approvePrompt(item)}
-          onAction={act}
-          icon={<Check className="size-3.5" />}
-          className="flex-1"
-        >
-          {t('Approve & schedule')}
-        </SendToBotButton>
+        <ApproveScheduleButton item={item} act={act} {...backend} />
         <Button
           size="sm"
           variant="secondary"
@@ -204,7 +207,7 @@ function Actions({
         {source}
       </>
     )
-  if (entry.source === 'top' || item.status?.toLowerCase() === 'published')
+  if (entry.source === 'top' || status === 'published')
     return (
       <>
         <SendToBotButton
@@ -231,7 +234,16 @@ function Actions({
         <Pencil className="size-3.5" />
         {t('Edit with Bot')}
       </Button>
-      {source}
+      {teamId && isMongoObjectId(item.id) && (status === 'scheduled' || status === 'failed') ? (
+        <PublishNowButton
+          item={item}
+          teamId={teamId}
+          retry={status === 'failed'}
+          onRefreshDashboard={onRefreshDashboard}
+        />
+      ) : (
+        source
+      )}
     </>
   )
 }

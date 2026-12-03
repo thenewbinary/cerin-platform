@@ -22,6 +22,7 @@ import { StudioTopStrip } from './StudioTopStrip'
 import { TopVideosSurface } from './TopVideosSurface'
 
 import type { StudioEntry, StudioTab } from './studioModel'
+import type { StudioPostBackend } from './StudioPostActions'
 import type { DashboardPanel, OpenAgentChat } from '../schema'
 
 type Props = {
@@ -31,7 +32,7 @@ type Props = {
   onAskBotUpdate: (panel: DashboardPanel) => void
   /** Fixed in tests; otherwise now. */
   today?: Date
-}
+} & StudioPostBackend
 
 /**
  * A Custom Page of social panels laid out as one studio: tabs across the top,
@@ -43,6 +44,8 @@ export function SocialStudioView({
   onOpenAgentChat,
   onAskBotUpdate,
   today,
+  teamId,
+  onRefreshDashboard,
 }: Props) {
   const data = studioData(panels)
   const tabs = studioTabs(data)
@@ -100,7 +103,12 @@ export function SocialStudioView({
               onViewAll={() => setTab('top')}
             />
           </div>
-          <StudioInspector entry={selected} onAction={act} />
+          <StudioInspector
+            entry={selected}
+            onAction={act}
+            teamId={teamId}
+            onRefreshDashboard={onRefreshDashboard}
+          />
         </div>
       </Tabs.Panel>
       <Tabs.Panel value="top" className="flex min-h-0 flex-1 flex-col outline-none">

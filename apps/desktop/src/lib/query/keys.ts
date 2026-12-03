@@ -67,6 +67,7 @@ export const queryKeys = {
     [...queryKeys.memoryScope(teamId, scope), state] as const,
   webhooks: (teamId: string) => [...queryKeys.team(teamId), 'webhooks'] as const,
   businessContext: (teamId: string) => [...queryKeys.team(teamId), 'business-context'] as const,
+  growthOverview: (teamId: string) => [...queryKeys.team(teamId), 'growth-overview'] as const,
   grafanaInstances: (teamId: string) => [...queryKeys.team(teamId), 'grafana'] as const,
   /** Under `grafanaInstances`, so refreshing the bindings refreshes what was read through them. */
   grafana: (teamId: string, instanceId: string, ...rest: string[]) =>

@@ -21,6 +21,7 @@ import { localTerminalChannels } from './channels-local-terminal'
 import { monitoringChannels } from './channels-monitoring'
 import { posthogChannels } from './channels-posthog'
 import { teamChannels } from './channels-team'
+import { socialGrowthChannels } from './channels-social-growth'
 import { vaultChannels } from './channels-vault'
 import { webhooksChannels } from './channels-webhooks'
 import { browserProfileChannels } from './browser-profiles/channels'
@@ -46,6 +47,7 @@ const channels = {
   ...instructionsChannels,
   ...webhooksChannels,
   ...businessContextChannels,
+  ...socialGrowthChannels,
   ...deviceChannels,
   ...boxChannels,
   ...vaultChannels,

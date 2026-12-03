@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n/index.ts'
+import { onDashboardsChanged } from '../dashboardEvents'
 
 import { useDetailRefresh } from './useDetailRefresh'
 
@@ -21,6 +22,84 @@ type Args = {
   onDashboardsChange?: (dashboards: { id: string; name: string }[]) => void
 }
 
+/** Fetches the team's dashboards; only the newest request counted by `seq` applies its result. */
+function requestLatestList(
+  teamId: string,
+  seq: { current: number },
+  cancelled: () => boolean,
+  apply: (list: CerinDashboard[]) => void,
+  settled: () => void,
+) {
+  const mine = ++seq.current
+  const latest = () => !cancelled() && mine === seq.current
+
+  api
+    .dashboardsList(teamId)
+    .then((list) => latest() && apply(list))
+    .catch((err: unknown) => latest() && toast.apiError(t('Could not load dashboards'), err))
+    .finally(() => latest() && settled())
+}
+
+// Load dashboards for the team — the list page's rows and the breadcrumb
+// switcher's options. Loading is only surfaced while the list page shows.
+function useDashboardList(
+  teamId: string,
+  refreshKey: number,
+  selectedIdRef: { current: string | null },
+  setLoad: (v: boolean) => void,
+) {
+  const [dashboards, setDashboards] = useState<CerinDashboard[]>([])
+  // Gates list reporting until the first load settles, so a stale cache from a
+  // previous mount isn't clobbered by the initial empty state.
+  const listLoadedRef = useRef(false)
+  const listSeq = useRef(0)
+  const applyList = useCallback((list: CerinDashboard[]) => {
+    listLoadedRef.current = true
+    setDashboards(list)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const listOwnsLoading = selectedIdRef.current === null
+
+    if (listOwnsLoading) setLoad(true)
+    requestLatestList(
+      teamId,
+      listSeq,
+      () => cancelled,
+      applyList,
+      () => listOwnsLoading && selectedIdRef.current === null && setLoad(false),
+    )
+
+    return () => {
+      cancelled = true
+    }
+  }, [teamId, refreshKey, selectedIdRef, setLoad, applyList])
+
+  // A dashboard made elsewhere (Brand Kit quick setup) joins the list quietly, without
+  // the loading state, since this view stays mounted behind Settings. Superseding
+  // the team load also takes over clearing its loading state.
+  useEffect(() => {
+    let cancelled = false
+    const unsubscribe = onDashboardsChanged(teamId, () =>
+      requestLatestList(
+        teamId,
+        listSeq,
+        () => cancelled,
+        applyList,
+        () => selectedIdRef.current === null && setLoad(false),
+      ),
+    )
+
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [teamId, selectedIdRef, setLoad, applyList])
+
+  return { dashboards, setDashboards, listLoadedRef }
+}
+
 export function useDashboardData({
   teamId,
   viewRange,
@@ -31,7 +110,6 @@ export function useDashboardData({
   onDashboardOpened,
   onDashboardsChange,
 }: Args) {
-  const [dashboards, setDashboards] = useState<CerinDashboard[]>([])
   const [detail, setDetail] = useState<CerinDashboardDetail | null>(null)
   const [detailError, setDetailError] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -53,10 +131,6 @@ export function useDashboardData({
   useEffect(() => {
     selectedIdRef.current = selectedId
   }, [selectedId])
-  // Gates list reporting until the first load settles, so a stale cache from a
-  // previous mount isn't clobbered by the initial empty state.
-  const listLoadedRef = useRef(false)
-
   const setLoad = useCallback(
     (v: boolean) => {
       setLoading(v)
@@ -65,29 +139,12 @@ export function useDashboardData({
     [onLoading],
   )
 
-  // Load dashboards for the team — the list page's rows and the breadcrumb
-  // switcher's options. Loading is only surfaced while the list page shows.
-  useEffect(() => {
-    let cancelled = false
-    const listOwnsLoading = selectedIdRef.current === null
-
-    if (listOwnsLoading) setLoad(true)
-    api
-      .dashboardsList(teamId)
-      .then((list) => {
-        if (cancelled) return
-        listLoadedRef.current = true
-        setDashboards(list)
-      })
-      .catch((err: unknown) => !cancelled && toast.apiError(t('Could not load dashboards'), err))
-      .finally(() => {
-        if (!cancelled && listOwnsLoading && selectedIdRef.current === null) setLoad(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [teamId, refreshKey, setLoad])
+  const { dashboards, setDashboards, listLoadedRef } = useDashboardList(
+    teamId,
+    refreshKey,
+    selectedIdRef,
+    setLoad,
+  )
 
   // Refine a deep-linked placeholder name once the list knows the open
   // dashboard. Never closes it — an id the list doesn't know yet (a
@@ -104,7 +161,7 @@ export function useDashboardData({
   useEffect(() => {
     if (!onDashboardsChange || !listLoadedRef.current) return
     onDashboardsChange(dashboards.map((d) => ({ id: d.id, name: d.name })))
-  }, [dashboards, onDashboardsChange])
+  }, [dashboards, onDashboardsChange, listLoadedRef])
 
   // Load the selected dashboard's detail (dashboard + panels + snapshots).
   // `silent` polls without flipping the global loading state or toasting.
@@ -191,7 +248,7 @@ export function useDashboardData({
     return () => {
       cancelled = true
     }
-  }, [selectedId, loadDetail, setLoad])
+  }, [selectedId, loadDetail, setLoad, listLoadedRef])
 
   const live = useDetailRefresh({ detail, selectedId, refreshKey, loadDetail })
 

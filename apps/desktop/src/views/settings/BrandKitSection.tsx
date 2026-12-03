@@ -22,8 +22,10 @@ import {
   unsavedDrafts,
 } from './brandKit'
 import { BrandKitExtractBar } from './BrandKitExtractBar'
+import { QuickSetupBanner } from './BrandKitQuickSetup'
 import { BusinessContextPanel } from './BusinessContextPanel'
 import { LoadFailed } from './shared'
+import { useBrandKitQuickSetup } from './useBrandKitQuickSetup'
 
 import type { BrandSection } from './BrandBoard'
 import type { BrandKitDraft } from './brandKit'
@@ -33,7 +35,13 @@ import type { BusinessContextRecord } from '../../types/business-context'
 type Tab = 'board' | 'context'
 
 /** The team's company profile, brand kit and voice, which every Bot on the team writes with. */
-export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
+export function BrandKitSection({
+  team,
+  onOpenAgentChat,
+}: {
+  team: AtlasTeam | undefined
+  onOpenAgentChat?: (prompt: string, options?: { send?: boolean }) => void
+}) {
   const teamId = team?.id ?? ''
   const query = useQuery({ ...businessContextQuery(teamId), enabled: Boolean(teamId) })
   const queryClient = useQueryClient()
@@ -91,6 +99,17 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
   }
   const update = (patch: Partial<BrandKitDraft>) => edit((current) => ({ ...current, ...patch }))
   const inspect = (section: BrandSection) => setInspector({ open: true, section })
+  // `unsavedDrafts` holds the latest edited draft, including edits typed while setup ran;
+  // the new kit only fills what those edits left blank.
+  const quickSetup = useBrandKitQuickSetup(teamId, (context) => {
+    const mine = unsavedDrafts.get(teamId)
+    const next = mine ? keepEdits(mine, context) : toDraft(context)
+
+    setBase(context)
+    setDraft(next)
+    if (mine && isDirty(next, context)) unsavedDrafts.set(teamId, next)
+    else unsavedDrafts.delete(teamId)
+  })
 
   // Only fills the form: nothing is stored until the user reviews it and saves.
   const extract = useMutation({
@@ -196,8 +215,16 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
               extractedFrom={base?.extractedFromUrl}
               extractedAt={base?.extractedAt}
               onExtract={(url) => extract.mutate(url)}
+              onQuickSetup={query.data.configured ? undefined : quickSetup.run}
+              settingUp={quickSetup.running}
             />
           </div>
+          {quickSetup.missionPrompt && (
+            <QuickSetupBanner
+              missionPrompt={quickSetup.missionPrompt}
+              onOpenAgentChat={onOpenAgentChat}
+            />
+          )}
           <div className="flex items-start">
             <div className="min-w-0 flex-1">
               <Tabs.Panel value="board" className="outline-none">
@@ -227,6 +254,13 @@ export function BrandKitSection({ team }: { team: AtlasTeam | undefined }) {
       )}
     </Tabs.Root>
   )
+}
+
+/** `mine` with its blanks filled from `context`; a website URL already typed is kept too. */
+function keepEdits(mine: BrandKitDraft, context: BusinessContextRecord): BrandKitDraft {
+  const merged = mergeExtractedDraft(mine, context)
+
+  return { ...merged, websiteUrl: mine.websiteUrl || merged.websiteUrl }
 }
 
 const PILL =

@@ -1,4 +1,4 @@
-import { Globe, Loader2, Wand2 } from 'lucide-react'
+import { Globe, Loader2, Rocket, Wand2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '../../components/ui/button'
@@ -13,6 +13,9 @@ type Props = {
   extractedFrom?: string
   extractedAt?: string
   onExtract: (url: string) => void
+  /** Offered only while the kit is empty: sets up the kit and a Social Studio from the URL. */
+  onQuickSetup?: (url: string) => void
+  settingUp?: boolean
 }
 
 /** Reads the company's website and fills in the form from it. */
@@ -22,9 +25,12 @@ export function BrandKitExtractBar({
   extractedFrom,
   extractedAt,
   onExtract,
+  onQuickSetup,
+  settingUp = false,
 }: Props) {
   const [url, setUrl] = useState(initialUrl)
-  const ready = url.trim().length >= 3 && !extracting
+  const busy = extracting || settingUp
+  const ready = url.trim().length >= 3 && !busy
   const submit = () => {
     if (ready) onExtract(url.trim())
   }
@@ -42,7 +48,7 @@ export function BrandKitExtractBar({
           placeholder="https://yourcompany.com"
           spellCheck={false}
           aria-label={t('Website URL')}
-          disabled={extracting}
+          disabled={busy}
           className={`${inputClasses} min-w-[12rem] flex-1`}
           onChange={(event) => setUrl(event.target.value)}
           onKeyDown={(event) => {
@@ -55,6 +61,7 @@ export function BrandKitExtractBar({
         <Button
           type="button"
           size="md"
+          variant={onQuickSetup ? 'secondary' : 'primary'}
           className="!h-10 w-44 justify-center"
           disabled={!ready}
           onClick={submit}
@@ -62,6 +69,24 @@ export function BrandKitExtractBar({
           {extracting ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />}
           {extracting ? t('Reading the site…') : t('Extract from URL')}
         </Button>
+        {onQuickSetup && (
+          <Button
+            type="button"
+            size="md"
+            className="!h-10 justify-center"
+            disabled={!ready}
+            onClick={() => {
+              if (ready) onQuickSetup(url.trim())
+            }}
+          >
+            {settingUp ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Rocket className="size-4" />
+            )}
+            {settingUp ? t('Setting up…') : t('Quick setup: Brand Kit + Social Studio')}
+          </Button>
+        )}
       </div>
       {extractedFrom && extractedAt && (
         <p className="mt-2 text-[12px] tabular-nums text-tertiary">

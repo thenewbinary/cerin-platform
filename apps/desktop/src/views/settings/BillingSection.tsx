@@ -20,6 +20,7 @@ import {
 import { blockedStart, boxRows, planDetail, renewal, statusTone } from './billingPresentation'
 import { BOX_PLANS } from './boxPresentation'
 import { BoxUsageChart } from './BoxUsageChart'
+import { GrowthOverviewCard } from './GrowthOverviewCard'
 import { LoadFailed, SectionHeader } from './shared'
 import { useAdminName } from './useAdminName'
 import { useAgentDevices } from './useAgentDevices'
@@ -219,6 +220,7 @@ export function BillingSection({ teamId, isAdmin }: { teamId: string; isAdmin: b
           title={t('Billing')}
           description={t("Your team's computer plan, billed monthly.")}
         />
+        <GrowthOverviewCard teamId={teamId} />
         <FreeCreditCards teamId={teamId} isAdmin={isAdmin} />
         {!usage &&
           (failed ? (

@@ -30,6 +30,7 @@ import { sidebarGesturesApi } from './preload-parts/api-sidebar-gestures'
 import { signInSessionsApi } from './preload-parts/api-sign-in-sessions'
 import { teamApi } from './preload-parts/api-team'
 import { teamOAuthApi } from './preload-parts/api-team-oauth'
+import { socialGrowthApi } from './preload-parts/api-social-growth'
 import { vaultApi } from './preload-parts/api-vault'
 import { voiceApi } from './preload-parts/api-voice'
 import { vpsApi } from './preload-parts/api-vps'
@@ -69,6 +70,7 @@ const api = {
   ...instructionsApi,
   ...webhooksApi,
   ...businessContextApi,
+  ...socialGrowthApi,
   ...browserExtensionsApi,
   ...browserProfilesApi,
   ...vaultApi,
