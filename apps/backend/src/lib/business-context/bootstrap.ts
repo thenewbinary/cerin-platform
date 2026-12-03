@@ -1,13 +1,12 @@
 import { z } from 'zod'
 
+import { socialChannelSchema } from '@/models/social-posts'
+
 import type { BusinessContextInput, BusinessContextRecord } from '@/models/business-context'
 
 export const bootstrapBusinessSchema = z.object({
   url: z.string().trim().min(3).max(500),
-  channels: z
-    .array(z.enum(['tiktok', 'instagram', 'twitter', 'linkedin', 'youtube', 'facebook']))
-    .max(6)
-    .optional(),
+  channels: z.array(socialChannelSchema).max(12).optional(),
   createSocialDashboard: z.boolean().default(true),
   dashboardName: z.string().trim().min(1).max(200).optional(),
 })
@@ -45,6 +44,38 @@ export function mergeDraftIntoExisting(
     competitors: existing.competitors,
     assets: preferList(existing.assets, draft.assets),
   }
+}
+
+function assignDotted(target: Record<string, unknown>, prefix: string, obj: object): void {
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    if (value !== undefined) target[`${prefix}.${key}`] = value
+  }
+}
+
+/**
+ * Builds an atomic MongoDB dotted-path `$set` document for partial updates so concurrent
+ * PATCH requests to sibling nested fields (e.g. `brandKit.colors.primary` and `brandKit.fonts.body`)
+ * never overwrite each other.
+ */
+export function buildBusinessContextPatchSet(patch: BusinessContextInput): Record<string, unknown> {
+  const set: Record<string, unknown> = {}
+
+  for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
+    if (value !== undefined && key !== 'icp' && key !== 'brandKit') set[key] = value
+  }
+  if (patch.icp) assignDotted(set, 'icp', patch.icp)
+  if (patch.brandKit) {
+    for (const [key, value] of Object.entries(patch.brandKit as Record<string, unknown>)) {
+      if (value === undefined) continue
+      if ((key === 'colors' || key === 'fonts') && typeof value === 'object' && value !== null) {
+        assignDotted(set, `brandKit.${key}`, value)
+      } else {
+        set[`brandKit.${key}`] = value
+      }
+    }
+  }
+
+  return set
 }
 
 /** Builds a concrete first-run Growth Bot kickoff prompt grounded in the bootstrapped Brand Kit. */

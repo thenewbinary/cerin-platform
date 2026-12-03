@@ -105,13 +105,16 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
     method: 'POST',
     path: /^\/model-router\/v1\/(?:chat\/completions|responses|messages)$/u,
   },
-  // Shared Business Context & Brand Kit: Bots read, update, and extract brand context.
+  // Shared Business Context & Brand Kit: Bots read, update, deep-merge, extract, and bootstrap.
   { method: 'GET', path: /^\/business-context$/u },
   { method: 'PUT', path: /^\/business-context$/u },
+  { method: 'PATCH', path: /^\/business-context$/u },
   { method: 'POST', path: /^\/business-context\/extract$/u },
-  // Growth tools proxy (social intelligence & Phonic outbound voice calls).
-  { method: 'GET', path: /^\/growth-tools\/(?:status|social-intel)$/u },
+  { method: 'POST', path: /^\/business-context\/bootstrap$/u },
+  // Growth tools proxy: social intel, overview, Phonic voice, and full Treg + Opencommerce rails.
+  { method: 'GET', path: /^\/growth-tools\/(?:status|overview|social-intel)$/u },
   { method: 'POST', path: /^\/growth-tools\/voice\/outbound-call$/u },
+  { method: '*', path: /^\/growth-tools\/(?:treg|opencommerce)\//u },
   // Social Publishing Engine: Bots read, draft, update copy/metrics, and sync dashboards.
   // Approval, rejection, publishing, and deletion remain strictly human-only.
   { method: 'GET', path: /^\/social\/posts$/u },

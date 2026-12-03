@@ -15,6 +15,7 @@ const TAB_LABELS: Record<StudioTab, () => string> = {
   top: () => t('Top Videos'),
   inbox: () => t('Inbox'),
   brief: () => t('Brief & Channels'),
+  analytics: () => t('Analytics'),
 }
 
 const TAB =

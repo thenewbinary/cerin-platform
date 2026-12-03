@@ -111,7 +111,7 @@ export type DashboardFeedItem = {
   url?: string
   mediaUrl?: string
   tags?: string[]
-  format?: 'reel' | 'tiktok' | 'short' | 'carousel' | 'thread' | 'post'
+  format?: string // reel, carousel, thread, newsletter, or any other lowercase slug
   aspectRatio?: '9:16' | '4:5' | '16:9' | '1:1'
   durationSec?: number
   slideCount?: number

@@ -717,4 +717,52 @@ describe('social-posts security, concurrency, and approval invariants', () => {
     )
     expect(store.get(approvedId.toHexString())?.status).toBe('scheduled')
   })
+
+  test('Supports open platforms, formats, multi-slide mediaUrls, and local Computer assetPaths', async () => {
+    const { app } = createHarness({ asBot: true })
+    const created = await app.request('/posts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'Threads',
+        format: 'newsletter',
+        title: 'Behind the build',
+        mediaUrls: ['https://cdn.northwind.studio/s1.png', 'https://cdn.northwind.studio/s2.png'],
+        assetPaths: ['/workspace/renders/slide-1.png', '/workspace/renders/slide-2.png'],
+      }),
+    })
+
+    expect(created.status).toBe(201)
+    const { post } = (await created.json()) as {
+      post: { channel: string; format: string; mediaUrls: string[]; assetPaths: string[] }
+    }
+
+    expect(post.channel).toBe('threads')
+    expect(post.format).toBe('newsletter')
+    expect(post.mediaUrls).toHaveLength(2)
+    expect(post.assetPaths).toEqual([
+      '/workspace/renders/slide-1.png',
+      '/workspace/renders/slide-2.png',
+    ])
+
+    const now = new Date('2026-12-03T01:00:00.000Z')
+    const projected = projectSocialPostsToPanels([
+      {
+        _id: new ObjectId(),
+        teamId: 'team-1',
+        channel: 'bluesky',
+        format: 'story',
+        title: 'Carousel preview',
+        status: 'scheduled',
+        mediaUrls: ['https://cdn.northwind.studio/c1.png', 'https://cdn.northwind.studio/c2.png'],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+
+    if (projected.calendar.kind === 'feed') {
+      expect(projected.calendar.items[0]?.mediaUrl).toBe('https://cdn.northwind.studio/c1.png')
+      expect(projected.calendar.items[0]?.slideCount).toBe(2)
+    }
+  })
 })

@@ -92,7 +92,7 @@ const feedOutput = z.object({
         metrics: z.record(z.union([z.string().max(80), z.number().finite()])).optional(),
         url: z.string().max(500).optional(),
         mediaUrl: z.string().max(500).optional(),
-        format: z.enum(['reel', 'tiktok', 'short', 'carousel', 'thread', 'post']).optional(),
+        format: z.string().trim().min(1).max(40).optional(),
         aspectRatio: z.enum(['9:16', '4:5', '16:9', '1:1']).optional(),
         durationSec: z.number().int().min(0).max(36_000).optional(),
         slideCount: z.number().int().min(1).max(100).optional(),

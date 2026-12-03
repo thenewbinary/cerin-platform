@@ -3,20 +3,29 @@
 
 import { t } from '../../i18n/index.ts'
 
-import type { DashboardBriefTone, DashboardFeedItem, DashboardStatusListItem } from '../schema'
+import type { DashboardBriefTone, DashboardStatusListItem } from '../schema'
 
-const FORMAT_LABELS: Record<NonNullable<DashboardFeedItem['format']>, () => string> = {
+/** A table entry by key, never one inherited from Object.prototype ('constructor', '__proto__'). */
+const own = <T>(table: Record<string, T>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined
+
+const FORMAT_LABELS: Record<string, () => string> = {
   reel: () => t('Reel'),
   tiktok: () => 'TikTok',
   short: () => t('Short'),
   carousel: () => t('Carousel'),
   thread: () => t('Thread'),
   post: () => t('Post'),
+  story: () => t('Story'),
+  newsletter: () => t('Newsletter'),
+  article: () => t('Article'),
+  video: () => t('Video'),
+  poll: () => t('Poll'),
 }
 
-/** A post's format in the app's language: "Carousel", not `carousel`. */
-export const formatLabel = (format: NonNullable<DashboardFeedItem['format']>) =>
-  FORMAT_LABELS[format]()
+/** A post's format in the app's language: "Carousel", not `carousel`. Unknown formats keep their own words. */
+export const formatLabel = (format: string) =>
+  own(FORMAT_LABELS, format.toLowerCase())?.() ?? format
 
 /** Only web links leave the app: the main window hands every _blank navigation
  *  to shell.openExternal, so a reported URL must not carry another scheme. */
@@ -91,6 +100,14 @@ const PLATFORMS: Record<string, string> = {
   linkedin: 'LinkedIn',
   youtube: 'YouTube',
   yt: 'YouTube',
+  threads: 'Threads',
+  bluesky: 'Bluesky',
+  bsky: 'Bluesky',
+  substack: 'Substack',
+  reddit: 'Reddit',
+  pinterest: 'Pinterest',
+  facebook: 'Facebook',
+  producthunt: 'Product Hunt',
 }
 
 /** A channel as people name it: "twitter" and "x" are both X. Unknown channels keep their own words. */
@@ -99,10 +116,10 @@ export function platformLabel(channel: string | undefined): string | null {
 
   if (!raw) return null
 
-  return PLATFORMS[raw.toLowerCase().replace(/[\s_-]/g, '')] ?? raw
+  return own(PLATFORMS, raw.toLowerCase().replace(/[\s_-]/g, '')) ?? raw
 }
 
-const FEED_STATUSES: Partial<Record<string, { label: () => string; tone: Tone }>> = {
+const FEED_STATUSES: Record<string, { label: () => string; tone: Tone }> = {
   pending_approval: { label: () => t('Needs sign-off'), tone: 'attention' },
   needs_sign_off: { label: () => t('Needs sign-off'), tone: 'attention' },
   scheduled: { label: () => t('Scheduled'), tone: 'neutral' },
@@ -123,7 +140,7 @@ export function feedStatus(status: string | undefined): { label: string; tone: T
   const raw = status?.trim()
 
   if (!raw) return null
-  const known = FEED_STATUSES[raw.toLowerCase()]
+  const known = own(FEED_STATUSES, raw.toLowerCase())
 
   if (known) return { label: known.label(), tone: known.tone }
   const words = raw.replace(/[_-]+/g, ' ')

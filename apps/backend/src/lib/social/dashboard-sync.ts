@@ -35,6 +35,11 @@ function compactMetricMap(post: SocialPostRecord): Record<string, number> | unde
 }
 
 function toFeedItem(post: SocialPostRecord): DashboardFeedItem {
+  const coverMediaUrl = post.mediaUrl ?? post.mediaUrls?.[0]
+  const slideCount =
+    post.slideCount ??
+    (post.mediaUrls && post.mediaUrls.length > 1 ? post.mediaUrls.length : undefined)
+
   return {
     id: post._id.toHexString(),
     title: post.title,
@@ -44,12 +49,12 @@ function toFeedItem(post: SocialPostRecord): DashboardFeedItem {
     ...(post.scheduledAt ? { scheduledAt: post.scheduledAt.toISOString() } : {}),
     ...(post.publishedAt ? { publishedAt: post.publishedAt.toISOString() } : {}),
     ...(post.externalUrl ? { url: post.externalUrl } : {}),
-    ...(post.mediaUrl ? { mediaUrl: post.mediaUrl } : {}),
+    ...(coverMediaUrl ? { mediaUrl: coverMediaUrl } : {}),
     ...(post.tags?.length ? { tags: post.tags } : {}),
     format: post.format,
     ...(post.aspectRatio ? { aspectRatio: post.aspectRatio } : {}),
     ...(post.durationSec ? { durationSec: post.durationSec } : {}),
-    ...(post.slideCount ? { slideCount: post.slideCount } : {}),
+    ...(slideCount ? { slideCount } : {}),
     ...(post.outlierMultiplier !== undefined ? { outlierMultiplier: post.outlierMultiplier } : {}),
     ...(compactMetricMap(post) ? { metrics: compactMetricMap(post) } : {}),
   }

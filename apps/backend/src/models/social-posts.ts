@@ -18,16 +18,19 @@ const SAFE_HTTP_URL = z
     }
   }, 'URL must use http:// or https://')
 
-export const socialChannelSchema = z.enum([
-  'tiktok',
-  'instagram',
-  'twitter',
-  'linkedin',
-  'youtube',
-  'facebook',
-])
+export const socialChannelSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{0,39}$/u, 'Channel must be a lowercase slug.')
 
-export const socialFormatSchema = z.enum(['reel', 'tiktok', 'short', 'carousel', 'thread', 'post'])
+export const socialFormatSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{0,39}$/u, 'Format must be a lowercase slug.')
+
+const SAFE_ASSET_PATH = z.string().trim().min(1).max(500)
 
 export const socialAspectRatioSchema = z.enum(['9:16', '4:5', '16:9', '1:1'])
 
@@ -58,6 +61,8 @@ export const createSocialPostSchema = z.object({
   title: z.string().trim().min(1).max(300),
   body: z.string().trim().max(5000).optional(),
   mediaUrl: SAFE_HTTP_URL.optional(),
+  mediaUrls: z.array(SAFE_HTTP_URL).max(20).optional(),
+  assetPaths: z.array(SAFE_ASSET_PATH).max(20).optional(),
   durationSec: z.number().int().min(1).max(7200).optional(),
   slideCount: z.number().int().min(1).max(50).optional(),
   tags: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
@@ -74,6 +79,8 @@ export const updateSocialPostSchema = z.object({
   title: z.string().trim().min(1).max(300).optional(),
   body: z.string().trim().max(5000).optional(),
   mediaUrl: SAFE_HTTP_URL.nullable().optional(),
+  mediaUrls: z.array(SAFE_HTTP_URL).max(20).nullable().optional(),
+  assetPaths: z.array(SAFE_ASSET_PATH).max(20).nullable().optional(),
   durationSec: z.number().int().min(1).max(7200).nullable().optional(),
   slideCount: z.number().int().min(1).max(50).nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
@@ -110,6 +117,8 @@ export type SocialPostRecord = {
   title: string
   body?: string
   mediaUrl?: string
+  mediaUrls?: string[]
+  assetPaths?: string[]
   durationSec?: number
   slideCount?: number
   tags?: string[]

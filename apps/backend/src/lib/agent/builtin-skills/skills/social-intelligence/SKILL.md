@@ -9,9 +9,9 @@ Never draft social media posts in a vacuum. Run this skill before planning a con
 
 ## 1. Check Available Intelligence Rails
 
-Call `GET /teams/$TEAM_ID/growth-tools/status`:
+Call `GET /teams/$TEAM_ID/growth-tools/overview` (or `/status`):
 - **`socialIntel: true`** -> Use `GET /teams/$TEAM_ID/growth-tools/social-intel?path=<endpoint>&<params>` (server-side ScrapeCreators proxy; keys stay server-side).
-- **`treg: true`** -> Use Treg MCP/API for SEO, Crunchbase, competitor traffic, and extended social endpoints.
+- **`treg: true`** -> All Treg endpoints and tools are available through the server-side proxy at `/teams/$TEAM_ID/growth-tools/treg/<endpoint>` (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`; auth and billing are managed server-side) or via connected Treg MCP tools.
 
 Key `social-intel` endpoints:
 - X/Twitter posts: `path=/v1/twitter/user/tweets&handle=<handle>`
@@ -27,7 +27,7 @@ Key `social-intel` endpoints:
 For each competitor or niche leader (from `business-context.competitors`):
 1. Identify the **top 20% outlier posts** by engagement rate, saves, comments, or share ratio.
 2. Break down the **first 2 lines / first 3 seconds hook**, format (carousel, screenshot proof, contrarian take, founder demo, teardown thread), and why commenters reacted.
-3. Mine comment sections for verbatim buyer objections, feature requests, and phrasing -> save durable customer language back to `PUT /teams/$TEAM_ID/business-context`.
+3. Mine comment sections for verbatim buyer objections, feature requests, and phrasing -> save durable customer language back via `PATCH /teams/$TEAM_ID/business-context` (deep-merges safely without overwriting existing Brand Kit fields).
 
 ## 3. Report Live Findings to the Social Command Center
 

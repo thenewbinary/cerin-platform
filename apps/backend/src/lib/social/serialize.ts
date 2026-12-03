@@ -21,6 +21,8 @@ export function serializeSocialPost(post: SocialPostRecord) {
     title: post.title,
     body: post.body ?? null,
     mediaUrl: post.mediaUrl ?? null,
+    mediaUrls: post.mediaUrls ?? [],
+    assetPaths: post.assetPaths ?? [],
     durationSec: post.durationSec ?? null,
     slideCount: post.slideCount ?? null,
     tags: post.tags ?? [],
@@ -59,7 +61,13 @@ const METRICS_ONLY_FIELDS = [
   'externalUrl',
 ] as const
 
-const NULLABLE_REVIEWED_FIELDS = ['mediaUrl', 'durationSec', 'slideCount'] as const
+const NULLABLE_REVIEWED_FIELDS = [
+  'mediaUrl',
+  'mediaUrls',
+  'assetPaths',
+  'durationSec',
+  'slideCount',
+] as const
 
 function applyPublishedTransition(
   existing: Pick<SocialPostRecord, 'status' | 'approvedByUserId'>,
@@ -163,6 +171,8 @@ export function buildNewSocialPost(
     title: body.title,
     ...(body.body ? { body: body.body } : {}),
     ...(body.mediaUrl ? { mediaUrl: body.mediaUrl } : {}),
+    ...(body.mediaUrls?.length ? { mediaUrls: body.mediaUrls } : {}),
+    ...(body.assetPaths?.length ? { assetPaths: body.assetPaths } : {}),
     ...(body.durationSec ? { durationSec: body.durationSec } : {}),
     ...(body.slideCount ? { slideCount: body.slideCount } : {}),
     ...(body.tags ? { tags: body.tags } : {}),

@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { config } from '@/config'
 import {
   bootstrapBusinessSchema,
+  buildBusinessContextPatchSet,
   buildGrowthBotMissionPrompt,
   mergeDraftIntoExisting,
 } from '@/lib/business-context/bootstrap'
@@ -30,7 +31,7 @@ export type BusinessContextStore = {
   updateOne(
     filter: { teamId: string },
     update: {
-      $set: Partial<BusinessContextRecord>
+      $set: Record<string, unknown>
       $setOnInsert: { teamId: string; createdAt: Date }
     },
     options: { upsert: true },
@@ -76,6 +77,28 @@ export function createBusinessContextRoutes(overrides: BusinessContextRouteDeps 
       { teamId },
       {
         $set: { ...input, updatedBy: userId, updatedAt: now },
+        $setOnInsert: { teamId, createdAt: now },
+      },
+      { upsert: true },
+    )
+    const saved = await store.findOne({ teamId })
+
+    return c.json({ configured: Boolean(saved), context: saved })
+  })
+
+  /** Atomic dotted-path update so concurrent Bot PATCHes never overwrite sibling Brand Kit or ICP leaves. */
+  routes.patch('/', zv('json', businessContextInputSchema), async (c) => {
+    const teamId = c.get('teamId')
+    const userId = c.get('userId')
+    const patch = c.req.valid('json')
+    const now = deps.now()
+    const store = deps.collection()
+    const patchSet = buildBusinessContextPatchSet(patch)
+
+    await store.updateOne(
+      { teamId },
+      {
+        $set: { ...patchSet, updatedBy: userId, updatedAt: now },
         $setOnInsert: { teamId, createdAt: now },
       },
       { upsert: true },

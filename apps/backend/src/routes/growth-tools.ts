@@ -3,6 +3,14 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
+import {
+  forwardRailProxy,
+  mapProxyErrorStatus,
+  parseUpstreamJson,
+  PROXY_METHODS,
+  REQUEST_TIMEOUT_MS,
+  upstreamErrorSummary,
+} from '@/lib/growth-tools/proxy'
 import { readTeamCreditBalance } from '@/lib/model-router/team-credits'
 import { zv } from '@/lib/validate'
 import { teamBusinessContext } from '@/models/business-context'
@@ -11,7 +19,6 @@ import type { GrowthToolsConfig } from '@/config/growth-tools'
 import type { TeamCreditBalance } from '@/lib/model-router/team-credits'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
-const REQUEST_TIMEOUT_MS = 25_000
 const SAFE_SOCIAL_PATH = /^\/v[1-3]\/[a-z0-9/_-]+$/iu
 const E164_PHONE_RE = /^\+[1-9]\d{6,14}$/u
 
@@ -50,16 +57,6 @@ const defaultDeps = {
   readBusinessContext: (teamId: string) =>
     teamBusinessContext().findOne({ teamId }, { projection: { companyName: 1, websiteUrl: 1 } }),
   cloudProvider: detectCloudProvider,
-}
-
-async function parseUpstreamJson(response: Response): Promise<unknown> {
-  const text = await response.text().catch(() => '')
-
-  try {
-    return text ? (JSON.parse(text) as unknown) : {}
-  } catch {
-    return { raw: text.slice(0, 1000) }
-  }
 }
 
 export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
@@ -137,6 +134,7 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       response = await deps.fetchFn(upstreamUrl.toString(), {
         method: 'GET',
         headers: { 'x-api-key': cfg.apiKey, accept: 'application/json' },
+        redirect: 'error',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
     } catch {
@@ -147,14 +145,36 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
 
     if (!response.ok) {
       throw new AppError(
-        response.status === 404 ? 404 : 502,
+        mapProxyErrorStatus(response.status),
         'social_intel_failed',
-        `Social intelligence request failed (HTTP ${String(response.status)}).`,
+        `Social intelligence request failed (HTTP ${String(response.status)})${upstreamErrorSummary(payload)}`,
       )
     }
 
     return c.json(payload)
   })
+
+  /** Full pass-through Treg proxy: all tools/endpoints allowed; keys & billing stay server-side. */
+  routes.on([...PROXY_METHODS], '/treg/*', (c) =>
+    forwardRailProxy(c, {
+      railName: 'Treg',
+      errorPrefix: 'treg',
+      prefix: '/treg/',
+      cfg: deps.growthConfig().treg,
+      fetchFn: deps.fetchFn,
+    }),
+  )
+
+  /** Full pass-through Opencommerce proxy: all tools/endpoints allowed; keys & billing stay server-side. */
+  routes.on([...PROXY_METHODS], '/opencommerce/*', (c) =>
+    forwardRailProxy(c, {
+      railName: 'Opencommerce',
+      errorPrefix: 'opencommerce',
+      prefix: '/opencommerce/',
+      cfg: deps.growthConfig().openCommerce,
+      fetchFn: deps.fetchFn,
+    }),
+  )
 
   /** Outbound AI voice call proxy backed by Phonic.ai (`POST /v1/conversations/outbound_call`). */
   routes.post('/voice/outbound-call', zv('json', outboundCallSchema), async (c) => {
@@ -178,6 +198,7 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
           authorization: `Bearer ${cfg.apiKey}`,
           'content-type': 'application/json',
         },
+        redirect: 'error',
         body: JSON.stringify({
           to_phone_number: body.toPhoneNumber,
           ...(body.config ? { config: body.config } : {}),
@@ -193,9 +214,9 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
 
     if (!response.ok) {
       throw new AppError(
-        response.status === 400 || response.status === 422 ? 400 : 502,
+        mapProxyErrorStatus(response.status),
         'phonic_voice_failed',
-        `Outbound voice call failed (HTTP ${String(response.status)}).`,
+        `Outbound voice call failed (HTTP ${String(response.status)})${upstreamErrorSummary(payload)}`,
       )
     }
 

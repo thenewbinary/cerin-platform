@@ -2,7 +2,8 @@ import { teamBusinessContext } from '@/models/business-context'
 
 import type { BusinessContextInput } from '@/models/business-context'
 
-const MAX_PROMPT_CHARS = 2600
+const MAX_PROMPT_CHARS = 4500
+const MAX_OVERVIEW_CHARS = 900
 
 function brandKitLines(kit: BusinessContextInput['brandKit']): string[] {
   if (!kit) return []
@@ -20,6 +21,7 @@ function brandKitLines(kit: BusinessContextInput['brandKit']): string[] {
 
     out.push(`Brand fonts: heading ${heading}, body ${body}`)
   }
+  if (kit.logoUrl) out.push(`Logo URL: ${kit.logoUrl}`)
   if (kit.toneOfVoice?.length) out.push(`Tone of voice: ${kit.toneOfVoice.join(', ')}`)
   if (kit.visualStyle?.length) out.push(`Visual style: ${kit.visualStyle.join(', ')}`)
   if (kit.doSay?.length) out.push(`Preferred phrasing: ${kit.doSay.join(' | ')}`)
@@ -41,6 +43,10 @@ function formatCompetitor(
   return competitor.handle ? `${competitor.name} (@${competitor.handle})` : competitor.name
 }
 
+function formatAsset(asset: NonNullable<BusinessContextInput['assets']>[number]): string {
+  return `${asset.name} (${asset.kind}): ${asset.url}`
+}
+
 export function formatBusinessContextPrompt(ctx: BusinessContextInput | null): string | null {
   if (!ctx) return null
   const lines: string[] = ['## Shared Business Context']
@@ -51,7 +57,14 @@ export function formatBusinessContextPrompt(ctx: BusinessContextInput | null): s
     lines.push(`Company: ${ctx.companyName ?? 'Unnamed'}${urlPart}`)
   }
   if (ctx.tagline) lines.push(`Tagline: ${ctx.tagline}`)
-  if (ctx.overview) lines.push(`Overview: ${ctx.overview}`)
+  if (ctx.overview) {
+    const overview =
+      ctx.overview.length > MAX_OVERVIEW_CHARS
+        ? `${ctx.overview.slice(0, MAX_OVERVIEW_CHARS - 3)}...`
+        : ctx.overview
+
+    lines.push(`Overview: ${overview}`)
+  }
   if (ctx.icp?.audience) lines.push(`Target audience (ICP): ${ctx.icp.audience}`)
   if (ctx.icp?.painPoints?.length) {
     lines.push(`Customer pain points: ${ctx.icp.painPoints.join('; ')}`)
@@ -63,6 +76,9 @@ export function formatBusinessContextPrompt(ctx: BusinessContextInput | null): s
 
   if (ctx.products?.length) {
     lines.push(`Products / offers: ${ctx.products.slice(0, 6).map(formatProductLine).join('; ')}`)
+  }
+  if (ctx.assets?.length) {
+    lines.push(`Brand assets: ${ctx.assets.slice(0, 8).map(formatAsset).join(' | ')}`)
   }
   if (ctx.socialHandles?.length) {
     const handles = ctx.socialHandles.map((s) => `${s.platform}:@${s.handle}`).join(', ')
