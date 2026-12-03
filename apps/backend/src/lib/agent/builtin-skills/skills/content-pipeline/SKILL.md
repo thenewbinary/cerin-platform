@@ -31,7 +31,7 @@ Use `brand-design-studio` (Brand Kit colors, fonts, `logoUrl`, and `assets` + `o
 
 ## Stage 4 — Social Posts Store, Founder Sign-Off & Browser Publishing
 
-1. Ensure the team has a **Social Command Center** Custom Page (`POST /teams/$TEAM_ID/dashboards/templates/social-command-center` if missing).
+1. Ensure the team has a **Social Command Center** Custom Page (`POST /teams/$TEAM_ID/dashboards/templates/social-command-center` if missing), and when the team tracks content tasks on a board, keep `cerin-boards` synced with item status `ready_for_review` until signed off.
 2. Store every drafted post in the team's social posts API (`POST /teams/$TEAM_ID/social/posts` with open `channel`, `format`, `title`, `body`, `mediaUrl` / `mediaUrls[]`, `assetPaths[]`, `scheduledAt`, `status: "pending_approval"`). Saving a post automatically syncs the Social Command Center **Content Calendar** and **Best Performing Videos** panels.
 3. Push live intelligence and triage updates into the other Social Command Center panels (`POST /teams/$TEAM_ID/dashboards/$DASHBOARD_ID/panels/$PANEL_ID/report`):
    - **Weekly Strategy & KPI Brief** (`brief`)
@@ -39,7 +39,7 @@ Use `brand-design-studio` (Brand Kit colors, fonts, `logoUrl`, and `assets` + `o
    - **Comments, Mentions & DMs Triage** (`feed`, `view: "list"`)
    - **Winning Hooks & Competitor Radar** (`feed`, `view: "cards"`)
    - Any additional **Analytics** panels (`chart`, `table`, `scalar`) — Social Studio renders them cleanly in its Analytics tab without leaving Studio mode.
-4. **Never publish before explicit human sign-off** (either the founder clicks **Approve & schedule** in Desktop or approves in chat). Once a post is human-approved (`scheduled`), publish it natively using your browser/computer-use tools (e.g. Instagram Web, TikTok, X, LinkedIn) or a connected channel, then call `PATCH /teams/$TEAM_ID/social/posts/$POST_ID` with `{ "status": "published", "externalUrl": "<live_url>" }` so the calendar flips to Published automatically.
+4. **Never publish before explicit human sign-off** (either the founder clicks **Approve & schedule** in Desktop or approves via `request_user_decision`). Once a post is human-approved (`scheduled`), execute via the `social-publish` skill (signed-in browser profile / computer-use on Instagram Web, TikTok, X, LinkedIn, or a connected channel), then call `PATCH /teams/$TEAM_ID/social/posts/$POST_ID` with `{ "status": "published", "externalUrl": "<live_url>" }` so the calendar flips to Published automatically.
 
 ## Stage 5 — Weekly Closed-Loop Performance Learning
 
