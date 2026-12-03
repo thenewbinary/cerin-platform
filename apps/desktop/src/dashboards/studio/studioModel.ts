@@ -167,3 +167,8 @@ export function monogram(name: string | undefined): string {
     words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] ?? '?').slice(0, 2)
   ).toUpperCase()
 }
+
+/** A post the backend stores in `social_posts`; a Bot-only calendar item has some other id. */
+export function isMongoObjectId(id: string): boolean {
+  return /^[0-9a-f]{24}$/i.test(id)
+}

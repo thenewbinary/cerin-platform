@@ -128,6 +128,7 @@ export function SettingsPage({
                     onTeamRemoved={onTeamRemoved}
                     onSignOut={onSignOut}
                     onOpenConversation={onOpenConversation}
+                    onOpenAgentChat={onOpenAgentChat}
                   />
                 </div>
               </HeaderEdge>

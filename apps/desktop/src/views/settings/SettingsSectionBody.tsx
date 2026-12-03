@@ -23,6 +23,7 @@ type SectionProps = {
   onTeamRemoved: (teamId: string) => void
   onSignOut: () => void
   onOpenConversation?: (sessionId: string) => void
+  onOpenAgentChat?: (prompt: string, options?: { send?: boolean }) => void
 }
 
 const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
@@ -35,7 +36,9 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
     />
   ),
   'workspace.instructions': ({ team }) => <InstructionsSection team={team} scope="team" />,
-  'workspace.brandKit': ({ team }) => <BrandKitSection key={team?.id} team={team} />,
+  'workspace.brandKit': ({ team, onOpenAgentChat }) => (
+    <BrandKitSection key={team?.id} team={team} onOpenAgentChat={onOpenAgentChat} />
+  ),
   'workspace.webhooks': ({ team }) => <WebhooksSection team={team} />,
   'preferences.instructions': ({ team }) => <InstructionsSection team={team} scope="personal" />,
   'preferences.localSetup': ({ team }) => <LocalSetupSection team={team} />,

@@ -62,4 +62,5 @@ export * from './atlas/runtime-instances'
 
 export * from './atlas/trello'
 export * from './atlas/business-context'
+export * from './atlas/social-growth'
 export * from './atlas/webhooks'

@@ -30,6 +30,7 @@ import { plaudApi } from './api/plaud-api.ts'
 import { posthogApi } from './api/posthog-api.ts'
 import { providerAccessApi } from './api/provider-access-api.ts'
 import { shellApi } from './api/shell-api.ts'
+import { socialGrowthApi } from './api/social-growth-api.ts'
 import { teamApi } from './api/team-api.ts'
 import { vaultApi } from './api/vault-api.ts'
 import { webhooksApi } from './api/webhooks-api.ts'
@@ -63,6 +64,7 @@ import type { WindowPosthogApi } from './api/window-posthog.ts'
 import type { WindowProviderAccessApi } from './api/window-provider-access.ts'
 import type { WindowSessionAccessApi } from './api/window-session-access.ts'
 import type { WindowShellApi } from './api/window-shell.ts'
+import type { WindowSocialGrowthApi } from './api/window-social-growth.ts'
 import type { WindowTeamApi } from './api/window-team.ts'
 import type { WindowVaultApi } from './api/window-vault.ts'
 import type { WindowWebhooksApi } from './api/window-webhooks.ts'
@@ -107,6 +109,7 @@ declare global {
       WindowInstructionsApi &
       WindowWebhooksApi &
       WindowBusinessContextApi &
+      WindowSocialGrowthApi &
       WindowDeviceApi &
       WindowBrowserExtensionsApi &
       WindowBrowserProfilesApi &
@@ -139,6 +142,7 @@ const rawApi = {
   ...instructionsApi,
   ...webhooksApi,
   ...businessContextApi,
+  ...socialGrowthApi,
   ...deviceApi,
   ...browserExtensionsApi,
   ...browserProfilesApi,

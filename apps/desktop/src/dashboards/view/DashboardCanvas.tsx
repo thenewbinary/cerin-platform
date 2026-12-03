@@ -65,6 +65,8 @@ export function DashboardCanvas({
           key={selectedId}
           panels={panels}
           dashboardId={selectedId}
+          teamId={detail.dashboard.teamId}
+          onRefreshDashboard={() => loadDetail(selectedId, { silent: true })}
           onOpenAgentChat={onOpenAgentChat}
           onAskBotUpdate={(p) => {
             onAskBotUpdate(p)
