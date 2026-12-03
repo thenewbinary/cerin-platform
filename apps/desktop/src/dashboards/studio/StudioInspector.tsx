@@ -237,6 +237,7 @@ function Actions({
       {teamId && isMongoObjectId(item.id) && (status === 'scheduled' || status === 'failed') ? (
         <PublishNowButton
           item={item}
+          act={act}
           teamId={teamId}
           retry={status === 'failed'}
           onRefreshDashboard={onRefreshDashboard}

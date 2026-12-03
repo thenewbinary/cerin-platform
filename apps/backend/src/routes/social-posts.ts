@@ -111,15 +111,20 @@ export function createSocialPostsRoutes(overrides: SocialPostsDeps = {}) {
         throw new AppError(409, 'post_publishing', 'Cannot edit a post while it is publishing.')
       }
 
-      const { set, unset } = buildSocialPostPatch(c.req.valid('json'), existing.status, getNow())
+      const { set, unset, requireApproved } = buildSocialPostPatch(
+        c.req.valid('json'),
+        existing,
+        getNow(),
+      )
       // Guard the atomic write with the exact status used to build the patch so a concurrent
-      // transition (e.g. scheduled -> published) can never be downgraded to pending_approval.
+      // transition (e.g. scheduled -> published or approval revoked) can never slip through.
       const updated = await store.updatePostWithStatuses(
         teamId,
         postId,
         [existing.status],
         set,
         unset,
+        requireApproved ? { requireApproved: true } : undefined,
       )
 
       if (!updated)

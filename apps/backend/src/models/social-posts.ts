@@ -77,7 +77,7 @@ export const updateSocialPostSchema = z.object({
   durationSec: z.number().int().min(1).max(7200).nullable().optional(),
   slideCount: z.number().int().min(1).max(50).nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  status: z.enum(['draft', 'pending_approval']).optional(),
+  status: z.enum(['draft', 'pending_approval', 'published']).optional(),
   scheduledAt: isoDatetime.nullable().optional(),
   metrics: socialPostMetricsSchema.optional(),
   outlierMultiplier: z.number().min(0).max(1000).optional(),

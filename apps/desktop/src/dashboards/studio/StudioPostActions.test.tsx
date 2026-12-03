@@ -5,7 +5,7 @@ import { mock, test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { act, createElement } from 'react'
 
-import type { DashboardPanel, DashboardPanelOutput } from '../schema'
+import type { DashboardFeedItem, DashboardPanel, DashboardPanelOutput } from '../schema'
 
 // Run with: cd apps/desktop && bun test src/dashboards/studio/StudioPostActions.test.tsx
 
@@ -22,6 +22,7 @@ mock.module('../../components/ui/toast', () => ({
 
 // Loaded before the DOM globals exist, so analytics stays off as it does in the other tests.
 const { SocialStudioView } = await import('./SocialStudioView')
+const { publishPrompt } = await import('../outputs/feedActions')
 
 const STORED = '65f1c0ffee0000000000abcd'
 const SCHEDULED = '65f1c0ffee0000000000dcba'
@@ -102,6 +103,7 @@ async function render(items: Item[]) {
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
   const prompts: string[] = []
+  const sends: unknown[] = []
   let refreshes = 0
 
   await act(async () => {
@@ -116,7 +118,10 @@ async function render(items: Item[]) {
           onRefreshDashboard: async () => {
             refreshes += 1
           },
-          onOpenAgentChat: (prompt: string) => prompts.push(prompt),
+          onOpenAgentChat: (prompt: string, options?: { send?: boolean }) => {
+            prompts.push(prompt)
+            sends.push(options?.send)
+          },
           onAskBotUpdate: () => undefined,
           today: new Date('2026-12-02T12:00:00.000Z'),
         }),
@@ -135,6 +140,7 @@ async function render(items: Item[]) {
   return {
     container,
     prompts,
+    sends,
     button,
     click,
     refreshes: () => refreshes,
@@ -182,25 +188,55 @@ test('a stored id the backend does not hold falls back to the Bot chat', async (
   await view.unmount()
 })
 
-test('Publish now on a scheduled post explains a missing publisher and stays usable', async () => {
-  const view = await render([{ id: SCHEDULED, status: 'scheduled' }])
+test('Publish now hands off to the Bot when the backend cannot publish, and settles', async () => {
+  for (const [code, message] of [
+    ['social_publisher_not_configured', 'No social publisher is connected.'],
+    ['not_found', 'Social post not found.'],
+    ['route_not_found', 'Route POST /teams/team-1/social/posts/x/publish not found'],
+  ]) {
+    publishAnswer = async () => {
+      throw atlasError(code, message)
+    }
+    const view = await render([{ id: SCHEDULED, status: 'scheduled' }])
 
-  await view.click('Publish now')
-  assert.deepEqual(calls[0], { method: 'publish', args: ['team-1', SCHEDULED] })
-  assert.deepEqual(toasts, [
-    {
-      kind: 'error',
-      title: 'Connect a social channel first',
-      description: 'Ask your Growth Bot to connect this channel before publishing.',
-    },
-  ])
-  const publish = [...view.container.querySelectorAll('aside button')].find(
-    (b) => b.textContent?.trim() === 'Publish now',
-  ) as HTMLButtonElement | undefined
+    await view.click('Publish now')
+    assert.deepEqual(calls, [{ method: 'publish', args: ['team-1', SCHEDULED] }])
+    assert.equal(view.prompts.length, 1, code)
+    assert.ok(
+      view.prompts[0].startsWith(
+        publishPrompt({
+          id: SCHEDULED,
+          title: `Post ${SCHEDULED}`,
+          channel: 'tiktok',
+          status: 'scheduled',
+          scheduledAt: '2026-12-03T15:00:00.000Z',
+        } as DashboardFeedItem),
+      ),
+    )
+    assert.deepEqual(view.sends, [true])
+    assert.equal(toasts.length, 0, code)
+    assert.equal(view.button('Publish now')?.disabled, true, code)
+    assert.equal(view.refreshes(), 0)
+    await view.unmount()
+  }
+})
 
-  assert.equal(publish?.disabled, false)
-  assert.equal(view.refreshes(), 0)
-  await view.unmount()
+test('a real publish error toasts and stays retryable', async () => {
+  for (const [code, message] of [
+    ['internal_error', 'Something went wrong.'],
+    ['conflict', 'Post is already publishing.'],
+  ]) {
+    publishAnswer = async () => {
+      throw atlasError(code, message)
+    }
+    const view = await render([{ id: SCHEDULED, status: 'scheduled' }])
+
+    await view.click('Publish now')
+    assert.equal(view.prompts.length, 0, code)
+    assert.deepEqual(toasts, [{ kind: 'apiError', title: 'Couldn’t publish post' }])
+    assert.equal(view.button('Publish now')?.disabled, false, code)
+    await view.unmount()
+  }
 })
 
 test('a stored post without a valid date is approved by the Bot, never published at once', async () => {
@@ -252,5 +288,42 @@ test('a failed stored post offers Retry publish', async () => {
   await view.click('Retry publish')
   assert.deepEqual(calls[0], { method: 'publish', args: ['team-1', SCHEDULED] })
   assert.deepEqual(toasts, [{ kind: 'success', title: 'Published' }])
+  await view.unmount()
+})
+
+test('two rapid Publish now clicks send one request and one Bot prompt', async () => {
+  let reject: ((err: Error) => void) | undefined
+
+  publishAnswer = () =>
+    new Promise((_, fail) => {
+      reject = fail
+    })
+  const view = await render([{ id: SCHEDULED, status: 'scheduled' }])
+
+  await act(async () => {
+    view.button('Publish now')?.click()
+    view.button('Publish now')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  assert.equal(calls.length, 1)
+  await act(async () => {
+    reject?.(atlasError('social_publisher_not_configured', 'No social publisher is connected.'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(view.prompts.length, 1)
+  await view.unmount()
+})
+
+test('Publish now can be retried after a server error', async () => {
+  publishAnswer = async () => {
+    throw atlasError('internal_error', 'Something went wrong.')
+  }
+  const view = await render([{ id: SCHEDULED, status: 'scheduled' }])
+
+  await view.click('Publish now')
+  await view.click('Publish now')
+  assert.equal(calls.length, 2)
+  assert.equal(view.prompts.length, 0)
   await view.unmount()
 })

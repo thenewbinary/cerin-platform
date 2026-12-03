@@ -30,6 +30,10 @@ export function approvePrompt(item: DashboardFeedItem): string {
   return `I approve ${describe(item)}. Schedule it as planned and report it back as scheduled once that succeeds.`
 }
 
+export function publishPrompt(item: DashboardFeedItem): string {
+  return `This post is approved: ${describe(item)}. Publish it now using your browser or computer, then mark it as published with the live URL.`
+}
+
 /** Opened in the composer unsent, so the person says what to change. */
 export function editPrompt(item: DashboardFeedItem): string {
   return `Revise ${describe(item)}. What to change: `
