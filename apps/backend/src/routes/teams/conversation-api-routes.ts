@@ -112,6 +112,12 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
   // Growth tools proxy (social intelligence & Phonic outbound voice calls).
   { method: 'GET', path: /^\/growth-tools\/(?:status|social-intel)$/u },
   { method: 'POST', path: /^\/growth-tools\/voice\/outbound-call$/u },
+  // Social Publishing Engine: Bots read, draft, update copy/metrics, and sync dashboards.
+  // Approval, rejection, publishing, and deletion remain strictly human-only.
+  { method: 'GET', path: /^\/social\/posts$/u },
+  { method: 'POST', path: /^\/social\/posts$/u },
+  { method: 'PATCH', path: /^\/social\/posts\/[^/]+$/u },
+  { method: 'POST', path: /^\/social\/sync-dashboard$/u },
 ]
 
 // Connector discovery and read/proxy surfaces stay on their canonical

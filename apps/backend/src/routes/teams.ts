@@ -58,6 +58,7 @@ import { sentryAccountsRoutes } from '@/routes/sentry-accounts'
 import { teamSlackMappings } from '@/routes/slack/mappings'
 import { slackInstallationsRoutes } from '@/routes/slack-installations'
 import { slackIntegrationsRoutes } from '@/routes/slack-integrations'
+import { socialPostsRoutes } from '@/routes/social-posts'
 import { sonarqubeIntegrationsRoutes } from '@/routes/sonarqube-integrations'
 import { tailscaleClientsRoutes } from '@/routes/tailscale-clients'
 import { teamConnectorsRoutes } from '@/routes/team-connectors'
@@ -275,6 +276,7 @@ teamScoped.route('/connector-oauth', connectorOAuthRoutes)
 teamScoped.route('/monitoring', monitoringRoutes)
 teamScoped.route('/model-router', modelRouterRoutes)
 teamScoped.route('/growth-tools', growthToolsRoutes)
+teamScoped.route('/social', socialPostsRoutes)
 teamScoped.route('/file-transfers', fileTransfersRoutes)
 teamScoped.route('/skills', teamSkillsRoutes)
 teamScoped.route('/database-connections', databaseConnectionsRoutes)

@@ -31,6 +31,7 @@ import {
   connectorOAuthReady,
 } from '@/models/oauth'
 import { personalCredentialPendingOAuth, personalCredentials } from '@/models/personal-credentials'
+import { socialPosts } from '@/models/social-posts'
 import { teamByosBindings } from '@/models/team'
 
 export async function setupCoreIndexes(): Promise<void> {
@@ -262,5 +263,14 @@ export async function setupCoreIndexes(): Promise<void> {
   await teamBusinessContext().createIndex(
     { teamId: 1 },
     { unique: true, name: 'team_business_context_team_unique' },
+  )
+  // Scheduled social posts queue & team calendar lookup.
+  await socialPosts().createIndex(
+    { teamId: 1, status: 1, scheduledAt: 1 },
+    { background: true, name: 'social_posts_team_status_scheduledAt' },
+  )
+  await socialPosts().createIndex(
+    { status: 1, scheduledAt: 1 },
+    { background: true, name: 'social_posts_due_worker' },
   )
 }
