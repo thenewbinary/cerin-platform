@@ -9,13 +9,13 @@ import { config } from '@/config'
 import { app, websocket } from '@/index-app'
 import { startBotImportCleanup } from '@/lib/agent/bot-import/cleanup'
 import { wakeOnRuntime } from '@/lib/agent/channel-missed-posts'
-import { startFreeBoxSweep } from '@/lib/agent/devices/box-free-sweep'
-import { startBoxUpdateSweep } from '@/lib/agent/devices/box-update-sweep'
-import { closeTunnelsForRestart } from '@/lib/agent/devices/local-runtime/holder'
 import {
   conversationAutoArchive,
   restoreStrandedBotChats,
 } from '@/lib/agent/conversation-auto-archive'
+import { startFreeBoxSweep } from '@/lib/agent/devices/box-free-sweep'
+import { startBoxUpdateSweep } from '@/lib/agent/devices/box-update-sweep'
+import { closeTunnelsForRestart } from '@/lib/agent/devices/local-runtime/holder'
 import { assertRegistryInvariants } from '@/lib/agent/memory-slots'
 import {
   initMemoryRetentionRollup,
@@ -24,10 +24,10 @@ import {
 import { cancelOpenAgentPlans } from '@/lib/agent/plans'
 import { drainAgentProducers, stopHttpWithDeadline } from '@/lib/agent/producer-drain'
 import { startQueuedTurn } from '@/lib/agent/queued-turn'
+import { startReminderSweeper } from '@/lib/agent/reminder-delivery'
 import { flushGuardWrites } from '@/lib/agent/run-store'
 import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
-import { startReminderSweeper } from '@/lib/agent/reminder-delivery'
 import { flushTraceWrites, setupTraceIndexes } from '@/lib/agent/trace-store/store'
 import { initTriggerScheduler } from '@/lib/agent/trigger-scheduler'
 import { quiesceAgentWorkers, closeAgentWorkerQueues } from '@/lib/agent/worker-shutdown'
@@ -56,6 +56,7 @@ import { setupMcpOAuthIndexes } from '@/lib/oauth/store'
 import { logError, logEvent } from '@/lib/observability'
 import { shutdownPostHog } from '@/lib/posthog'
 import { closeRedis } from '@/lib/redis'
+import { startSocialPublishWorker } from '@/lib/social/worker'
 import { startHealthTelemetry } from '@/lib/telemetry/report'
 import { startWebhookDelivery } from '@/lib/webhooks/deliver'
 import {
@@ -113,10 +114,8 @@ if (removedTencent > 0) {
 // Plans gave way to approval decisions (#2316). Idempotent.
 const cancelledPlans = await cancelOpenAgentPlans()
 
-if (cancelledPlans > 0) {
+if (cancelledPlans > 0)
   logEvent('info', 'backend.migration.agent_plans_cancelled', { plans: cancelledPlans })
-}
-
 await restoreStrandedBotChats()
 await backfillPersonalTokenExpiry()
 
@@ -147,6 +146,7 @@ const stopBotImportCleanup = startBotImportCleanup()
 const stopFreeBoxSweep = startFreeBoxSweep()
 const stopBoxUpdateSweep = startBoxUpdateSweep()
 const stopWebhookDelivery = startWebhookDelivery()
+const stopSocialPublishWorker = startSocialPublishWorker()
 const stopRuntimeHandoffAdoption = startRuntimeHandoffAdoption()
 
 if (await initDiscordGateway()) logEvent('info', 'backend.discord_gateway.ready')
@@ -232,6 +232,7 @@ async function shutdown(sig: string) {
   stopFreeBoxSweep()
   stopBoxUpdateSweep()
   stopWebhookDelivery()
+  stopSocialPublishWorker()
   const workersStopped = Promise.allSettled([quiesceAgentWorkers(), shutdownJournalSealer()])
 
   // Let k8s see /health/ready return 503 and deregister this pod first.
