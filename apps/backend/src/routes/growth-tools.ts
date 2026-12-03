@@ -3,9 +3,12 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
+import { readTeamCreditBalance } from '@/lib/model-router/team-credits'
 import { zv } from '@/lib/validate'
+import { teamBusinessContext } from '@/models/business-context'
 
 import type { GrowthToolsConfig } from '@/config/growth-tools'
+import type { TeamCreditBalance } from '@/lib/model-router/team-credits'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 const REQUEST_TIMEOUT_MS = 25_000
@@ -24,11 +27,29 @@ const outboundCallSchema = z.object({
 export type GrowthToolsDeps = {
   fetchFn?: typeof fetch
   growthConfig?: () => GrowthToolsConfig
+  readCredits?: (teamId: string) => Promise<TeamCreditBalance>
+  readBusinessContext?: (
+    teamId: string,
+  ) => Promise<{ companyName?: string; websiteUrl?: string } | null>
+  cloudProvider?: () => 'fly' | 'instabox' | 'none'
+}
+
+function detectCloudProvider(): 'fly' | 'instabox' | 'none' {
+  if (config.box.defaultProvider === 'fly' && config.box.fly?.apiToken) return 'fly'
+  if (config.box.defaultProvider === 'instabox' && config.box.instabox?.apiKey) return 'instabox'
+  if (config.box.fly?.apiToken) return 'fly'
+  if (config.box.instabox?.apiKey) return 'instabox'
+
+  return 'none'
 }
 
 const defaultDeps = {
   fetchFn: fetch,
   growthConfig: () => config.growthTools,
+  readCredits: readTeamCreditBalance,
+  readBusinessContext: (teamId: string) =>
+    teamBusinessContext().findOne({ teamId }, { projection: { companyName: 1, websiteUrl: 1 } }),
+  cloudProvider: detectCloudProvider,
 }
 
 async function parseUpstreamJson(response: Response): Promise<unknown> {
@@ -54,6 +75,34 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       treg: Boolean(cfg.treg),
       phonicVoice: Boolean(cfg.phonic),
       openCommerce: Boolean(cfg.openCommerce),
+    })
+  })
+
+  /** Unified workspace control-center overview: growth rails, Cloud Computer provider, credits, and brand status. */
+  routes.get('/overview', async (c) => {
+    const teamId = c.get('teamId')
+    const cfg = deps.growthConfig()
+    const [credits, brand] = await Promise.all([
+      deps
+        .readCredits(teamId)
+        .catch(() => ({ enabled: false, grantedUsd: 0, usedUsd: 0, remainingUsd: 0 })),
+      deps.readBusinessContext(teamId).catch(() => null),
+    ])
+
+    return c.json({
+      rails: {
+        socialIntel: Boolean(cfg.scrapeCreators),
+        treg: Boolean(cfg.treg),
+        phonicVoice: Boolean(cfg.phonic),
+        openCommerce: Boolean(cfg.openCommerce),
+      },
+      cloudComputerProvider: deps.cloudProvider(),
+      modelRouter: credits,
+      businessContext: {
+        configured: Boolean(brand),
+        companyName: brand?.companyName ?? null,
+        websiteUrl: brand?.websiteUrl ?? null,
+      },
     })
   })
 

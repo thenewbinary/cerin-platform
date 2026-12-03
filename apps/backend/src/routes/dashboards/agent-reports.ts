@@ -4,7 +4,7 @@ import { ObjectId } from 'mongodb'
 import { z } from 'zod'
 
 import { config } from '@/config'
-import { presetWindow } from '@/lib/dashboards/exec-service'
+import { createSocialCommandCenterTemplate } from '@/lib/dashboards/social-template'
 import {
   outputMatchesKind,
   panelOutputSchema,
@@ -20,13 +20,7 @@ import { loadPanel, viewerOf, WRITE_ROLES } from './access'
 import { serializeDashboard, serializePanel, serializeSnapshot } from './serialize'
 
 import type { TeamAuthVariables } from '@/middleware/auth'
-import type {
-  CerinDashboard,
-  DashboardPanel,
-  DashboardPanelKind,
-  DashboardPanelSnapshot,
-  DashboardPanelSpan,
-} from '@/models'
+import type { DashboardPanelSnapshot } from '@/models'
 import type { Hono } from 'hono'
 
 const reportPanelSchema = z.object({
@@ -40,58 +34,6 @@ const socialTemplateSchema = z.object({
   visibility: z.enum(['personal', 'team']).optional(),
   pinnedToSidebar: z.boolean().optional(),
 })
-
-type TemplatePanelSpec = {
-  title: string
-  kind: DashboardPanelKind
-  span: DashboardPanelSpan
-  agentPrompt: string
-}
-
-const SOCIAL_COMMAND_CENTER_PANELS: TemplatePanelSpec[] = [
-  {
-    title: 'Weekly Strategy & KPI Brief',
-    kind: 'brief',
-    span: 'full',
-    agentPrompt:
-      'Report the top-level 5 KPI highlights (Reach, Video Views, Engagement / Save Rate, Scheduled This Week, Pending Replies) with deltas, what won this week, and concrete adjustments for next week, citing real source counts.',
-  },
-  {
-    title: 'Content Calendar',
-    kind: 'feed',
-    span: 'full',
-    agentPrompt:
-      'Report upcoming scheduled, awaiting-approval, published, and draft posts across X, Instagram, TikTok, LinkedIn, and YouTube using view="calendar" with scheduledAt, channel, format, aspectRatio, mediaUrl, durationSec/slideCount, status, and summary.',
-  },
-  {
-    title: 'Best Performing Videos & Top Posts',
-    kind: 'feed',
-    span: 'full',
-    agentPrompt:
-      'Showcase top-performing Reels, TikToks, Shorts, and carousels using view="media" with mediaUrl cover artwork, format, aspectRatio ("9:16" or "4:5"), durationSec or slideCount, outlierMultiplier (e.g. 4.2), views/saves metrics, hook title, and post url.',
-  },
-  {
-    title: 'Comments, Mentions & DMs Triage',
-    kind: 'feed',
-    span: 'half',
-    agentPrompt:
-      'Surface high-signal comments, buying-intent replies, and DMs needing a founder response or bot reply using view="list" with author, channel, unread, status, publishedAt, and summary.',
-  },
-  {
-    title: 'Winning Hooks & Competitor Radar',
-    kind: 'feed',
-    span: 'half',
-    agentPrompt:
-      'Report top-performing outlier posts and hooks scraped from niche leaders and competitors using view="cards" with mediaUrl preview, author, outlierMultiplier, metrics, tags, and url.',
-  },
-  {
-    title: 'Connected Social Channels',
-    kind: 'status_list',
-    span: 'full',
-    agentPrompt:
-      'List every connected social channel, publishing account, and analytics source with live health status (ok/warn/error/pending), follower count, and last sync note.',
-  },
-]
 
 export function registerDashboardAgentReportRoutes(
   cerinDashboardsRoutes: Hono<{ Variables: TeamAuthVariables }>,
@@ -188,51 +130,14 @@ export function registerDashboardAgentReportRoutes(
         throw new AppError(403, 'forbidden', WRITE_ROLES)
       }
 
-      const now = new Date()
-      const dashboardId = new ObjectId()
-      const panels: DashboardPanel[] = SOCIAL_COMMAND_CENTER_PANELS.map((spec) => ({
-        _id: new ObjectId(),
+      const { dashboard, panels } = await createSocialCommandCenterTemplate({
         teamId,
-        dashboardId,
-        title: spec.title,
-        kind: spec.kind,
-        sourceMode: 'agent',
-        agentPrompt: spec.agentPrompt,
-        span: spec.span,
-        scriptVersion: 0,
-        versions: [],
-        createdBy: c.get('userId'),
-        createdAt: now,
-        updatedAt: now,
-      }))
-
-      const dashboard: CerinDashboard = {
-        _id: dashboardId,
-        teamId,
-        name: input.name ?? 'Social Command Center',
-        description:
-          'Live social calendar, connected channels, post performance, comments/DMs triage, and competitor hook intelligence reported by your Marketing Bot.',
-        icon: 'calendar',
-        pinnedToSidebar: input.pinnedToSidebar ?? true,
-        template: 'social-command-center',
-        ...(input.ownerBotSessionId ? { ownerBotSessionId: input.ownerBotSessionId } : {}),
-        layout: panels.map((panel, idx) => ({
-          panelId: panel._id,
-          x: 0,
-          y: idx,
-          w: panel.span === 'full' ? 12 : 6,
-          h: 8,
-        })),
-        timeRange: presetWindow('last30', now),
-        rangePreset: 'last30',
+        userId: c.get('userId'),
+        name: input.name,
         visibility,
-        createdBy: c.get('userId'),
-        createdAt: now,
-        updatedAt: now,
-      }
-
-      await cerinDashboards().insertOne(dashboard)
-      await dashboardPanels().insertMany(panels)
+        pinnedToSidebar: input.pinnedToSidebar,
+        ownerBotSessionId: input.ownerBotSessionId,
+      })
 
       return c.json(
         {
