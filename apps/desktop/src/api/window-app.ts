@@ -49,6 +49,14 @@ import type {
 /** Whether the OS opens Cerin at login (macOS and Windows releases only). */
 export type LoginItemState = { supported: boolean; openAtLogin: boolean }
 
+/** The on-device speech model: loaded, on disk, or still downloading. */
+export type VoiceModelStatus = {
+  ready: boolean
+  cached: boolean
+  downloading: boolean
+  model: string
+}
+
 export type WindowAppApi = WindowDashboardsApi & {
   claimFirstLaunchIntro?(): Promise<boolean>
   authUpdateProfile(input: { name: string; username: string; avatarURL: string }): Promise<UserInfo>
@@ -192,9 +200,16 @@ export type WindowAppApi = WindowDashboardsApi & {
   teamSkillsListLocal(): Promise<LocalSkillInfo[]>
   voiceTranscribe(
     teamId: string,
-    file: { filename: string; bytes: Uint8Array; contentType?: string },
+    file: {
+      filename: string
+      bytes: Uint8Array
+      contentType?: string
+      pcm16k?: Float32Array | Uint8Array
+    },
     prompt?: string,
   ): Promise<{ text: string; language: string | null }>
+  voicePrewarm(): Promise<VoiceModelStatus>
+  voiceStatus(): Promise<VoiceModelStatus>
   localSetupStatus(teamId: string): Promise<LocalSetupStatus>
   localSetupSync(teamId: string): Promise<LocalSetupResult>
   localSetupApproveLinks(

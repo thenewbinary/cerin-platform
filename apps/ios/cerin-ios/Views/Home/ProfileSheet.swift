@@ -34,6 +34,33 @@ struct ProfileSheet: View {
         }
     }
 
+    #if canImport(FluidAudio) && !CERIN_SHARE_EXTENSION
+    private var onDeviceSpeechRow: some View {
+        LabeledContent {
+            switch OnDeviceSpeechStatus.shared.state {
+            case .ready:
+                HStack(spacing: 6) {
+                    LucideIcon("circle-check").foregroundStyle(.green)
+                    Text("Ready")
+                }
+            case .downloading:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Downloading…")
+                }
+            case .notDownloaded:
+                Button("Download") { OnDeviceSpeechStatus.shared.download() }
+                    .accessibilityIdentifier("voice.onDevice.download")
+            }
+        } label: {
+            Text("On-device speech")
+            if OnDeviceSpeechStatus.shared.state == .notDownloaded {
+                Text("About 500 MB. Best on Wi-Fi.")
+            }
+        }
+    }
+    #endif
+
     var body: some View {
         NavigationStack {
             List {
@@ -125,6 +152,9 @@ struct ProfileSheet: View {
                     if whisperPrompt != Whisper.defaultPrompt {
                         Button("Reset prompt") { whisperPrompt = Whisper.defaultPrompt }
                     }
+                    #if canImport(FluidAudio) && !CERIN_SHARE_EXTENSION
+                    if OnDeviceSpeech.parakeet != nil { onDeviceSpeechRow }
+                    #endif
                 } header: {
                     Text("Voice input")
                 } footer: {

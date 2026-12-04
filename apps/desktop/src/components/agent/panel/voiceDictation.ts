@@ -39,6 +39,44 @@ export function recordingFilename(mimeType: string): string {
   return mimeType.startsWith('audio/ogg') ? 'dictation.ogg' : 'dictation.webm'
 }
 
+/** The sample rate the on-device Parakeet model reads. */
+const PARAKEET_RATE = 16_000
+
+/**
+ * The take as 16 kHz mono samples for on-device Parakeet, or undefined where
+ * Web Audio is missing or the recording does not decode: the main process then
+ * transcribes the encoded bytes instead.
+ */
+export async function decodeAudioToPcm16k(buffer: ArrayBuffer): Promise<Float32Array | undefined> {
+  if (typeof AudioContext === 'undefined' || typeof OfflineAudioContext === 'undefined')
+    return undefined
+  let context: AudioContext | undefined
+
+  try {
+    context = new AudioContext()
+    const decoded = await context.decodeAudioData(buffer.slice(0))
+    const offline = new OfflineAudioContext(
+      1,
+      Math.max(1, Math.ceil(decoded.duration * PARAKEET_RATE)),
+      PARAKEET_RATE,
+    )
+    const source = offline.createBufferSource()
+
+    source.buffer = decoded
+    source.connect(offline.destination)
+    source.start()
+    const rendered = await offline.startRendering()
+
+    return rendered.getChannelData(0)
+  } catch {
+    return undefined
+  } finally {
+    context?.close().catch(() => {
+      // Already closed: nothing left to release.
+    })
+  }
+}
+
 /** How many recent levels a take keeps for its waveform, as on iOS. */
 export const MAX_LEVELS = 200
 

@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   MAX_LEVELS,
   appendLevel,
+  decodeAudioToPcm16k,
   dictationInsert,
   dictationText,
   formatElapsed,
@@ -121,4 +122,56 @@ test('the waveform puts the newest levels at the right and fills the rest with t
   assert.deepEqual(waveformBars([0.2, 0.4], 4), [null, null, 0.2, 0.4])
   assert.deepEqual(waveformBars([0.1, 0.2, 0.3], 2), [0.2, 0.3])
   assert.deepEqual(waveformBars([0.5], 0), [])
+})
+
+test('decoding for on-device Parakeet gives up quietly without Web Audio', async () => {
+  assert.equal(await decodeAudioToPcm16k(new ArrayBuffer(8)), undefined)
+})
+
+test('decodes a take to 16 kHz mono samples, and closes its context', async () => {
+  let closed = 0
+  let undecodable = false
+  let rendered: { channels: number; length: number; rate: number } | undefined
+
+  class FakeAudioContext {
+    decodeAudioData = async () => {
+      if (undecodable) throw new Error('EncodingError')
+
+      return { duration: 1.5 }
+    }
+    close = async () => {
+      closed++
+    }
+  }
+  class FakeOfflineAudioContext {
+    destination = {}
+    constructor(channels: number, length: number, rate: number) {
+      rendered = { channels, length, rate }
+    }
+    createBufferSource() {
+      return { buffer: null, connect: () => {}, start: () => {} }
+    }
+    startRendering = async () => ({
+      getChannelData: () => new Float32Array(rendered?.length ?? 0),
+    })
+  }
+  const globals = { AudioContext: FakeAudioContext, OfflineAudioContext: FakeOfflineAudioContext }
+
+  for (const [key, value] of Object.entries(globals))
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+  try {
+    const pcm = await decodeAudioToPcm16k(new ArrayBuffer(8))
+
+    assert.ok(pcm instanceof Float32Array)
+    assert.equal(pcm.length, 24_000)
+    assert.deepEqual(rendered, { channels: 1, length: 24_000, rate: 16_000 })
+    assert.equal(closed, 1)
+
+    // A recording that does not decode falls back to the encoded bytes.
+    undecodable = true
+    assert.equal(await decodeAudioToPcm16k(new ArrayBuffer(8)), undefined)
+    assert.equal(closed, 2)
+  } finally {
+    for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key)
+  }
 })

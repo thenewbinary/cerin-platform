@@ -1,6 +1,7 @@
 import * as atlas from '../atlas'
 import * as discordInstall from '../discord-install'
 import * as slackInstall from '../slack-install'
+import * as desktopParakeet from '../voice/desktop-parakeet'
 
 import { dashboardChannels } from './channels-dashboards'
 import { designChannels } from './channels-designs'
@@ -140,9 +141,16 @@ export const teamChannels = {
   'voice:transcribe': (
     _e: unknown,
     teamId: string,
-    file: { filename: string; bytes: Uint8Array; contentType?: string },
+    file: {
+      filename: string
+      bytes: Uint8Array
+      contentType?: string
+      pcm16k?: Float32Array | Uint8Array
+    },
     prompt?: string,
-  ) => atlas.voiceTranscribe(teamId, file, prompt),
+  ) => desktopParakeet.voiceTranscribe(teamId, file, prompt),
+  'voice:prewarm': () => desktopParakeet.voicePrewarm(),
+  'voice:status': () => desktopParakeet.voiceStatus(),
   'atlas:createTeam': (_e: unknown, name: string) => atlas.createTeam(name),
   'atlas:updateTeam': (_e: unknown, teamId: string, input: { name: string }) =>
     atlas.updateTeam(teamId, input),
