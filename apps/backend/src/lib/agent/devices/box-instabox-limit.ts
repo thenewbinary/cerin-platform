@@ -145,6 +145,28 @@ async function acquireStartLease(teamId: string): Promise<string | null> {
   return null
 }
 
+/** Serializes per-team Box capacity check + start/resume across replicas using a Mongo lease. */
+export async function withTeamStartLease<T>(teamId: string, run: () => Promise<T>): Promise<T> {
+  if (!ObjectId.isValid(teamId)) return run()
+  const token = await acquireStartLease(teamId)
+
+  if (!token)
+    throw new AppError(
+      409,
+      'box_starting',
+      'Another computer in this team is starting. Try again in a moment.',
+    )
+  try {
+    return await run()
+  } finally {
+    // Only our own lease: one that expired may already be someone else's.
+    await teams().updateOne(
+      { _id: new ObjectId(teamId), 'boxStartLease.token': token },
+      { $unset: { boxStartLease: '' } },
+    )
+  }
+}
+
 /**
  * Starts a Box, a new one of `vcpus` or the existing `sandboxId`, only within the team's
  * limit. One start per team at a time: the check and the start are not atomic, so two
@@ -158,28 +180,15 @@ export async function startWithinLimit<T>(
   const { limit, own } = await teamVcpuLimit(teamId)
 
   if (limit === undefined) return start()
-  const token = await acquireStartLease(teamId)
 
-  if (!token)
-    throw new AppError(
-      409,
-      'box_starting',
-      'Another computer in this team is starting. Try again in a moment.',
-    )
-  try {
+  return withTeamStartLease(teamId, async () => {
     await checkWithinLimit(teamId, { limit, own }, starting)
 
-    return await start()
-  } finally {
-    // Only our own lease: one that expired may already be someone else's.
-    await teams().updateOne(
-      { _id: new ObjectId(teamId), 'boxStartLease.token': token },
-      { $unset: { boxStartLease: '' } },
-    )
-  }
+    return start()
+  })
 }
 
-async function flyTeamBoxUsage(teamId: string, fetchFn?: typeof fetch) {
+export async function flyTeamBoxUsage(teamId: string, fetchFn?: typeof fetch) {
   const fly = config.box.fly
 
   if (!fly) return null

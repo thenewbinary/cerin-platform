@@ -106,8 +106,12 @@ async function shouldPauseBox(
   const lastActiveAt = Math.max(usedAt ?? 0, box.updatedAtMs ?? 0)
 
   if (lastActiveAt === 0 || nowMs - lastActiveAt < idlePauseMs) return false
+  if (await deps.busy(box.teamId, box.userId, box.deviceId)) return false
 
-  return !(await deps.busy(box.teamId, box.userId, box.deviceId))
+  // Re-check activity after the async busy probe so fresh traffic is not paused mid-flight.
+  const latestUsedAt = await deps.usedAt(box.userId, box.deviceId)
+
+  return nowMs - Math.max(latestUsedAt ?? 0, box.updatedAtMs ?? 0) >= idlePauseMs
 }
 
 async function pauseBoxSafely(

@@ -62,4 +62,33 @@ describe('sweepIdleFlyBoxes', () => {
     expect(paused).toEqual(['d-idle'])
     expect(noted).toEqual(['t1', 't2'])
   })
+
+  test('skips pause when activity refreshes during async busy probe', async () => {
+    const now = 1_700_000_000_000
+    const paused: string[] = []
+    let usedAtReads = 0
+
+    await sweepIdleFlyBoxes(now, {
+      claim: () => Promise.resolve(true),
+      running: () =>
+        Promise.resolve([
+          { teamId: 't1', userId: 'u1', deviceId: 'd-refresh', updatedAtMs: now - 40 * 60_000 },
+        ]),
+      usedAt: () => {
+        usedAtReads += 1
+
+        return Promise.resolve(usedAtReads === 1 ? now - 25 * 60_000 : now - 10_000)
+      },
+      busy: () => Promise.resolve(false),
+      pause: (_u, deviceId) => {
+        paused.push(deviceId)
+
+        return Promise.resolve()
+      },
+      noteUsage: () => {},
+    })
+
+    expect(paused).toEqual([])
+    expect(usedAtReads).toBe(2)
+  })
 })

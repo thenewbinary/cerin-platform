@@ -115,6 +115,7 @@ describe('Fly Machines BoxProvider', () => {
         fetchFn,
         requireUrl: () => 'https://api.cerin.ai',
         teamLimit: async () => ({ limit: 8, own: true }),
+        withStartLease: <T>(_teamId: string, run: () => Promise<T>) => run(),
         orderingVcpus: async () => 0,
         assertFree: async () => {},
         insertDevice: async (userId, reg) =>
@@ -218,6 +219,7 @@ describe('Fly Machines BoxProvider', () => {
       getDevice: async () => device,
       clearUpdating: async () => {},
       teamLimit: async () => ({ limit: 4, own: true }),
+      withStartLease: <T>(_teamId: string, run: () => Promise<T>) => run(),
       orderingVcpus: async () => 0,
       assertFree: async () => {},
       deleteJoinTokens: async () => {},

@@ -15,6 +15,8 @@ export type StripeBillingConfig = {
   webhookSecret?: string
   /** Box subscription plans keyed by plan ID (e.g. `cerin_box_2vcpu_monthly`). */
   boxPlans: Record<string, BoxPlanSpec>
+  /** Retired Box plans kept only for entitlement reconciliation, never offered at checkout. */
+  legacyBoxPlans?: Record<string, BoxPlanSpec>
   /** One-time Cerin Model Router credit packs keyed by pack ID (e.g. `cerin_credits_25`). */
   creditPacks: Record<string, CreditPackSpec>
   apiUrl: string
@@ -45,6 +47,20 @@ function buildBoxPlans(): Record<string, BoxPlanSpec> {
   return plans
 }
 
+function buildLegacyBoxPlans(): Record<string, BoxPlanSpec> {
+  const entries: [string, number, string | undefined][] = [
+    ['cerin_box_12vcpu_monthly', 12, optional('STRIPE_PRICE_BOX_12VCPU')],
+    ['cerin_box_24vcpu_monthly', 24, optional('STRIPE_PRICE_BOX_24VCPU')],
+  ]
+  const plans: Record<string, BoxPlanSpec> = {}
+
+  for (const [planId, vcpus, priceId] of entries) {
+    if (priceId) plans[planId] = { priceId, vcpus }
+  }
+
+  return plans
+}
+
 function buildCreditPacks(): Record<string, CreditPackSpec> {
   const entries: [string, number, string | undefined][] = [
     ['cerin_credits_25', 25, optional('STRIPE_PRICE_CREDITS_25')],
@@ -65,6 +81,7 @@ export function billingConfig(): BillingConfig {
   const webhookSecret = optional('STRIPE_WEBHOOK_SECRET')
   const returnUrl = optional('CERIN_BILLING_RETURN_URL')?.replace(/\/$/, '')
   const boxPlans = buildBoxPlans()
+  const legacyBoxPlans = buildLegacyBoxPlans()
   const creditPacks = buildCreditPacks()
 
   return {
@@ -74,6 +91,7 @@ export function billingConfig(): BillingConfig {
           secretKey,
           ...(webhookSecret ? { webhookSecret } : {}),
           boxPlans,
+          ...(Object.keys(legacyBoxPlans).length > 0 ? { legacyBoxPlans } : {}),
           creditPacks,
           apiUrl: DEFAULT_STRIPE_API_URL,
           livemode: !secretKey.startsWith('sk_test_') && !secretKey.startsWith('rk_test_'),

@@ -706,7 +706,6 @@ describe('connecting through Composio', () => {
   test.each([
     ['cancelled', 'error=access_denied', 'access_denied'],
     ['failed', 'status=failed', 'access_denied'],
-    ['invalid state', 'code=untrusted', 'invalid_state'],
   ])('%s callback errors echo the exact opaque state', async (_name, query, expectedError) => {
     const state = 'opaque-state_Abc-123'
     const link = await callback('gmail', `state=${state}&${query}`)
@@ -717,11 +716,20 @@ describe('connecting through Composio', () => {
     expect(requests).toHaveLength(0)
   })
 
-  test('a callback error without state keeps its existing payload', async () => {
-    const link = await callback('gmail', 'status=failed')
+  test('expired, unknown-state, or stateless callback links return 410 Gone with no redirect', async () => {
+    for (const query of [
+      'state=opaque-state_Abc-123&code=untrusted',
+      'state=opaque-state_Abc-123&status=success&connected_account_id=ca_stale',
+      'status=failed',
+    ]) {
+      const res = await app.request(`/personal-credentials/gmail/callback?${query}`)
+      const html = await res.text()
 
-    expect(link.searchParams.get('state')).toBeNull()
-    expect(link.searchParams.get('error')).toBe('access_denied')
+      expect(res.status).toBe(410)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      expect(html).toContain('This connection link has expired')
+      expect(html).not.toContain('location.href')
+    }
     expect(saved).toHaveLength(0)
     expect(requests).toHaveLength(0)
   })

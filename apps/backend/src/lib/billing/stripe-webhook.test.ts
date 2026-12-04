@@ -101,6 +101,25 @@ describe('Stripe webhook fulfillment and bounded revocation', () => {
     await processStripeWebhookEvent(subDel, signStripeEvent(subDel, secret, ts), deps)
     expect(env.team().boxVcpuLimit).toBe(0)
 
+    // Legacy 12-vCPU subscription still reconciles its entitlement without being purchasable
+    liveSubs = [
+      {
+        id: 'sub_legacy_12',
+        customer: 'cus_live_1',
+        status: 'active',
+        items: { data: [{ price: { id: 'price_box_12' } }] },
+      },
+    ]
+    const legacyEvt = JSON.stringify({
+      id: 'evt_sub_legacy',
+      type: 'customer.subscription.updated',
+      livemode: false,
+      data: { object: { id: 'sub_legacy_12', customer: 'cus_live_1' } },
+    })
+
+    await processStripeWebhookEvent(legacyEvt, signStripeEvent(legacyEvt, secret, ts), deps)
+    expect(env.team().boxVcpuLimit).toBe(12)
+
     const unpaidCheckout = JSON.stringify({
       id: 'evt_pay_unpaid',
       type: 'checkout.session.completed',

@@ -25,6 +25,10 @@ export const TEST_STRIPE_CFG: StripeBillingConfig = {
     cerin_box_4vcpu_monthly: { priceId: 'price_box_4', vcpus: 4 },
     cerin_box_8vcpu_monthly: { priceId: 'price_box_8', vcpus: 8 },
   },
+  legacyBoxPlans: {
+    cerin_box_12vcpu_monthly: { priceId: 'price_box_12', vcpus: 12 },
+    cerin_box_24vcpu_monthly: { priceId: 'price_box_24', vcpus: 24 },
+  },
   creditPacks: {
     cerin_credits_25: { priceId: 'price_cred_25', usd: 25 },
     cerin_credits_100: { priceId: 'price_cred_100', usd: 100 },

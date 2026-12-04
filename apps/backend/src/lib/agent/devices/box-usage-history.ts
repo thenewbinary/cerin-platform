@@ -7,7 +7,7 @@ import { QUOTA_HISTORY_RANGES } from '@/lib/claude-code-preview/runtime-quota-hi
 import { db } from '@/lib/db'
 import { logError } from '@/lib/observability'
 
-import { teamBoxUsage, teamVcpuLimit } from './box-instabox-limit'
+import { flyTeamBoxUsage, teamBoxUsage, teamVcpuLimit } from './box-instabox-limit'
 
 import type { AgentDevice } from './store'
 import type { QuotaHistoryRange } from '@/lib/claude-code-preview/runtime-quota-history'
@@ -41,17 +41,19 @@ export function sampleId(teamId: string, at: Date): string {
 }
 
 async function readBoxUsage(teamId: string): Promise<BoxUsageReading> {
-  const [{ usedVcpus }, { limit }] = await Promise.all([
-    teamBoxUsage(teamId),
+  const useFly =
+    Boolean(config.box.fly) && (config.box.defaultProvider === 'fly' || !config.box.instabox)
+  const [usage, { limit }] = await Promise.all([
+    useFly ? flyTeamBoxUsage(teamId) : teamBoxUsage(teamId),
     teamVcpuLimit(teamId),
   ])
 
-  return { usedVcpus, limitVcpus: limit ?? null }
+  return { usedVcpus: usage?.usedVcpus ?? 0, limitVcpus: limit ?? null }
 }
 
 /** Records the team's current use; never fails its caller. */
 export function noteBoxUsage(teamId: string): void {
-  if (!config.box.instabox) return // only the deployment's account is metered
+  if (!config.box.fly && !config.box.instabox) return // only deployment-hosted boxes are metered
   const at = new Date()
 
   void readBoxUsage(teamId)
@@ -70,7 +72,7 @@ export function noteBoxUsage(teamId: string): void {
 /**
  * A Box's tunnel opens when it starts, resumes or wakes, and closes when it
  * pauses or stops, whoever did it: Cerin, a command
- * that woke it, a crash, a kill in instabox's console.
+ * that woke it, a crash, or provider maintenance.
  */
 export function noteBoxPresence(
   userId: string,
@@ -80,7 +82,12 @@ export function noteBoxPresence(
 ): Promise<void> {
   return getDevice(userId, deviceId).then(
     (device) => {
-      if (device?.box?.provider === 'instabox' && !device.box.accountId) note(device.box.teamId)
+      if (
+        (device?.box?.provider === 'instabox' || device?.box?.provider === 'fly') &&
+        !device.box.accountId
+      ) {
+        note(device.box.teamId)
+      }
     },
     () => {},
   )
