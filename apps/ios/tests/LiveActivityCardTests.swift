@@ -21,7 +21,7 @@ enum LiveActivityCardTests {
             try! JSONDecoder().decode(TurnActivityAttributes.ContentState.self, from: Data(json.utf8))
         }
         precondition(decode(#"{"sessions":[],"more":0,"active":0}"#).icon == nil)
-        precondition(decode(#"{"sessions":[],"more":0,"active":0,"icon":"C2"}"#).icon == "C2")
+        precondition(decode(#"{"sessions":[],"more":0,"active":0,"icon":"Light"}"#).icon == "Light")
         // The island's headline and tint count shown approvals apart from running.
         precondition(card([.approval, .running, .approval]).needsYou == 2)
         precondition(card([.running, .done]).needsYou == 0)
