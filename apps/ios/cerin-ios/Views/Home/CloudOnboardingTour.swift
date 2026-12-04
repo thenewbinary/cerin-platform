@@ -39,7 +39,7 @@ struct CloudOnboardingTour<More: View>: View {
     }
 
     var body: some View {
-        tour.modifier(InstaBoxLinks())
+        tour
             // A screen with its status bar at the side (a folding phone's cover) has no top
             // bar, so the pages add their own room there.
             .environment(\.tourSideStatusBar, deviceTopInset < 20)
@@ -293,7 +293,7 @@ private struct BotFace: View {
     var size: CGFloat
 
     var body: some View {
-        Image(BotAvatars.asset(named: face) ?? "bot-avatar-09-frida")
+        Image(BotAvatars.asset(named: face) ?? "bot-avatar-30-ops")
             .resizable().scaledToFit()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
@@ -341,9 +341,9 @@ private struct AppDemoPage: View {
     }
 
     private static let bots = [
-        Row(avatar: .bot("09-frida"), title: Text(verbatim: "Frida"), detail: "Drafted replies to 3 emails", time: "9:41"),
+        Row(avatar: .bot("34-assistant"), title: Text(verbatim: "Frida"), detail: "Drafted replies to 3 emails", time: "9:41"),
         Row(avatar: .channel, title: Text(verbatim: "launch-planning"), detail: "Leonardo: Meeting notes are posted for everyone", badge: "Team", time: "9:30"),
-        Row(avatar: .bot("02-leonardo"), title: Text(verbatim: "Leonardo"), detail: "Your 2 PM with Acme moved to 3 PM", time: "9:12"),
+        Row(avatar: .bot("30-ops"), title: Text(verbatim: "Leonardo"), detail: "Your 2 PM with Acme moved to 3 PM", time: "9:12"),
     ]
 
     private static let tasks = [
@@ -353,8 +353,8 @@ private struct AppDemoPage: View {
     ]
 
     private static let inbox = [
-        Row(avatar: .bot("09-frida"), title: Text("Send 3 replies?"), detail: "Frida needs your answer", badge: "Reply", time: "9:41"),
-        Row(avatar: .bot("02-leonardo"), title: Text("Move Acme call to 3 PM?"), detail: "Leonardo needs your answer", badge: "Reply", time: "9:12"),
+        Row(avatar: .bot("34-assistant"), title: Text("Send 3 replies?"), detail: "Frida needs your answer", badge: "Reply", time: "9:41"),
+        Row(avatar: .bot("30-ops"), title: Text("Move Acme call to 3 PM?"), detail: "Leonardo needs your answer", badge: "Reply", time: "9:12"),
     ]
 
     var body: some View {
@@ -479,7 +479,7 @@ private struct AppDemoPage: View {
                 Circle().fill(Color(hex: 0xF2D4C2)).frame(width: 24, height: 24)
                     .overlay(Text("M").font(.caption2.weight(.bold)).foregroundStyle(Color(hex: 0x6B3E28)))
                     .offset(x: 8, y: -7)
-                BotFace(face: "02-leonardo", size: 24)
+                BotFace(face: "30-ops", size: 24)
                     .background(Circle().fill(Theme.surface).padding(-2))
                     .offset(y: 8)
             }
@@ -604,7 +604,7 @@ private struct ComputerPage: View {
     private var chat: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                BotFace(face: "09-frida", size: 28)
+                BotFace(face: "34-assistant", size: 28)
                 Text("Frida").font(.subheadline.weight(.semibold))
                 Spacer()
                 Button {
@@ -1027,7 +1027,7 @@ private struct NotificationsPage: View {
                 }
                 if count > 0 {
                     notification(title: "Frida", body: "I drafted replies to 3 emails. Want to review them before I send?") {
-                        BotFace(face: "09-frida", size: 32)
+                        BotFace(face: "34-assistant", size: 32)
                             .overlay(alignment: .bottomTrailing) { AppIconImage(size: 14).offset(x: 3, y: 3) }
                     }
                 }
@@ -1161,64 +1161,11 @@ private struct NotificationsPage: View {
 
 // MARK: - 5 Claim
 
-/// What InstaBox is, when its name is tapped: a short panel, a third of the screen.
-private struct InstaBoxInfo: View {
-    @Environment(\.openURL) private var openURL
-    @Environment(\.dismiss) private var dismiss
-
+private struct PoweredByCerinBox: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image("InstaBoxMark").resizable().renderingMode(.template).scaledToFit()
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(.black, in: RoundedRectangle(cornerRadius: 9))
-                Text("InstaBox").font(.title3.bold())
-            }
-            Text("InstaBox runs computers. Your Cerin computer is one of them, so your Bots keep their files and tools in one place and keep working when your phone is locked.")
-                .font(.subheadline).foregroundStyle(Theme.body)
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                dismiss()
-                openURL(URL(string: "https://instabox.sh")!)
-            } label: {
-                Label("Visit instabox.sh", systemImage: "arrow.up.right").font(.subheadline.weight(.semibold))
-            }
-            .tint(Theme.heading)
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .foregroundStyle(Theme.heading)
-        .presentationDetents([.fraction(0.34)])
-        .presentationDragIndicator(.visible)
-    }
-}
-
-/// Opens the InstaBox panel for links to instabox.sh in the tour's text.
-private struct InstaBoxLinks: ViewModifier {
-    @State private var showing = false
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.openURL, OpenURLAction { url in
-                guard url.host() == "instabox.sh" else { return .systemAction }
-                showing = true
-                return .handled
-            })
-            .sheet(isPresented: $showing) {
-                // Inside the panel, the link goes to the website itself.
-                InstaBoxInfo().environment(\.openURL, OpenURLAction { _ in .systemAction })
-            }
-    }
-}
-
-private struct PoweredByInstaBox: View {
-    var body: some View {
-        Text("Powered by [InstaBox](https://instabox.sh)")
+        Text("Powered by Cerin Box")
             .font(.footnote)
             .foregroundStyle(Theme.muted)
-            .tint(Theme.heading)
     }
 }
 
@@ -1276,13 +1223,15 @@ private struct ClaimFlow: View {
     private var side: CGFloat { short ? 128 : Self.side }
     private static let sticker: CGFloat = 42
     private static let face: CGFloat = 104
-    private static let faces = BotAvatars.files.map { $0.replacingOccurrences(of: ".svg", with: "") }
+    private static let faces = BotAvatars.files.map(BotAvatars.name)
     private static let checks: [LocalizedStringKey] = [
         "Allocating your computer", "Installing OpenCode", "Connecting to Cerin",
     ]
 
-    /// "09-frida" is Frida; "01-vermeer-girl" is Vermeer Girl.
+    /// "30-ops" is Ops; acronyms like "47-devops" and "48-qa" keep their capitals.
     private static func defaultName(_ face: String) -> String {
+        if face == "47-devops" { return "DevOps" }
+        if face == "48-qa" { return "QA" }
         let small: Set<String> = ["of", "the", "with", "an", "a"]
         return face.split(separator: "-").dropFirst().enumerated().map { index, word in
             index > 0 && small.contains(String(word)) ? String(word) : word.capitalized
@@ -1432,10 +1381,10 @@ private struct ClaimFlow: View {
             ZStack(alignment: .top) {
                 VStack(spacing: 10) {
                     OnboardingBox(turn: turn, light: ready ? 1 : (starting ? (pulse ? 1 : 0.15) : 0),
-                                  side: side, mark: "InstaBoxMark") { EmptyView() }
+                                  side: side, mark: "CerinMark") { EmptyView() }
                         .accessibilityElement(children: .contain)
                         .accessibilityLabel("Your Cerin computer")
-                    PoweredByInstaBox()
+                    PoweredByCerinBox()
                 }
                 .opacity(naming ? 0 : (shown ? 1 : 0))
                 .scaleEffect(naming ? 0.9 : 1)

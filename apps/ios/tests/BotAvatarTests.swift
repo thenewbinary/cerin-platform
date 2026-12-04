@@ -54,35 +54,36 @@ enum BotAvatarTests {
         precondition(BotAvatars.notificationIdentity(["sessionId": "old-session", "teamId": "team"]) == nil)
         precondition(BotAvatars.notificationIdentity(["sessionId": "task", "agentIdentity": ["isBot": false]]) == nil)
         precondition(BotAvatars.notificationIdentity(["agentIdentity": ["isBot": false, "provider": "future-provider"]]) == nil)
-        let task = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": false, "avatar": "07-ada", "provider": "codex"]])!
+        let task = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": false, "avatar": "30-ops", "provider": "codex"]])!
         precondition(task.avatar == nil && task.provider == "codex" && task.background == nil)
-        let tinted = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "07-ada", "background": "mint"]])!
+        let tinted = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "30-ops", "background": "mint"]])!
         precondition(tinted.background == "mint" && BotAvatars.backgroundHex("mint") == 0xD3EEDF)
         // No Bot is see-through: unset, None and a tint this build doesn't know all paint white.
         for name in [nil, "", "none", "teal"] as [String?] { precondition(BotAvatars.backgroundHex(name) == 0xFFFFFF) }
         precondition(BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "future-face"]]) == nil)
-        // The six roles are appended PNG stills; the first 28 still decide every derived face.
-        precondition(BotAvatars.files.count == 35 && BotAvatars.defaultCount == 28)
-        for role in ["30-ops", "31-finance", "32-marketing", "33-product", "34-assistant", "35-research"] {
+        // All 29 Cerin role sprites are PNG stills matching Desktop's BOT_AVATARS catalog.
+        precondition(BotAvatars.files.count == 29 && BotAvatars.defaultCount == 29)
+        for role in ["30-ops", "31-finance", "32-marketing", "33-product", "34-assistant", "35-research", "36-engineering", "41-growth", "58-comms"] {
             precondition(BotAvatars.files.contains(role + ".png") && BotAvatars.asset(named: role) == "bot-avatar-" + role)
             precondition(BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": role]])?.avatar == role)
         }
-        precondition(BotAvatars.asset(named: "07-ada") == "bot-avatar-07-ada" && BotAvatars.asset(named: "07-ada.svg") == nil)
-        for provider in ["codex", "grok", "future-provider"] {
-            let identity = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "07-ada", "provider": provider]])!
-            precondition(identity.avatar == "07-ada" && identity.provider == provider)
-            precondition(BotAvatars.runtimeLogo(provider) == (provider == "future-provider" ? nil : provider == "codex" ? "logo-openai" : "logo-grok"))
+        precondition(BotAvatars.asset(named: "30-ops") == "bot-avatar-30-ops" && BotAvatars.asset(named: "30-ops.png") == nil)
+        for provider in ["codex", "gemini", "grok", "future-provider"] {
+            let identity = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "30-ops", "provider": provider]])!
+            precondition(identity.avatar == "30-ops" && identity.provider == provider)
+            precondition(BotAvatars.runtimeLogo(provider) == (provider == "future-provider" ? nil : provider == "codex" ? "logo-openai" : provider == "gemini" ? "logo-gemini" : "logo-grok"))
         }
-        let legacyBot = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "07-ada"]])!
+        let legacyBot = BotAvatars.notificationIdentity(["agentIdentity": ["isBot": true, "avatar": "30-ops"]])!
         precondition(legacyBot.provider == nil && BotAvatars.runtimeLogo(legacyBot.provider) == nil)
         for raw in [nil, "", "future-provider"] as [String?] {
             precondition(RuntimeInstance.Provider.logo(raw) == nil)
         }
-        for (raw, logo) in [("codex", "openai"), ("claude-code", "claude"), ("grok", "grok"), ("opencode", "opencode"), ("antigravity", "antigravity"), ("dsh", "deepseek")] {
+        for (raw, logo) in [("codex", "openai"), ("claude-code", "claude"), ("gemini", "gemini"), ("grok", "grok"), ("opencode", "opencode"), ("antigravity", "antigravity"), ("dsh", "deepseek")] {
             precondition(RuntimeInstance.Provider.logo(raw) == "logo-" + logo)
         }
         precondition(RuntimeInstance.Provider.detail("codex", instance: "Codex") == "Codex")
         precondition(RuntimeInstance.Provider.detail("codex", instance: "Studio laptop") == "Codex · Studio laptop")
+        precondition(RuntimeInstance.Provider.name("gemini") == "Gemini CLI")
         precondition(RuntimeInstance.Provider.name("future-provider") == "Unknown runtime")
         let unknown = try JSONDecoder().decode(RuntimeInstance.Provider.self, from: Data("\"future-provider\"".utf8))
         precondition(unknown.rawValue == "future-provider")
@@ -93,7 +94,7 @@ enum BotAvatarTests {
         for fixture in fixtures {
             precondition(BotAvatars.file(for: fixture.id) == fixture.file, "Desktop/Swift mapping differs: \(fixture.id)")
         }
-        precondition(Set(fixtures.map(\.file)).count == 28)
+        precondition(Set(fixtures.map(\.file)).count == 29)
         print("Shared Desktop/iOS avatar mapping: \(fixtures.count) fixtures passed")
 
         let id = "a155f25d-32b1-45d4-837c-9bb6d4e5155e"

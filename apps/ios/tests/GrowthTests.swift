@@ -296,6 +296,70 @@ do {
     } else { check(false, "expected chart") }
 }
 
+// 5. Stripe Billing, Box Usage, Credit Packs, and Missing-Route Policy
+do {
+    let usageJSON = """
+    { "limitVcpus": 4, "subscribed": true, "usedVcpus": 2, "boxVcpus": 2, "billingUrl": "https://platform.cerin.ai/billing" }
+    """
+    let usage = try decoder.decode(BoxUsageSummary.self, from: Data(usageJSON.utf8))
+    check(usage.limitVcpus == 4 && usage.subscribed && usage.usedVcpus == 2, "box usage decoded")
+    check(BoxPlanTier.matching(vcpus: usage.limitVcpus)?.name == "Pro", "4 vCPU maps to Pro ($50/mo)")
+    check(BoxPlanTier.catalog.map(\.vcpus) == [2, 4, 8], "2/4/8 vCPU catalog")
+    check(BoxPlanTier.catalog.map(\.usdPerMonth) == [20, 50, 100], "$20/$50/$100 pricing")
+    check(BoxPlanTier.catalog[1].stripePlanId == "cerin_box_4vcpu_monthly", "Stripe plan ID format")
+    check(CreditPackPlan.allCases.map(\.rawValue) == ["cerin_credits_25", "cerin_credits_100", "cerin_credits_500"], "credit pack IDs")
+
+    let subJSON = """
+    {
+      "plan": {
+        "vcpus": 4,
+        "status": "active",
+        "currentPeriodEnd": "2027-01-03T00:00:00Z",
+        "card": { "brand": "visa", "last4": "4242" }
+      }
+    }
+    """
+    let sub = try decoder.decode(BillingSubscriptionSummary.self, from: Data(subJSON.utf8))
+    check(sub.plan?.vcpus == 4 && sub.plan?.card?.last4 == "4242", "subscription decoded")
+
+    check(GrowthErrorPolicy.isRouteMissing(status: 404, code: nil), "404 route missing")
+    check(GrowthErrorPolicy.isRouteMissing(status: 400, code: "route_not_found"), "route_not_found missing")
+    check(!GrowthErrorPolicy.isRouteMissing(status: 500, code: "internal_error"), "500 not missing route")
+}
+
+// 6. Cerin Managed Models & Cerin AI Runtime Branding (decodes real backend local.box object)
+do {
+    let autoChoice = SessionConfigState.Option.Choice(value: "cerin/auto", name: "Auto", description: nil)
+    let coderChoice = SessionConfigState.Option.Choice(value: "cerin/coder", name: "Coder", description: nil)
+    let customChoice = SessionConfigState.Option.Choice(value: "cerin/reasoning-xl", name: "XL", description: nil)
+    let otherChoice = SessionConfigState.Option.Choice(value: "claude-opus-4-6", name: "Opus", description: "Opus")
+    check(autoChoice.isCerinManaged && autoChoice.displayName == "Cerin Auto", "cerin/auto branded")
+    check(coderChoice.isCerinManaged && coderChoice.displayName == "Cerin Coder", "cerin/coder branded")
+    check(customChoice.isCerinManaged && customChoice.displayName == "Cerin Reasoning Xl", "future cerin tier branded")
+    check(!otherChoice.isCerinManaged && otherChoice.displayName == "Opus", "non-cerin model unchanged")
+
+    let runtimeJSON = """
+    {
+      "id": "local_u1_box1_opencode",
+      "provider": "opencode",
+      "label": "OpenCode",
+      "status": "active",
+      "kind": "local",
+      "local": {
+        "ownerUserId": "u1",
+        "deviceId": "box1",
+        "deviceLabel": "Computer 1",
+        "signedIn": true,
+        "box": { "provider": "fly" }
+      }
+    }
+    """
+    let cerinBoxOpenCode = try decoder.decode(RuntimeInstance.self, from: Data(runtimeJSON.utf8))
+    check(cerinBoxOpenCode.local?.box?.provider == "fly", "local.box object decoded")
+    check(cerinBoxOpenCode.isCerinAI && cerinBoxOpenCode.providerName == "Cerin AI", "Cerin Box OpenCode branded Cerin AI")
+    check(SelectorBox.agentName(cerinBoxOpenCode) == "Cerin AI", "SelectorBox names Cerin Box OpenCode Cerin AI")
+}
+
 print("GrowthTests passed")
     }
 }

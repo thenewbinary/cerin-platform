@@ -5,7 +5,7 @@ import Foundation
 /// `newAgentAction` are the same list and the same rule; team runtimes can run more.
 enum NewRuntime {
     static let providers: [RuntimeInstance.Provider] = [
-        .claudeCode, .codex, .grok, .antigravity, .opencode, .dsh, .hermes, .pi, .cursor, .codebuddy,
+        .claudeCode, .codex, .gemini, .grok, .antigravity, .opencode, .dsh, .hermes, .pi, .cursor, .codebuddy,
     ]
 
     /// The runtimes a new Box lists, in this same order, so one that joins later

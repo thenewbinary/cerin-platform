@@ -399,7 +399,19 @@ struct SocialStudioView: View {
                                 .padding(24)
                         } else {
                             ForEach(detail.panels) { panel in
-                                DashboardPanelCard(panel: panel, onLaunchPrompt: onLaunchPrompt)
+                                DashboardPanelCard(
+                                    panel: panel,
+                                    canEdit: detail.canEdit == true,
+                                    deleting: growth.deletingPanelIds.contains(panel.id),
+                                    onLaunchPrompt: onLaunchPrompt,
+                                    onDelete: {
+                                        Task {
+                                            if await growth.deletePanel(dashboardId: detail.dashboard.id, panelId: panel.id) {
+                                                showFeedback(String(localized: "Removed panel."))
+                                            }
+                                        }
+                                    }
+                                )
                             }
                         }
                     } else {
@@ -1096,7 +1108,11 @@ private struct SocialPostEditorSheet: View {
 
 private struct DashboardPanelCard: View {
     let panel: DashboardPanel
+    let canEdit: Bool
+    let deleting: Bool
     let onLaunchPrompt: (String) -> Void
+    let onDelete: () -> Void
+    @State private var confirmDelete = false
 
     var body: some View {
         let snapshot = panel.displaySnapshot
@@ -1111,6 +1127,25 @@ private struct DashboardPanelCard: View {
                         .font(.caption2)
                         .foregroundStyle(Theme.muted)
                 }
+                if canEdit {
+                    Button {
+                        confirmDelete = true
+                    } label: {
+                        if deleting {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            LucideIcon("trash-2", size: 14)
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(deleting)
+                    .accessibilityLabel("Remove panel")
+                }
+            }
+            .confirmationDialog("Remove \"\(panel.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Remove panel", role: .destructive) { onDelete() }
+                Button("Cancel", role: .cancel) {}
             }
 
             if let output = snapshot?.output {

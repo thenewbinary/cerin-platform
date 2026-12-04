@@ -17,7 +17,7 @@ enum NewRuntimeTests {
 
     private static func offersTheSameProvidersInTheSameOrder() {
         precondition(NewRuntime.providers.map(\.rawValue) == [
-            "claude-code", "codex", "grok", "antigravity", "opencode", "dsh", "hermes", "pi", "cursor", "codebuddy",
+            "claude-code", "codex", "gemini", "grok", "antigravity", "opencode", "dsh", "hermes", "pi", "cursor", "codebuddy",
         ], "The New runtime menu must offer Desktop's LOCAL_AGENT_PROVIDERS in Desktop's order")
         // Every one of them has a name and a mark, so no menu item reads "Unknown runtime".
         for provider in NewRuntime.providers {

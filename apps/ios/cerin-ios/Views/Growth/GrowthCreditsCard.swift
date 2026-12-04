@@ -25,18 +25,24 @@ struct GrowthCreditsSummaryRow: View {
             }
 
             if let credits = growth.overview?.modelRouter, credits.enabled {
-                VStack(alignment: .leading, spacing: 4) {
-                    ProgressView(value: credits.remainingFraction)
-                        .tint(credits.remainingFraction > 0.2 ? Theme.success : Theme.attention)
-                    HStack {
-                        Text("\(ModelRouterCredits.formatUSD(credits.remainingUsd)) left")
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(Theme.heading)
-                        Spacer()
-                        Text("\(ModelRouterCredits.formatUSD(credits.usedUsd)) of \(ModelRouterCredits.formatUSD(credits.grantedUsd)) used")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(Theme.muted)
+                if credits.grantedUsd > 0 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ProgressView(value: credits.remainingFraction)
+                            .tint(credits.remainingFraction > 0.15 ? Theme.success : Theme.attention)
+                        HStack {
+                            Text("\(ModelRouterCredits.formatUSD(credits.remainingUsd)) left")
+                                .font(.caption.weight(.medium).monospacedDigit())
+                                .foregroundStyle(Theme.heading)
+                            Spacer()
+                            Text("\(ModelRouterCredits.formatUSD(credits.usedUsd)) of \(ModelRouterCredits.formatUSD(credits.grantedUsd)) used")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(Theme.muted)
+                        }
                     }
+                } else {
+                    Text("\(ModelRouterCredits.formatUSD(0)) balance")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -50,20 +56,36 @@ struct GrowthCreditsSummaryRow: View {
 
     private var subtitle: String {
         guard let overview = growth.overview else {
-            return String(localized: "Model Router credits, growth rails, and workspace tools")
+            return String(localized: "Model Router credits, Cerin Boxes, and growth tools")
         }
         let credits = overview.modelRouter
         if credits.enabled {
-            return String(localized: "\(overview.rails.enabledCount) of 4 growth rails active")
+            return String(localized: "\(overview.rails.enabledCount) of 4 growth tools active")
         }
-        return String(localized: "Included with workspace · \(overview.rails.enabledCount) of 4 growth rails active")
+        return String(localized: "Included with workspace · \(overview.rails.enabledCount) of 4 growth tools active")
     }
 }
 
-/// Detailed Growth Credits, Model Router usage, and Workspace Rails screen.
+/// Detailed Growth Credits, Stripe Billing / Cerin Boxes Plan, and Workspace Tools screen.
 struct GrowthOverviewView: View {
     @Environment(GrowthStore.self) private var growth
+    @Environment(AgentStore.self) private var store: AgentStore?
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     var onLaunchPrompt: ((String) -> Void)? = nil
+    @State private var awaitingBillingReturn = false
+
+    private var hasBilling: Bool {
+        growth.boxUsage?.billingUrl?.trimmedNilIfEmpty != nil
+    }
+
+    private var isAdmin: Bool {
+        store?.selectedTeam?.isAdministrator == true
+    }
+
+    private var canManageBilling: Bool {
+        hasBilling && isAdmin
+    }
 
     var body: some View {
         List {
@@ -90,12 +112,35 @@ struct GrowthOverviewView: View {
             }
             .listRowBackground(Theme.surface)
 
+            if let usage = growth.boxUsage {
+                cerinBoxesPlanSection(usage)
+            } else if growth.loadingBilling {
+                Section("Cerin Boxes plan") {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("Loading plan & billing…")
+                            .font(.callout)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                .listRowBackground(Theme.surface)
+            }
+
+            if let billingError = growth.billingError {
+                Section {
+                    Text(billingError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+                .listRowBackground(Theme.surface)
+            }
+
             if let overview = growth.overview {
-                Section("Growth rails") {
-                    railRow(title: "Social intelligence", detail: "Competitor & outlier discovery", active: overview.rails.socialIntel)
-                    railRow(title: "Treg campaigns", detail: "Lifecycle & outbound workflows", active: overview.rails.treg)
-                    railRow(title: "Phonic voice", detail: "AI voice calls & qualification", active: overview.rails.phonicVoice)
-                    railRow(title: "Open Commerce", detail: "Storefront & catalog tools", active: overview.rails.openCommerce)
+                Section("Growth tools") {
+                    railRow(title: "Social Intel", detail: "Competitor & outlier discovery", active: overview.rails.socialIntel)
+                    railRow(title: "Social Publishing", detail: "Scheduled channel delivery", active: overview.rails.treg)
+                    railRow(title: "Voice Outreach", detail: "AI voice calls & qualification", active: overview.rails.phonicVoice)
+                    railRow(title: "Commerce", detail: "Storefront & catalog tools", active: overview.rails.openCommerce)
                 }
                 .listRowBackground(Theme.surface)
 
@@ -153,10 +198,20 @@ struct GrowthOverviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
             await growth.loadOverview()
+            await growth.loadBilling()
         }
-        .task {
+        .task(id: growth.teamId) {
             if growth.overview == nil {
                 await growth.loadOverview()
+            }
+            await growth.loadBilling()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, awaitingBillingReturn else { return }
+            awaitingBillingReturn = false
+            Task {
+                await growth.loadOverview()
+                await growth.loadBilling()
             }
         }
     }
@@ -164,44 +219,180 @@ struct GrowthOverviewView: View {
     @ViewBuilder
     private func creditsCard(_ credits: ModelRouterCredits) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                if credits.enabled {
-                    Text(ModelRouterCredits.formatUSD(credits.remainingUsd))
-                        .font(.title.weight(.bold).monospacedDigit())
+            HStack(alignment: .center) {
+                if credits.enabled && credits.grantedUsd > 0 {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(ModelRouterCredits.formatUSD(credits.remainingUsd))
+                            .font(.title.weight(.bold).monospacedDigit())
+                            .foregroundStyle(Theme.heading)
+                        Text("remaining")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.muted)
+                    }
+                } else if credits.enabled {
+                    Text("\(ModelRouterCredits.formatUSD(0)) balance")
+                        .font(.headline.monospacedDigit())
                         .foregroundStyle(Theme.heading)
-                    Text("remaining")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.muted)
                 } else {
-                    Text("Included with workspace")
+                    Text("Not configured")
                         .font(.headline)
-                        .foregroundStyle(Theme.heading)
+                        .foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Text(credits.enabled ? "Active" : "Standard")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(credits.enabled ? Theme.success : Theme.muted)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background((credits.enabled ? Theme.success : Theme.muted).opacity(0.14), in: Capsule())
+                if credits.enabled && canManageBilling {
+                    Menu {
+                        ForEach(CreditPackPlan.allCases) { pack in
+                            Button("\(pack.formattedAmount) credits") {
+                                Task {
+                                    if let url = await growth.buyCredits(pack) {
+                                        awaitingBillingReturn = true
+                                        openURL(url)
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            if growth.openingBilling {
+                                ProgressView().controlSize(.mini)
+                            }
+                            Text("Buy credits")
+                                .font(.caption.weight(.semibold))
+                            LucideIcon("chevron-down", size: 12)
+                        }
+                        .foregroundStyle(Theme.canvas)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Theme.heading, in: Capsule())
+                    }
+                    .disabled(growth.openingBilling)
+                } else {
+                    Text(credits.enabled ? "Active" : "Standard")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(credits.enabled ? Theme.success : Theme.muted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background((credits.enabled ? Theme.success : Theme.muted).opacity(0.14), in: Capsule())
+                }
             }
 
-            if credits.enabled {
+            if credits.enabled && credits.grantedUsd > 0 {
                 ProgressView(value: credits.remainingFraction)
-                    .tint(credits.remainingFraction > 0.2 ? Theme.success : Theme.attention)
+                    .tint(credits.remainingFraction > 0.15 ? Theme.success : Theme.attention)
 
                 HStack(spacing: 16) {
                     creditStat(label: "Granted", value: ModelRouterCredits.formatUSD(credits.grantedUsd))
                     creditStat(label: "Used", value: ModelRouterCredits.formatUSD(credits.usedUsd))
                     creditStat(label: "Remaining", value: ModelRouterCredits.formatUSD(credits.remainingUsd))
                 }
-            } else {
+            } else if !credits.enabled {
                 Text("Cerin Model Router billing caps are not enabled for this workspace.")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
             }
         }
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func cerinBoxesPlanSection(_ usage: BoxUsageSummary) -> some View {
+        let activeTier = BoxPlanTier.matching(vcpus: usage.limitVcpus)
+        let billedPlan = growth.billingSummary?.plan
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(activeTier?.name ?? (usage.limitVcpus.map { "\($0) vCPU" } ?? String(localized: "Unlimited")))
+                            .font(.headline)
+                            .foregroundStyle(Theme.heading)
+                        if let limit = usage.limitVcpus {
+                            Text("\(usage.usedVcpus ?? 0) of \(limit) vCPU in use")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                    Spacer()
+                    if let status = billedPlan?.status {
+                        Text(status.replacingOccurrences(of: "_", with: " ").capitalized)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(status == "active" ? Theme.success : Theme.attention)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background((status == "active" ? Theme.success : Theme.attention).opacity(0.14), in: Capsule())
+                    }
+                }
+
+                if let card = billedPlan?.card {
+                    Text("\(card.brand.capitalized) ending in \(card.last4)")
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                }
+
+                if canManageBilling && (usage.subscribed || billedPlan != nil) {
+                    Button {
+                        Task {
+                            if let url = await growth.openBillingPortal() {
+                                awaitingBillingReturn = true
+                                openURL(url)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if growth.openingBilling { ProgressView().controlSize(.small) }
+                            Text("Manage billing")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(growth.openingBilling)
+                }
+            }
+            .padding(.vertical, 4)
+
+            if canManageBilling && !usage.subscribed {
+                ForEach(BoxPlanTier.catalog) { tier in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(tier.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.heading)
+                                if tier.recommended {
+                                    Text("Popular")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(Theme.success)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Theme.success.opacity(0.14), in: Capsule())
+                                }
+                            }
+                            Text("\(tier.vcpus) vCPU · $\(tier.usdPerMonth)/mo")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                        Button("Choose") {
+                            Task {
+                                if let url = await growth.openBoxPlanCheckout(vcpus: tier.vcpus) {
+                                    awaitingBillingReturn = true
+                                    openURL(url)
+                                }
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.heading)
+                        .disabled(growth.openingBilling)
+                    }
+                }
+            }
+        } header: {
+            Text("Cerin Boxes plan")
+        } footer: {
+            Text("Running Cerin Boxes count toward your vCPU limit and auto-suspend after 20 minutes idle. Paused Boxes use 0 vCPU.")
+        }
+        .listRowBackground(Theme.surface)
     }
 
     private func creditStat(label: LocalizedStringKey, value: String) -> some View {
@@ -238,8 +429,8 @@ struct GrowthOverviewView: View {
 
     private func providerLabel(_ raw: String) -> String {
         switch raw.lowercased() {
-        case "fly": return String(localized: "Fly Machines")
-        case "instabox": return String(localized: "Managed Box")
+        case "fly": return String(localized: "Cerin Boxes")
+        case "instabox": return String(localized: "Cloud Box")
         default: return String(localized: "Local only")
         }
     }

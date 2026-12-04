@@ -34,7 +34,36 @@ enum GrowthAPI {
         return false
     }
 
-    // MARK: - Business Context & Brand Kit
+    /// Whether an error means the server does not expose this route yet (`404` / `route_not_found`).
+    static func isRouteMissing(_ error: Error) -> Bool {
+        if case let AgentChatAPI.Conflict.other(code, _, status) = error {
+            return GrowthErrorPolicy.isRouteMissing(status: status, code: code)
+        }
+        if case let CerinAPI.Failure.http(status, _) = error {
+            return GrowthErrorPolicy.isRouteMissing(status: status, code: nil)
+        }
+        return false
+    }
+
+    enum BillingError: LocalizedError, Equatable {
+        case unavailable
+        case alreadySubscribed
+        case checkoutInProgress
+        case forbidden
+        case noCustomer
+        case server(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable: String(localized: "Billing is not configured on this server.")
+            case .alreadySubscribed: String(localized: "This team already has an active plan.")
+            case .checkoutInProgress: String(localized: "A checkout for this team is already in progress; try again shortly.")
+            case .forbidden: String(localized: "Only team administrators can manage billing.")
+            case .noCustomer: String(localized: "Choose a plan first.")
+            case .server(let detail): detail
+            }
+        }
+    }
 
     static func getBusinessContext(token: String, teamId: String) async throws -> BusinessContextResponse {
         let data = try await AgentChatAPI.send(
@@ -247,6 +276,118 @@ enum GrowthAPI {
         return try decoder.decode(ModelRouterCredits.self, from: data)
     }
 
+    // MARK: - Box Usage & Stripe Billing
+
+    static func getBoxUsage(token: String, teamId: String) async throws -> BoxUsageSummary {
+        let data = try await AgentChatAPI.send(
+            "GET",
+            "teams/\(encoded(teamId))/box-usage",
+            token: token,
+            body: Optional<Int>.none
+        )
+        return try decoder.decode(BoxUsageSummary.self, from: data)
+    }
+
+    static func getBillingSummary(
+        token: String,
+        billingUrl: String,
+        teamId: String
+    ) async throws -> BillingSubscriptionSummary {
+        let data = try await billingRequest(
+            method: "GET",
+            billingUrl: billingUrl,
+            teamId: teamId,
+            page: "subscription",
+            token: token,
+            body: Optional<Int>.none
+        )
+        return try decoder.decode(BillingSubscriptionSummary.self, from: data)
+    }
+
+    static func createBillingCheckout(
+        token: String,
+        billingUrl: String,
+        teamId: String,
+        plan: String
+    ) async throws -> URL {
+        struct Body: Encodable { var plan: String }
+        struct Envelope: Decodable { var url: String }
+        let data = try await billingRequest(
+            method: "POST",
+            billingUrl: billingUrl,
+            teamId: teamId,
+            page: "checkout",
+            token: token,
+            body: Body(plan: plan)
+        )
+        guard let url = URL(string: try decoder.decode(Envelope.self, from: data).url) else {
+            throw CerinAPI.Failure.invalidResponse
+        }
+        return url
+    }
+
+    static func createBillingPortal(
+        token: String,
+        billingUrl: String,
+        teamId: String
+    ) async throws -> URL {
+        struct Envelope: Decodable { var url: String }
+        let data = try await billingRequest(
+            method: "POST",
+            billingUrl: billingUrl,
+            teamId: teamId,
+            page: "portal",
+            token: token,
+            body: Optional<Int>.none
+        )
+        guard let url = URL(string: try decoder.decode(Envelope.self, from: data).url) else {
+            throw CerinAPI.Failure.invalidResponse
+        }
+        return url
+    }
+
+    private struct BillingFlatError: Decodable { var error: String? }
+
+    private static func billingRequest<B: Encodable>(
+        method: String,
+        billingUrl: String,
+        teamId: String,
+        page: String,
+        token: String,
+        body: B?
+    ) async throws -> Data {
+        guard let base = URL(string: billingUrl.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = base.scheme?.lowercased(),
+              scheme == "https" || (scheme == "http" && (base.host == "localhost" || base.host == "127.0.0.1")) else {
+            throw BillingError.unavailable
+        }
+        let url = base
+            .appending(path: "teams")
+            .appending(path: encoded(teamId))
+            .appending(path: page)
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+        request.setValue("application/json", forHTTPHeaderField: "accept")
+        request.timeoutInterval = 20
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "content-type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw CerinAPI.Failure.invalidResponse }
+        if (200..<300).contains(http.statusCode) { return data }
+        if http.statusCode == 401 { throw CerinAPI.Failure.unauthorized }
+        let code = (try? decoder.decode(BillingFlatError.self, from: data))?.error
+        switch code {
+        case "already_subscribed": throw BillingError.alreadySubscribed
+        case "checkout_in_progress": throw BillingError.checkoutInProgress
+        case "forbidden": throw BillingError.forbidden
+        case "no_customer": throw BillingError.noCustomer
+        default: throw BillingError.server(String(localized: "Couldn't reach billing (\(http.statusCode))."))
+        }
+    }
+
     // MARK: - Custom Pages / Analytics Dashboards
 
     static func listDashboards(token: String, teamId: String) async throws -> [CerinDashboard] {
@@ -272,17 +413,28 @@ enum GrowthAPI {
         return try decoder.decode(CerinDashboardDetail.self, from: data)
     }
 
-    static func createSocialCommandCenter(token: String, teamId: String) async throws -> CerinDashboard {
+    static func createSocialCommandCenter(token: String, teamId: String, visibility: String = "team") async throws -> CerinDashboard {
         struct Envelope: Decodable {
             var dashboard: CerinDashboard
         }
-        struct Body: Encodable {}
+        struct Body: Encodable {
+            var visibility: String
+        }
         let data = try await AgentChatAPI.send(
             "POST",
             "teams/\(encoded(teamId))/dashboards/templates/social-command-center",
             token: token,
-            body: Body()
+            body: Body(visibility: visibility)
         )
         return try decoder.decode(Envelope.self, from: data).dashboard
+    }
+
+    static func deleteDashboardPanel(token: String, teamId: String, dashboardId: String, panelId: String) async throws {
+        _ = try await AgentChatAPI.send(
+            "DELETE",
+            "teams/\(encoded(teamId))/dashboards/\(encoded(dashboardId))/panels/\(encoded(panelId))",
+            token: token,
+            body: Optional<Int>.none
+        )
     }
 }

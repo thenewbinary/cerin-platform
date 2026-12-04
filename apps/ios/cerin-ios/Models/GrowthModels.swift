@@ -446,6 +446,74 @@ struct GrowthOverview: Codable, Equatable, Sendable {
     var businessContext: GrowthBusinessStatus
 }
 
+// MARK: - Stripe Billing, Box Plans & Credit Packs
+
+enum CreditPackPlan: String, CaseIterable, Identifiable, Sendable {
+    case credits25 = "cerin_credits_25"
+    case credits100 = "cerin_credits_100"
+    case credits500 = "cerin_credits_500"
+
+    var id: String { rawValue }
+
+    var usd: Int {
+        switch self {
+        case .credits25: 25
+        case .credits100: 100
+        case .credits500: 500
+        }
+    }
+
+    var formattedAmount: String {
+        ModelRouterCredits.formatUSD(Double(usd))
+    }
+}
+
+struct BoxPlanTier: Identifiable, Equatable, Sendable {
+    var id: Int { vcpus }
+    var name: String
+    var vcpus: Int
+    var usdPerMonth: Int
+    var recommended: Bool
+
+    var stripePlanId: String { "cerin_box_\(vcpus)vcpu_monthly" }
+
+    static let catalog: [BoxPlanTier] = [
+        BoxPlanTier(name: "Starter", vcpus: 2, usdPerMonth: 20, recommended: false),
+        BoxPlanTier(name: "Pro", vcpus: 4, usdPerMonth: 50, recommended: true),
+        BoxPlanTier(name: "Scale", vcpus: 8, usdPerMonth: 100, recommended: false),
+    ]
+
+    static func matching(vcpus: Int?) -> BoxPlanTier? {
+        guard let vcpus else { return nil }
+        return catalog.first { $0.vcpus == vcpus }
+    }
+}
+
+struct BoxUsageSummary: Codable, Equatable, Sendable {
+    var limitVcpus: Int?
+    var subscribed: Bool
+    var usedVcpus: Int?
+    var boxVcpus: Int?
+    var billingUrl: String?
+}
+
+struct BillingSubscriptionSummary: Codable, Equatable, Sendable {
+    struct Card: Codable, Equatable, Sendable {
+        var brand: String
+        var last4: String
+    }
+
+    struct Plan: Codable, Equatable, Sendable {
+        var vcpus: Int
+        var status: String
+        var currentPeriodEnd: String?
+        var cancelAt: String?
+        var card: Card?
+    }
+
+    var plan: Plan?
+}
+
 // MARK: - Social Studio & Human-Only Approvals
 
 enum SocialPostStatus: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -846,6 +914,7 @@ struct CerinDashboardDetail: Codable, Equatable, Identifiable, Sendable {
     var id: String { dashboard.id }
     var dashboard: CerinDashboard
     var panels: [DashboardPanel]
+    var canEdit: Bool?
 }
 
 struct DashboardPanel: Codable, Equatable, Identifiable, Sendable {
@@ -1120,6 +1189,11 @@ enum GrowthErrorPolicy {
 
     /// Approve handoff when the post or endpoint is not hosted on the backend.
     static func shouldHandOffApproveToBot(status: Int?, code: String?) -> Bool {
+        code == "route_not_found" || status == 404
+    }
+
+    /// Older backend without the requested route (e.g. Social Command Center template).
+    static func isRouteMissing(status: Int?, code: String?) -> Bool {
         code == "route_not_found" || status == 404
     }
 }

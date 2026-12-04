@@ -20,10 +20,15 @@ final class GrowthStore {
     private(set) var lastBootstrapResult: BootstrapBusinessResult?
     var businessError: String?
 
-    // MARK: - Growth Overview & Credits
+    // MARK: - Growth Overview, Credits & Billing
     private(set) var overview: GrowthOverview?
     private(set) var loadingOverview = false
     var overviewError: String?
+    private(set) var boxUsage: BoxUsageSummary?
+    private(set) var billingSummary: BillingSubscriptionSummary?
+    private(set) var loadingBilling = false
+    private(set) var openingBilling = false
+    var billingError: String?
 
     // MARK: - Social Studio
     private(set) var posts: [SocialPost] = []
@@ -38,6 +43,7 @@ final class GrowthStore {
     private(set) var selectedDashboardDetail: CerinDashboardDetail?
     private(set) var loadingDashboards = false
     private(set) var creatingSocialDashboard = false
+    private(set) var deletingPanelIds: Set<String> = []
     var dashboardsError: String?
 
     init(token: String) {
@@ -80,6 +86,11 @@ final class GrowthStore {
         overview = nil
         loadingOverview = false
         overviewError = nil
+        boxUsage = nil
+        billingSummary = nil
+        loadingBilling = false
+        openingBilling = false
+        billingError = nil
         posts = []
         postsSummary = nil
         loadingPosts = false
@@ -90,6 +101,7 @@ final class GrowthStore {
         selectedDashboardDetail = nil
         loadingDashboards = false
         creatingSocialDashboard = false
+        deletingPanelIds = []
         dashboardsError = nil
     }
 
@@ -416,6 +428,99 @@ final class GrowthStore {
         }
     }
 
+    func loadBilling() async {
+        guard let teamId else { return }
+        loadingBilling = true
+        billingError = nil
+        defer { if self.teamId == teamId { loadingBilling = false } }
+        do {
+            let usage = try await GrowthAPI.getBoxUsage(token: token, teamId: teamId)
+            guard self.teamId == teamId else { return }
+            boxUsage = usage
+            if let billingUrl = usage.billingUrl?.trimmedNilIfEmpty {
+                do {
+                    let summary = try await GrowthAPI.getBillingSummary(token: token, billingUrl: billingUrl, teamId: teamId)
+                    guard self.teamId == teamId else { return }
+                    billingSummary = summary
+                } catch GrowthAPI.BillingError.forbidden {
+                    guard self.teamId == teamId else { return }
+                    billingSummary = nil
+                } catch {
+                    guard self.teamId == teamId else { return }
+                    billingError = error.localizedDescription
+                }
+            } else {
+                billingSummary = nil
+            }
+        } catch {
+            guard self.teamId == teamId else { return }
+            billingError = error.localizedDescription
+        }
+    }
+
+    func buyCredits(_ pack: CreditPackPlan) async -> URL? {
+        guard let teamId, let billingUrl = boxUsage?.billingUrl?.trimmedNilIfEmpty, !openingBilling else { return nil }
+        openingBilling = true
+        billingError = nil
+        defer { if self.teamId == teamId { openingBilling = false } }
+        do {
+            let url = try await GrowthAPI.createBillingCheckout(token: token, billingUrl: billingUrl, teamId: teamId, plan: pack.rawValue)
+            guard self.teamId == teamId else { return nil }
+            return url
+        } catch {
+            guard self.teamId == teamId else { return nil }
+            billingError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func openBoxPlanCheckout(vcpus: Int) async -> URL? {
+        guard let teamId, let billingUrl = boxUsage?.billingUrl?.trimmedNilIfEmpty, !openingBilling else { return nil }
+        openingBilling = true
+        billingError = nil
+        defer { if self.teamId == teamId { openingBilling = false } }
+        do {
+            let url = try await GrowthAPI.createBillingCheckout(
+                token: token,
+                billingUrl: billingUrl,
+                teamId: teamId,
+                plan: "cerin_box_\(vcpus)vcpu_monthly"
+            )
+            guard self.teamId == teamId else { return nil }
+            return url
+        } catch GrowthAPI.BillingError.alreadySubscribed {
+            do {
+                let portal = try await GrowthAPI.createBillingPortal(token: token, billingUrl: billingUrl, teamId: teamId)
+                guard self.teamId == teamId else { return nil }
+                return portal
+            } catch {
+                guard self.teamId == teamId else { return nil }
+                billingError = error.localizedDescription
+                return nil
+            }
+        } catch {
+            guard self.teamId == teamId else { return nil }
+            billingError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func openBillingPortal() async -> URL? {
+        guard let teamId, let billingUrl = boxUsage?.billingUrl?.trimmedNilIfEmpty, !openingBilling else { return nil }
+        openingBilling = true
+        billingError = nil
+        defer { if self.teamId == teamId { openingBilling = false } }
+        do {
+            let url = try await GrowthAPI.createBillingPortal(token: token, billingUrl: billingUrl, teamId: teamId)
+            guard self.teamId == teamId else { return nil }
+            return url
+        } catch {
+            guard self.teamId == teamId else { return nil }
+            billingError = error.localizedDescription
+            return nil
+        }
+    }
+
     func ensureSocialCommandCenter() async {
         guard let teamId else { return }
         creatingSocialDashboard = true
@@ -430,7 +535,32 @@ final class GrowthStore {
             await selectDashboard(created.id)
         } catch {
             guard self.teamId == teamId else { return }
+            if GrowthAPI.isRouteMissing(error) {
+                dashboardsError = String(localized: "Social Command Center is not available yet. Update your Cerin server to enable Social Command Center.")
+            } else {
+                dashboardsError = error.localizedDescription
+            }
+        }
+    }
+
+    @discardableResult
+    func deletePanel(dashboardId: String, panelId: String) async -> Bool {
+        guard let teamId, !deletingPanelIds.contains(panelId) else { return false }
+        deletingPanelIds.insert(panelId)
+        dashboardsError = nil
+        defer { if self.teamId == teamId { deletingPanelIds.remove(panelId) } }
+        do {
+            try await GrowthAPI.deleteDashboardPanel(token: token, teamId: teamId, dashboardId: dashboardId, panelId: panelId)
+            guard self.teamId == teamId else { return false }
+            if var detail = selectedDashboardDetail, detail.dashboard.id == dashboardId {
+                detail.panels.removeAll { $0.id == panelId }
+                selectedDashboardDetail = detail
+            }
+            return true
+        } catch {
+            guard self.teamId == teamId else { return false }
             dashboardsError = error.localizedDescription
+            return false
         }
     }
 
