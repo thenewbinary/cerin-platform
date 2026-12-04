@@ -181,6 +181,7 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       railName: 'Treg',
       errorPrefix: 'treg',
       prefix: '/treg/',
+      authMode: 'treg',
       cfg: deps.growthConfig().treg,
       fetchFn: deps.fetchFn,
     }),

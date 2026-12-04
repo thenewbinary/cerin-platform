@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 
+import { growthToolsConfig } from '@/config/growth-tools'
 import { AppError } from '@/lib/errors'
 import { conversationTeamApiRoute } from '@/routes/teams/conversation-api-routes'
 
@@ -67,12 +68,31 @@ function buildApp(deps: GrowthToolsDeps = {}, teamId = 'team-1') {
 
 const FULL_CONFIG: GrowthToolsConfig = {
   scrapeCreators: { apiKey: 'sc_secret', apiUrl: 'https://api.scrapecreators.com' },
-  treg: { apiKey: 'treg_secret', apiUrl: 'https://api.treg.to' },
+  treg: { apiKey: 'treg_secret', apiUrl: 'https://treg.to' },
   phonic: { apiKey: 'phonic_secret', apiUrl: 'https://api.phonic.ai' },
   openCommerce: { apiKey: 'oc_secret', apiUrl: 'https://api.opencommerce.ai' },
 }
 
 describe('growth-tools routes', () => {
+  test('growthToolsConfig defaults Treg to https://treg.to when TREG_API_URL is unset', () => {
+    const prevKey = process.env.TREG_API_KEY
+    const prevUrl = process.env.TREG_API_URL
+
+    process.env.TREG_API_KEY = 'treg_test_key'
+    delete process.env.TREG_API_URL
+    try {
+      expect(growthToolsConfig().treg).toEqual({
+        apiKey: 'treg_test_key',
+        apiUrl: 'https://treg.to',
+      })
+    } finally {
+      if (prevKey === undefined) delete process.env.TREG_API_KEY
+      else process.env.TREG_API_KEY = prevKey
+      if (prevUrl === undefined) delete process.env.TREG_API_URL
+      else process.env.TREG_API_URL = prevUrl
+    }
+  })
+
   test('GET /status reports enabled rails without exposing secrets', async () => {
     const app = buildApp({ growthConfig: () => FULL_CONFIG })
     const res = await app.request('/status')
@@ -172,6 +192,7 @@ describe('growth-tools routes', () => {
       url: string
       auth: string
       apiKey: string
+      tregToken: string
       redirect?: string
       body: string
     }[] = []
@@ -179,7 +200,7 @@ describe('growth-tools routes', () => {
     const app = buildApp({
       growthConfig: () => ({
         scrapeCreators: { apiKey: 'sc_key', apiUrl: 'https://api.scrapecreators.com' },
-        treg: { apiKey: 'treg_secret', apiUrl: 'https://api.treg.to' },
+        treg: { apiKey: 'treg_secret', apiUrl: 'https://treg.to' },
         phonic: null,
         openCommerce: { apiKey: 'oc_secret', apiUrl: 'https://api.opencommerce.ai' },
       }),
@@ -192,6 +213,7 @@ describe('growth-tools routes', () => {
           url,
           auth: headers.get('authorization') ?? '',
           apiKey: headers.get('x-api-key') ?? '',
+          tregToken: headers.get('x-treg-token') ?? '',
           redirect: init?.redirect,
           body: typeof init?.body === 'string' ? init.body : '',
         })
@@ -215,24 +237,29 @@ describe('growth-tools routes', () => {
         return Promise.resolve(
           new Response(JSON.stringify({ ok: true, proxied: url }), {
             status: init?.method === 'POST' ? 201 : 200,
-            headers: { 'content-type': 'application/json' },
+            headers: {
+              'content-type': 'application/json',
+              ...(url.startsWith('https://treg.to/') ? { 'x-treg-call-id': 'call_abc123' } : {}),
+            },
           }),
         )
       }) as typeof fetch,
     })
 
-    const tregPost = await app.request('/treg/v1/seo/audit?region=us', {
+    const tregPost = await app.request('/treg/call/seo.audit?region=us', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ domain: 'northwind.studio' }),
     })
 
     expect(tregPost.status).toBe(201)
+    expect(tregPost.headers.get('x-treg-call-id')).toBe('call_abc123')
     expect(seen[0]).toEqual({
       method: 'POST',
-      url: 'https://api.treg.to/v1/seo/audit?region=us',
-      auth: 'Bearer treg_secret',
-      apiKey: 'treg_secret',
+      url: 'https://treg.to/call/seo.audit?region=us',
+      auth: '',
+      apiKey: '',
+      tregToken: 'treg_secret',
       redirect: 'error',
       body: JSON.stringify({ domain: 'northwind.studio' }),
     })

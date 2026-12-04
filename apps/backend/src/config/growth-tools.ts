@@ -29,7 +29,7 @@ export function growthToolsConfig(): GrowthToolsConfig {
     treg: tregKey
       ? {
           apiKey: tregKey,
-          apiUrl: trimTrailingSlash(optional('TREG_API_URL') ?? 'https://api.treg.to'),
+          apiUrl: trimTrailingSlash(optional('TREG_API_URL') ?? 'https://treg.to'),
         }
       : null,
     phonic: phonicKey
