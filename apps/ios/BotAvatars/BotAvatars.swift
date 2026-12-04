@@ -39,44 +39,38 @@ enum BotAvatars {
 
     static var enabled: Bool { defaults.object(forKey: enabledKey) as? Bool ?? true }
     static let files = [
-        "01-vermeer-girl.svg",
-        "02-leonardo.svg",
-        "03-mona-lisa.svg",
-        "04-venus.svg",
-        "05-rembrandt.svg",
-        "06-beethoven.svg",
-        "07-ada.svg",
-        "08-socrates.svg",
-        "09-frida.svg",
-        "10-van-gogh.svg",
-        "11-mozart.svg",
-        "12-newton.svg",
-        "13-shakespeare.svg",
-        "14-napoleon.svg",
-        "15-cleopatra.svg",
-        "16-athena.svg",
-        "17-the-scream.svg",
-        "18-american-gothic.svg",
-        "19-the-fifer.svg",
-        "20-son-of-man.svg",
-        "21-the-milkmaid.svg",
-        "22-lady-with-an-ermine.svg",
-        "23-girl-with-peaches.svg",
-        "24-the-blue-boy.svg",
-        "25-infanta.svg",
-        "26-the-swing.svg",
-        "27-the-astronomer.svg",
-        "28-the-sleeping-gypsy.svg",
-        "29-amelia-earhart.svg",
         "30-ops.png",
         "31-finance.png",
         "32-marketing.png",
         "33-product.png",
         "34-assistant.png",
         "35-research.png",
+        "36-engineering.png",
+        "37-design.png",
+        "38-sales.png",
+        "39-support.png",
+        "40-legal.png",
+        "41-growth.png",
+        "42-data.png",
+        "43-security.png",
+        "44-people.png",
+        "45-content.png",
+        "46-strategy.png",
+        "47-devops.png",
+        "48-qa.png",
+        "49-mobile.png",
+        "50-founder.png",
+        "51-accounting.png",
+        "52-partnerships.png",
+        "53-community.png",
+        "54-video.png",
+        "55-brand.png",
+        "56-analytics.png",
+        "57-supply.png",
+        "58-comms.png",
     ]
-    /// Only the first 28 are derived from an ID, so appending a character never changes an Agent's face.
-    static let defaultCount = 28
+    /// Only the first 29 are derived from an ID, so appending a character never changes an Agent's face.
+    static let defaultCount = 29
 
     static func file(for id: String) -> String {
         var hash: UInt32 = 2166136261
@@ -107,6 +101,7 @@ enum BotAvatars {
         switch runtime {
         case "claude-code": "logo-claude"
         case "codex": "logo-openai"
+        case "gemini": "logo-gemini"
         case "grok": "logo-grok"
         case "antigravity": "logo-antigravity"
         case "opencode": "logo-opencode"

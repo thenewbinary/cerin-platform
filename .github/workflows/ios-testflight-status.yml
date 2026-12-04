@@ -21,7 +21,7 @@ jobs:
           API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
           KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APP_ID: '6812533633'
+          APP_ID: '6842662739'
           # Same version as release-ios.yml.
           ASC_VERSION: 5.14.3
           ASC_SHA256: c8e964528c3861a476b0d257d357533d8431b362fab2a7db078cc450ef48b6e9

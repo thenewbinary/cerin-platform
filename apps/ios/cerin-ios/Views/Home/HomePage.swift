@@ -4,7 +4,7 @@ import SwiftUI
 /// switcher's order. The app opens on `.chats` when the viewer has a chat,
 /// else on `.agent`; the two are tabs of one list (`AgentPage`).
 enum HomePage: String, CaseIterable, Identifiable {
-    case chats, agent, inbox, runtimes, connectors
+    case chats, agent, inbox, studio, runtimes, connectors
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum HomePage: String, CaseIterable, Identifiable {
         case .chats: "Bots"
         case .agent: "Tasks"
         case .inbox: "Inbox"
+        case .studio: "Studio"
         case .runtimes: "Runtimes"
         case .connectors: "Connectors"
         }
@@ -23,6 +24,7 @@ enum HomePage: String, CaseIterable, Identifiable {
         case .chats: "bubble.left.and.bubble.right"
         case .agent: "sparkles"
         case .inbox: "tray"
+        case .studio: "rectangle.stack"
         case .runtimes: "cpu"
         case .connectors: "app.connected.to.app.below.fill"
         }

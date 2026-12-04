@@ -135,7 +135,10 @@ struct LucideIcon: View {
     "arrow.up.right.square": "external-link",
     "rectangle.stack": "layers",
     "magnifyingglass": "search",
-    "tray.full": "inbox"
+    "tray.full": "inbox",
+    "server.rack": "terminal",
+    "point.3.connected.trianglepath.dotted": "blocks",
+    "paintpalette": "sparkles"
 ]
 
     var body: some View {

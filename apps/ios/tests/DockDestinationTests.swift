@@ -77,6 +77,13 @@ enum DockDestinationTests {
         // A page from a Mac without profiles sends none, which that Mac reads as Default.
         let legacy = DockFetchRequest(url: "http://localhost:3000/", method: "GET", headers: [:], body: nil, document: true)
         precondition((try! JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as! [String: Any])["profileId"] == nil)
+        multiDeviceNamesPreserveParentheses()
+    }
+
+    private static func multiDeviceNamesPreserveParentheses() {
+        let raw = "Multiple devices are available; pass device=<deviceId>, one of: 111bc84e (opcl-01), 5ccad338 (MacBook Pro (Work)), 334bfd32 (New CPU)."
+        precondition(DockDestination.parseMultiDeviceNames(from: raw) == ["opcl-01", "MacBook Pro (Work)", "New CPU"])
+        precondition(DockDestination.parseMultiDeviceNames(from: "Device offline") == [])
     }
 }
 

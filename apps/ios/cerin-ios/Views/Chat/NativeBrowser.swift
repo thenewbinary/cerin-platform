@@ -124,7 +124,7 @@ struct NativeBrowser: View {
             Text(reason)
         } actions: {
             if let tabId {
-                Button("Live view on Mac") { liveView(tabId) }.buttonStyle(.borderedProminent)
+                Button("Live view on Mac") { liveView(tabId) }.prominentButton()
                 Button("Show on Mac") { showOnMac() }
             }
         }

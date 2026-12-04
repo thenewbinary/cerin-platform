@@ -2,7 +2,10 @@ import Foundation
 
 /// The existing device catalog, including its explicit access and metrics freshness.
 struct AgentDevice: Decodable, Sendable {
-    struct Box: Decodable, Sendable { let state: String }
+    struct Box: Decodable, Sendable {
+        let state: String
+        var provider: String? = nil
+    }
     struct Metrics: Decodable, Sendable {
         struct Capacity: Decodable, Sendable {
             let used: Double
@@ -106,6 +109,9 @@ struct SelectorBox: Identifiable {
     /// Inside its computer a runtime goes by its own name, or its provider's; never "<name> in <computer>".
     static func agentName(_ runtime: RuntimeInstance) -> String {
         guard let local = runtime.local else { return runtime.label }
+        if runtime.isCerinAI, local.agentLabel == nil || local.agentLabel == "OpenCode" {
+            return "Cerin AI"
+        }
         return local.agentLabel ?? runtime.providerName
     }
 

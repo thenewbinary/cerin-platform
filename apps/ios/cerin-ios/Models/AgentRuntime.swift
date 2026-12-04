@@ -15,6 +15,7 @@ struct RuntimeInstance: Codable, Identifiable, Equatable, Hashable, Sendable {
         }
         static let claudeCode = Self(rawValue: "claude-code")
         static let codex = Self(rawValue: "codex")
+        static let gemini = Self(rawValue: "gemini")
         static let grok = Self(rawValue: "grok")
         static let antigravity = Self(rawValue: "antigravity")
         static let opencode = Self(rawValue: "opencode")
@@ -27,6 +28,27 @@ struct RuntimeInstance: Codable, Identifiable, Equatable, Hashable, Sendable {
     enum Status: String, Codable, Sendable { case active, disabled }
 
     struct Local: Codable, Equatable, Hashable, Sendable {
+        struct Box: Codable, Equatable, Hashable, Sendable {
+            var provider: String?
+
+            init(provider: String? = nil) {
+                self.provider = provider
+            }
+
+            init(from decoder: Decoder) throws {
+                if let single = try? decoder.singleValueContainer(),
+                   let flag = try? single.decode(Bool.self) {
+                    if !flag {
+                        throw DecodingError.dataCorruptedError(in: single, debugDescription: "false box marker")
+                    }
+                    provider = nil
+                    return
+                }
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                provider = try container.decodeIfPresent(String.self, forKey: .provider)
+            }
+        }
+
         let ownerUserId: String
         let deviceId: String
         let deviceLabel: String
@@ -38,6 +60,44 @@ struct RuntimeInstance: Codable, Identifiable, Equatable, Hashable, Sendable {
         let signedIn: Bool?
         /// Present when it is a teammate's own computer shared with this person.
         var shared: Shared? = nil
+        /// Present when this runtime lives inside a Cerin Box (`{ "provider": "fly" | "instabox" }`).
+        var box: Box? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case ownerUserId, deviceId, deviceLabel, agentLabel, online, signedIn, shared, box
+        }
+
+        init(
+            ownerUserId: String,
+            deviceId: String,
+            deviceLabel: String,
+            agentLabel: String? = nil,
+            online: Bool? = nil,
+            signedIn: Bool?,
+            shared: Shared? = nil,
+            box: Box? = nil
+        ) {
+            self.ownerUserId = ownerUserId
+            self.deviceId = deviceId
+            self.deviceLabel = deviceLabel
+            self.agentLabel = agentLabel
+            self.online = online
+            self.signedIn = signedIn
+            self.shared = shared
+            self.box = box
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            ownerUserId = try c.decode(String.self, forKey: .ownerUserId)
+            deviceId = try c.decode(String.self, forKey: .deviceId)
+            deviceLabel = try c.decode(String.self, forKey: .deviceLabel)
+            agentLabel = try c.decodeIfPresent(String.self, forKey: .agentLabel)
+            online = try c.decodeIfPresent(Bool.self, forKey: .online)
+            signedIn = try c.decodeIfPresent(Bool.self, forKey: .signedIn)
+            shared = try c.decodeIfPresent(Shared.self, forKey: .shared)
+            box = try? c.decodeIfPresent(Box.self, forKey: .box)
+        }
     }
 
     /// How a teammate shares their computer: `approve` asks them before each conversation runs.
@@ -81,7 +141,10 @@ struct RuntimeInstance: Codable, Identifiable, Equatable, Hashable, Sendable {
         return isAdministrator ? nil : String(localized: "Ask an admin")
     }
 
-    var providerName: String { Provider.name(provider.rawValue) }
+    /// OpenCode on a Cerin Box runs Cerin's managed models, so it goes by Cerin AI.
+    var isCerinAI: Bool { provider == .opencode && local?.box != nil }
+
+    var providerName: String { isCerinAI ? "Cerin AI" : Provider.name(provider.rawValue) }
 
     var subtitle: String? {
         let hint: String? =
@@ -123,6 +186,7 @@ extension RuntimeInstance.Provider {
         switch raw {
         case "codex": "Codex"
         case "claude-code": "Claude Code"
+        case "gemini": "Gemini CLI"
         case "grok": "Grok Build"
         case "antigravity": "Antigravity"
         case "opencode": "OpenCode"
@@ -204,6 +268,31 @@ struct SessionConfigState: Codable, Equatable, Sendable {
             let name: String
             let description: String?
             var id: String { value }
+
+            /// Matches Desktop `cerinModel` in `configLabels.ts`: brands `cerin/*` managed tiers cleanly.
+            var cerinManagedInfo: (name: String, description: String?)? {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                let lower = trimmed.lowercased()
+                guard lower.hasPrefix("cerin/") else { return nil }
+                let tier = String(lower.dropFirst("cerin/".count))
+                guard !tier.isEmpty else { return nil }
+                switch tier {
+                case "auto": return ("Cerin Auto", String(localized: "Balanced for everyday work"))
+                case "fast": return ("Cerin Fast", String(localized: "Quick replies and light tasks"))
+                case "pro": return ("Cerin Pro", String(localized: "Deep reasoning and complex work"))
+                case "coder": return ("Cerin Coder", String(localized: "Code and technical tasks"))
+                default:
+                    let words = tier
+                        .components(separatedBy: CharacterSet(charactersIn: "-_ "))
+                        .filter { !$0.isEmpty }
+                        .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+                    return ((["Cerin"] + words).joined(separator: " "), nil)
+                }
+            }
+
+            var isCerinManaged: Bool { cerinManagedInfo != nil }
+            var displayName: String { cerinManagedInfo?.name ?? name }
+            var displayDescription: String? { cerinManagedInfo?.description ?? description }
         }
 
         let id: String
@@ -215,13 +304,14 @@ struct SessionConfigState: Codable, Equatable, Sendable {
 
         var currentLabel: String {
             let choice = options.first { $0.value == currentValue }
+            if let managed = choice?.cerinManagedInfo { return managed.name }
             if kind == .model && (currentValue.lowercased() == "default" || ["default", "default model", "agent default", "runtime default"].contains(choice?.name.lowercased() ?? "")) {
                 return options.first { candidate in
                     candidate.value.lowercased() != "default" && candidate.name.lowercased() != "default" &&
                     choice?.description?.localizedCaseInsensitiveContains(candidate.name) == true
-                }?.name ?? String(localized: "Model")
+                }?.displayName ?? String(localized: "Model")
             }
-            return choice?.name ?? currentValue
+            return choice?.displayName ?? currentValue
         }
     }
 

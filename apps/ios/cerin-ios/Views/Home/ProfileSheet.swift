@@ -8,9 +8,14 @@ struct ProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Absent when shown before sign-in finishes (the AI consent screen).
     @Environment(AgentStore.self) private var store: AgentStore?
+    @Environment(GrowthStore.self) private var growth: GrowthStore?
     let user: CerinUser
     /// Back to two-factor setup after the sign-in it asked for.
     var openTwoFactor = false
+    /// Opens a prefilled task composer with a Growth Bot or Social Studio handoff prompt.
+    var onLaunchPrompt: ((String) -> Void)? = nil
+    /// Starts a hands-off Bot conversation immediately (e.g. Brand Kit 1-URL setup).
+    var onAutoStartPrompt: ((String) -> Void)? = nil
     private var currentUser: CerinUser { session.user ?? user }
     @AppStorage(BotAvatars.enabledKey, store: BotAvatars.defaults) private var botAvatars = true
     @AppStorage(Analytics.sendUsageDataKey, store: Analytics.defaults) private var sendUsageData = true
@@ -36,6 +41,59 @@ struct ProfileSheet: View {
                     SavedAccountsView(allowAdding: true, editProfile: { editing = true })
                 }
                 .listRowBackground(Theme.surface)
+
+                if store != nil, let growth {
+                    Section("Plans & Billing") {
+                        NavigationLink {
+                            GrowthOverviewView(onLaunchPrompt: onLaunchPrompt, onAutoStartPrompt: onAutoStartPrompt)
+                                .environment(growth)
+                        } label: {
+                            GrowthCreditsSummaryRow()
+                                .environment(growth)
+                        }
+                    }
+                    .listRowBackground(Theme.surface)
+
+                    Section("Growth & Workspace") {
+                        NavigationLink {
+                            BrandKitView(onLaunchPrompt: onLaunchPrompt, onAutoStartPrompt: onAutoStartPrompt)
+                                .environment(growth)
+                        } label: {
+                            HStack {
+                                Label { Text("Brand Kit & Business") } icon: { LucideIcon("sparkles") }
+                                Spacer()
+                                if let company = growth.businessContext?.companyName?.trimmedNilIfEmpty {
+                                    Text(company)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.muted)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+
+                        NavigationLink {
+                            SocialStudioView(
+                                onLaunchPrompt: { prompt in onLaunchPrompt?(prompt) },
+                                onAutoStartPrompt: onAutoStartPrompt
+                            )
+                                .environment(growth)
+                        } label: {
+                            HStack {
+                                Label { Text("Social Studio") } icon: { LucideIcon("panels-top-left") }
+                                Spacer()
+                                if growth.pendingApprovalCount > 0 {
+                                    Text("\(growth.pendingApprovalCount)")
+                                        .font(.caption.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(Theme.badge, in: Capsule())
+                                }
+                            }
+                        }
+                    }
+                    .listRowBackground(Theme.surface)
+                }
 
                 if store != nil {
                     Section("Integrations") {

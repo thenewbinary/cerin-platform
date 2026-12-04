@@ -290,6 +290,29 @@ struct ModelSettingsSheet: View {
         else { await store.setNewModelConfig(configId: id, value: value) }
     }
 
+    @ViewBuilder
+    private func modelChoiceRow(_ choice: SessionConfigState.Option.Choice, option: SessionConfigState.Option, config: SessionConfigState) -> some View {
+        Button {
+            Task { await select(option.id, choice.value) }
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(choice.displayName).font(.system(size: 15)).foregroundStyle(Theme.heading)
+                    if let d = choice.displayDescription, !d.isEmpty {
+                        Text(d).font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    }
+                }
+                Spacer()
+                if choice.value == (session?.pendingModelSettings[option.id] ?? option.currentValue) {
+                    LucideIcon("check").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.heading)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!config.isEditable || saving || (session != nil && (session?.ownsChat != true || error != nil)))
+    }
+
     var body: some View {
             Group {
                 if let config, !config.options.isEmpty {
@@ -305,30 +328,29 @@ struct ModelSettingsSheet: View {
                             Button("Try again") { Task { await refresh() } }.disabled(saving)
                         }
                         ForEach(config.options) { option in
-                            Section(option.name) {
-                                ForEach(option.options.filter { option.kind == .fast || ($0.value.lowercased() != "default" && !["default", "default model", "agent default", "runtime default"].contains($0.name.lowercased())) }) { choice in
-                                    Button {
-                                        Task { await select(option.id, choice.value) }
-                                    } label: {
-                                        HStack {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(choice.name).font(.system(size: 15)).foregroundStyle(Theme.heading)
-                                                if let d = choice.description, !d.isEmpty {
-                                                    Text(d).font(.system(size: 12)).foregroundStyle(Theme.muted)
-                                                }
-                                            }
-                                            Spacer()
-                                            if choice.value == (session?.pendingModelSettings[option.id] ?? option.currentValue) {
-                                                LucideIcon("check").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.heading)
-                                            }
-                                        }
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(!config.isEditable || saving || (session != nil && (session?.ownsChat != true || error != nil)))
-                                }
+                            let filtered = option.options.filter {
+                                option.kind == .fast || ($0.value.lowercased() != "default" && !["default", "default model", "agent default", "runtime default"].contains($0.name.lowercased()))
                             }
-                            .listRowBackground(Theme.surface)
+                            let cerinChoices = option.kind == .model ? filtered.filter(\.isCerinManaged) : []
+                            let otherChoices = option.kind == .model ? filtered.filter { !$0.isCerinManaged } : filtered
+
+                            if !cerinChoices.isEmpty {
+                                Section("Cerin AI") {
+                                    ForEach(cerinChoices) { choice in
+                                        modelChoiceRow(choice, option: option, config: config)
+                                    }
+                                }
+                                .listRowBackground(Theme.surface)
+                            }
+
+                            if !otherChoices.isEmpty {
+                                Section(cerinChoices.isEmpty ? option.name : String(localized: "Other models")) {
+                                    ForEach(otherChoices) { choice in
+                                        modelChoiceRow(choice, option: option, config: config)
+                                    }
+                                }
+                                .listRowBackground(Theme.surface)
+                            }
                         }
                     }
                     .scrollContentBackground(.hidden)
