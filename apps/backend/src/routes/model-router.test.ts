@@ -179,10 +179,12 @@ describe('model-router routes', () => {
     expect(res.status).toBe(200)
     expect(forwardedUrl).toBe('https://upstream.example/api/v1/chat/completions')
     expect(forwardedAuth).toBe('Bearer sk-or-v1-hidden-key')
-    expect(forwardedBody.model).toBe('deepseek/deepseek-v3.2')
+    expect(forwardedBody.model).toBe('deepseek/deepseek-v4.1-flash-1017')
     expect(res.headers.get('x-openrouter-provider')).toBeNull()
     expect(res.headers.get('cf-ray')).toBeNull()
     expect(res.headers.get('x-cerin-model')).toBe('cerin/fast')
+    expect(res.headers.get('x-cerin-routed-tier')).toBe('fast')
+    expect(res.headers.get('x-cerin-router-source')).toBe('static')
     expect(res.headers.get('x-cerin-router')).toBe('1')
     expect(res.headers.get('content-type')).toBe('text/event-stream')
     expect(await res.text()).toContain('"content":"hi"')
@@ -283,11 +285,67 @@ describe('model-router routes', () => {
 
     expect(img.status).toBe(200)
     expect(seen.map((s) => s.url)).toEqual([
+      'https://upstream.example/api/alpha/decisions',
       'https://upstream.example/api/v1/chat/completions',
       'https://upstream.example/api/v1/embeddings',
       'https://upstream.example/api/v1/images',
     ])
     expect(seen.every((s) => s.redirect === 'error')).toBe(true)
+  })
+
+  test('POST /v1/chat/completions with cerin/auto uses decision router and stamps routing headers', async () => {
+    let forwardedModel = ''
+    const app = buildApp('EDITOR', {
+      upstreamBase: () => 'https://upstream.example/api',
+      resolveKey: () => Promise.resolve('sk-or-v1-secret'),
+      fetchFn: ((input: FetchInput, init?: RequestInit) => {
+        const url = urlOf(input)
+
+        if (url.endsWith('/alpha/decisions')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                answers: {
+                  tier: {
+                    choice: 'pro',
+                    confidence: 0.95,
+                    probabilities: { fast: 0.01, coder: 0.03, pro: 0.96 },
+                  },
+                  needs_frontier: { noul: 0.9 },
+                },
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+          )
+        }
+        const raw = typeof init?.body === 'string' ? init.body : '{}'
+        const parsed = JSON.parse(raw) as { model?: string }
+
+        forwardedModel = parsed.model ?? ''
+
+        return Promise.resolve(
+          new Response(JSON.stringify({ id: 'chatcmpl_1', choices: [] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      }) as typeof fetch,
+    })
+
+    const res = await app.request('/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'cerin/auto',
+        messages: [{ role: 'user', content: 'Prove the consensus liveness bound.' }],
+      }),
+    })
+
+    expect(res.status).toBe(200)
+    expect(forwardedModel).toBe('google/gemini-4-neon')
+    expect(res.headers.get('x-cerin-model')).toBe('cerin/auto')
+    expect(res.headers.get('x-cerin-routed-tier')).toBe('pro')
+    expect(res.headers.get('x-cerin-router-source')).toBe('decision')
   })
 
   test('conversation tokens can call inference/embeddings/images/balance/models but never credit grants', () => {

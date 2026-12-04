@@ -8,9 +8,11 @@ import {
 } from './team-credits'
 import {
   createProvisionedKey,
+  recordUpstreamLimitUsd,
   requireManagementKey,
   roundUsd,
   syncOpenRouterCeiling,
+  upstreamLimitForCredits,
 } from './team-credits-upstream'
 
 import type { TeamCreditBalance, TeamCreditGrantRecord, TeamCreditsDeps } from './team-credits'
@@ -88,22 +90,39 @@ export async function reconcileTeamCredits(
 
       let record = await store.findOne({ teamId })
       let freshlyProvisioned = false
-      const foldGrant = () =>
-        store.updateOne(
-          { teamId, appliedGrantKeys: { $ne: grantKey } },
-          {
-            $inc: { grantedUsd: roundedAdd },
-            $addToSet: { appliedGrantKeys: grantKey },
-            $set: { updatedAt: now },
-          },
-        )
+      const addUpstreamUsd = upstreamLimitForCredits(roundedAdd, deps.upstreamRatio())
+      const foldGrant = async (existingRec: typeof record) => {
+        if (existingRec && existingRec.upstreamLimitUsd === undefined) {
+          await store.updateOne(
+            { teamId, appliedGrantKeys: { $ne: grantKey } },
+            {
+              $inc: { grantedUsd: roundedAdd },
+              $addToSet: { appliedGrantKeys: grantKey },
+              $set: {
+                legacyUsd: roundUsd(existingRec.grantedUsd),
+                upstreamLimitUsd: roundUsd(recordUpstreamLimitUsd(existingRec) + addUpstreamUsd),
+                updatedAt: now,
+              },
+            },
+          )
+        } else {
+          await store.updateOne(
+            { teamId, appliedGrantKeys: { $ne: grantKey } },
+            {
+              $inc: { grantedUsd: roundedAdd, upstreamLimitUsd: addUpstreamUsd },
+              $addToSet: { appliedGrantKeys: grantKey },
+              $set: { updatedAt: now },
+            },
+          )
+        }
+      }
 
       if (!record) {
         await lock.assertHeld()
         const provisioned = await createProvisionedKey(
           managementKey,
           teamId,
-          roundedAdd,
+          addUpstreamUsd,
           deps.fetchFn,
         )
         const encryptedKey = deps.sealer.seal(provisioned.key)
@@ -114,6 +133,8 @@ export async function reconcileTeamCredits(
             openRouterKeyHash: provisioned.hash,
             encryptedKey,
             grantedUsd: roundedAdd,
+            upstreamLimitUsd: addUpstreamUsd,
+            legacyUsd: 0,
             appliedGrantKeys: [grantKey],
             createdAt: now,
             updatedAt: now,
@@ -121,10 +142,10 @@ export async function reconcileTeamCredits(
           freshlyProvisioned = true
         } catch (err) {
           if (!isDuplicateKeyError(err)) throw err
-          await foldGrant()
+          await foldGrant(await store.findOne({ teamId }))
         }
       } else {
-        await foldGrant()
+        await foldGrant(record)
       }
       record = await store.findOne({ teamId })
 

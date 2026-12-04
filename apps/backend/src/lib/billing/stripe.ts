@@ -9,8 +9,8 @@ import {
   findTeamById,
   getBillingDeps,
   requireStripeConfig,
-  subscriptionPeriodEnd,
-  subscriptionVcpus,
+  subscriptionBaseVcpus,
+  summarizePlanSubscriptions,
   toIsoFromUnix,
 } from '@/lib/billing/stripe-deps'
 import { AppError } from '@/lib/errors'
@@ -19,7 +19,6 @@ import type {
   BillingSummary,
   StripeCheckoutSession,
   StripeInvoice,
-  StripeSubscription,
 } from '@/lib/billing/stripe-client'
 import type { BillingDeps } from '@/lib/billing/stripe-deps'
 
@@ -86,31 +85,8 @@ export async function getTeamBillingSummary(
     }),
   ])
 
-  const ranked = subs
-    .map((sub) => ({ sub, vcpus: subscriptionVcpus(cfg, sub) }))
-    .filter(
-      (entry): entry is { sub: StripeSubscription; vcpus: number } =>
-        entry.vcpus !== null && SUB_PRIORITY.includes(entry.sub.status),
-    )
-    .sort((a, b) => SUB_PRIORITY.indexOf(a.sub.status) - SUB_PRIORITY.indexOf(b.sub.status))
-
-  const top = ranked[0]
-  const pm = top?.sub.default_payment_method
-  const card =
-    pm && typeof pm === 'object' && pm.card?.brand && pm.card?.last4
-      ? { brand: pm.card.brand, last4: pm.card.last4 }
-      : null
-
   return {
-    plan: top
-      ? {
-          vcpus: top.vcpus,
-          status: top.sub.status,
-          currentPeriodEnd: toIsoFromUnix(subscriptionPeriodEnd(top.sub)),
-          cancelAt: toIsoFromUnix(top.sub.cancel_at),
-          card,
-        }
-      : null,
+    plan: summarizePlanSubscriptions(cfg, subs, SUB_PRIORITY),
     invoices: (invRes.data ?? []).map((inv) => ({
       number: inv.number ?? null,
       total: typeof inv.total === 'number' ? inv.total : 0,
@@ -138,12 +114,19 @@ export async function createTeamCheckout(
 
   if (resolved.mode === 'subscription') {
     const subs = await listAllCustomerSubscriptions(cfg, customerId, { fetchFn: deps.fetchFn })
-    const hasBlocking = subs.some(
-      (sub) => BLOCKING_SUB_STATUSES.has(sub.status) && subscriptionVcpus(cfg, sub) !== null,
+    const hasBasePlan = subs.some(
+      (sub) => BLOCKING_SUB_STATUSES.has(sub.status) && subscriptionBaseVcpus(cfg, sub) !== null,
     )
 
-    if (hasBlocking) {
+    if (!resolved.addon && hasBasePlan) {
       throw new AppError(409, 'already_subscribed', 'Team already has an active subscription.')
+    }
+    if (resolved.requiresBasePlan && !hasBasePlan) {
+      throw new AppError(
+        400,
+        'plan_required',
+        'Discounted add-on boxes require an active Starter, Pro, or Scale plan.',
+      )
     }
   }
 
@@ -235,7 +218,16 @@ export async function createTeamCheckout(
           'metadata[cerin_plan]': plan,
           'metadata[cerin_checkout_id]': checkoutId,
           ...(resolved.mode === 'subscription'
-            ? { 'subscription_data[metadata][cerin_team_id]': teamId }
+            ? {
+                'subscription_data[metadata][cerin_team_id]': teamId,
+                ...(resolved.addon
+                  ? {
+                      'line_items[0][adjustable_quantity][enabled]': 'true',
+                      'line_items[0][adjustable_quantity][minimum]': '1',
+                      'line_items[0][adjustable_quantity][maximum]': '20',
+                    }
+                  : {}),
+              }
             : {}),
         },
         idempotencyKey: `cerin-checkout-${checkoutId}`,

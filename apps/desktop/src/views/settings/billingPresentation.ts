@@ -56,7 +56,7 @@ export function blockedStart(usage: BoxUsage, rows: BoxRow[]): string | null {
       free,
     })
   if (usage.boxVcpus !== null && usage.boxVcpus > free)
-    return t('A new computer needs {n} vCPU; {free} free.', { n: usage.boxVcpus, free })
+    return t('A new {n} vCPU computer won’t fit; {free} vCPU free.', { n: usage.boxVcpus, free })
 
   return null
 }
@@ -80,6 +80,22 @@ export function renewal(plan: BillingSummary['plan'] | undefined, error: string 
   return (
     (plan.cancelAt ? t('Ends {date}', { date: when }) : t('Renews {date}', { date: when })) + card
   )
+}
+
+/**
+ * The vCPU of the team's base plan, which names it and marks it Current: extra boxes add to the
+ * pooled limit but don't change the plan. Null for a standalone box alone, and until billing that
+ * is being read loads. A member, who can't read billing, has only the pooled limit.
+ */
+export function basePlanVcpus(
+  usage: BoxUsage,
+  plan: BillingSummary['plan'] | undefined,
+  readsBilling: boolean,
+): number | null {
+  // An older backend sends no baseVcpus; its vcpus is the plan's own.
+  if (plan) return plan.baseVcpus === undefined ? plan.vcpus : plan.baseVcpus
+
+  return readsBilling ? null : usage.limitVcpus
 }
 
 /** The usage chart's axis ticks: every 4 hours for 24h, local midnights for 7d (daily) and 30d (every 5 days). */

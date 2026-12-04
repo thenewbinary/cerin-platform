@@ -21,9 +21,15 @@ export const TEST_STRIPE_CFG: StripeBillingConfig = {
   secretKey: 'sk_test_cerin_123',
   webhookSecret: 'whsec_test_cerin_456',
   boxPlans: {
-    cerin_box_2vcpu_monthly: { priceId: 'price_box_2', vcpus: 2 },
-    cerin_box_4vcpu_monthly: { priceId: 'price_box_4', vcpus: 4 },
-    cerin_box_8vcpu_monthly: { priceId: 'price_box_8', vcpus: 8 },
+    cerin_box_2vcpu_monthly: { priceId: 'price_box_2', vcpus: 2, monthlyCreditsUsd: 10 },
+    cerin_box_4vcpu_monthly: { priceId: 'price_box_4', vcpus: 4, monthlyCreditsUsd: 30 },
+    cerin_box_8vcpu_monthly: { priceId: 'price_box_8', vcpus: 8, monthlyCreditsUsd: 85 },
+  },
+  boxAddons: {
+    cerin_box_addon_2vcpu_monthly: { priceId: 'price_box_addon_2', vcpus: 2 },
+  },
+  standaloneBoxPlans: {
+    cerin_box_standalone_2vcpu_monthly: { priceId: 'price_box_standalone_2', vcpus: 2 },
   },
   legacyBoxPlans: {
     cerin_box_12vcpu_monthly: { priceId: 'price_box_12', vcpus: 12 },

@@ -34,12 +34,15 @@ export function HomeActivity({
   now,
   onDetail,
   onSources,
+  workspaceWide = false,
 }: {
   activity: HomeActivityRead
   period: HomePeriod
   now: number
   onDetail: (date?: string) => void
   onSources: () => void
+  /** A Bot is picked above, but this read counts the whole workspace, so it says so. */
+  workspaceWide?: boolean
 }) {
   const [view, setView] = useState<View>('chart')
   const failed = activity.isError
@@ -73,6 +76,7 @@ export function HomeActivity({
     <HomeCard
       title={t('Activity')}
       labelledBy="business-home-activity"
+      badge={workspaceWide && t('Workspace-wide')}
       subtitle={
         <>
           {t('Conversations active each day')}

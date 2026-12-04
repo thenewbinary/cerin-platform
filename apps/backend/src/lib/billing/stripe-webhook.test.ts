@@ -158,4 +158,139 @@ describe('Stripe webhook fulfillment and bounded revocation', () => {
     await processStripeWebhookEvent(paidAsync, signStripeEvent(paidAsync, secret, ts), deps)
     expect(granted).toEqual([{ teamId: env.teamId, usd: 100, key: 'stripe:cs_cred_1' }])
   })
+
+  test('stacks add-on box subscriptions on top of base plans and grants monthly AI credits on invoice.paid', async () => {
+    const env = makeMemoryBillingEnv()
+
+    env.team().stripeCustomerId = 'cus_stack_1'
+    const granted: { teamId: string; usd: number; key: string }[] = []
+    const liveSubs = [
+      {
+        id: 'sub_base',
+        customer: 'cus_stack_1',
+        status: 'active',
+        items: { data: [{ price: { id: 'price_box_2' }, quantity: 1 }] },
+      },
+      {
+        id: 'sub_addon',
+        customer: 'cus_stack_1',
+        status: 'active',
+        items: { data: [{ price: { id: 'price_box_addon_2' }, quantity: 2 }] },
+      },
+    ]
+
+    const fetchFn = ((input: FetchInput) => {
+      const url = fetchUrl(input)
+
+      if (url.includes('/v1/subscriptions')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: liveSubs }), { status: 200 }))
+      }
+      if (url.includes('/v1/invoices/in_monthly_1/lines')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: [
+                { amount: 7900, quantity: 1, proration: false, price: { id: 'price_box_4' } },
+                {
+                  amount: 100,
+                  quantity: 1,
+                  parent: { subscription_item_details: { proration: true } },
+                  price: { id: 'price_box_8' },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/v1/invoices/in_proration_only/lines')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  amount: 1,
+                  quantity: 1,
+                  parent: { subscription_item_details: { proration: true } },
+                  price: { id: 'price_box_4' },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+        )
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    }) as typeof fetch
+
+    const deps: BillingDeps = {
+      ...env.baseDeps(),
+      fetchFn,
+      reconcileCredits: (teamId, usd, key) => {
+        granted.push({ teamId, usd, key })
+
+        return Promise.resolve()
+      },
+    }
+    const ts = 1_700_000_000
+    const secret = TEST_STRIPE_CFG.webhookSecret!
+
+    const subEvt = JSON.stringify({
+      id: 'evt_stack_sub',
+      type: 'customer.subscription.updated',
+      livemode: false,
+      data: { object: { id: 'sub_addon', customer: 'cus_stack_1' } },
+    })
+
+    await processStripeWebhookEvent(subEvt, signStripeEvent(subEvt, secret, ts), deps)
+    // Starter base (2 vCPU) + 2x Add-on boxes (4 vCPU) = 6 vCPU total
+    expect(env.team().boxVcpuLimit).toBe(6)
+
+    const invEvt = JSON.stringify({
+      id: 'evt_inv_paid_1',
+      type: 'invoice.paid',
+      livemode: false,
+      data: {
+        object: {
+          id: 'in_monthly_1',
+          customer: 'cus_stack_1',
+          subscription: 'sub_base',
+          billing_reason: 'subscription_cycle',
+          status: 'paid',
+          amount_paid: 7400,
+        },
+      },
+    })
+
+    await processStripeWebhookEvent(invEvt, signStripeEvent(invEvt, secret, ts), deps)
+    // Grants Pro ($30), ignoring the Basil proration line for Scale ($85)
+    expect(granted).toEqual([{ teamId: env.teamId, usd: 30, key: 'stripe:invoice:in_monthly_1' }])
+
+    // Mid-cycle subscription_update proration invoice MUST NOT grant another monthly allowance
+    const updateInvEvt = JSON.stringify({
+      id: 'evt_inv_update_1',
+      type: 'invoice.paid',
+      livemode: false,
+      data: {
+        object: {
+          id: 'in_proration_only',
+          customer: 'cus_stack_1',
+          subscription: 'sub_base',
+          billing_reason: 'subscription_update',
+          status: 'paid',
+          amount_paid: 1,
+        },
+      },
+    })
+
+    await processStripeWebhookEvent(updateInvEvt, signStripeEvent(updateInvEvt, secret, ts), deps)
+    expect(granted).toHaveLength(1)
+
+    // Duplicate delivery is a no-op
+    expect(
+      await processStripeWebhookEvent(invEvt, signStripeEvent(invEvt, secret, ts), deps),
+    ).toEqual({ received: true, duplicate: true })
+    expect(granted).toHaveLength(1)
+  })
 })

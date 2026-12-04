@@ -7,9 +7,12 @@ import { AppError } from '@/lib/errors'
 
 import {
   createProvisionedKey,
+  recordUpstreamLimitUsd,
   requireManagementKey,
+  retailUsedFromUpstream,
   roundUsd,
   syncOpenRouterCeiling,
+  upstreamLimitForCredits,
 } from './team-credits-upstream'
 
 import type { TeamCreditsStore, TeamModelCreditRecord } from './team-credits-upstream'
@@ -76,6 +79,7 @@ export type TeamCreditsDeps = {
   locksCollection?: () => BillingLockStore
   readKeyUsage?: (hash: string) => Promise<OpenRouterKeyUsage | undefined>
   managementKey?: () => string | undefined
+  upstreamRatio?: () => number
   now?: () => number
 }
 
@@ -87,6 +91,7 @@ export const defaultTeamCreditsDeps = {
   locksCollection: billingLocks as () => BillingLockStore,
   readKeyUsage: readOpenRouterKey,
   managementKey: () => config.box.openRouterManagementKey,
+  upstreamRatio: () => config.billing.creditUpstreamRatio,
   now: Date.now,
 }
 
@@ -117,10 +122,11 @@ export async function grantTeamCredits(
     if (!existing) {
       await assertHeld?.()
       const grantedUsd = roundUsd(addUsd)
+      const upstreamLimitUsd = upstreamLimitForCredits(grantedUsd, deps.upstreamRatio())
       const provisioned = await createProvisionedKey(
         managementKey,
         teamId,
-        grantedUsd,
+        upstreamLimitUsd,
         deps.fetchFn,
       )
       const encryptedKey = deps.sealer.seal(provisioned.key)
@@ -130,6 +136,8 @@ export async function grantTeamCredits(
         openRouterKeyHash: provisioned.hash,
         encryptedKey,
         grantedUsd,
+        upstreamLimitUsd,
+        legacyUsd: 0,
         createdAt: now,
         updatedAt: now,
       })
@@ -139,12 +147,31 @@ export async function grantTeamCredits(
     }
 
     const roundedAdd = roundUsd(addUsd)
+    const addUpstreamUsd = upstreamLimitForCredits(roundedAdd, deps.upstreamRatio())
 
     await assertHeld?.()
-    await store.updateOne(
-      { teamId },
-      { $inc: { grantedUsd: roundedAdd }, $set: { updatedAt: now } },
-    )
+    if (existing.upstreamLimitUsd === undefined) {
+      // Legacy pre-ratio record: preserve its existing 1:1 bucket FIFO and apply ratio prospectively to the new grant.
+      await store.updateOne(
+        { teamId },
+        {
+          $inc: { grantedUsd: roundedAdd },
+          $set: {
+            legacyUsd: roundUsd(existing.grantedUsd),
+            upstreamLimitUsd: roundUsd(recordUpstreamLimitUsd(existing) + addUpstreamUsd),
+            updatedAt: now,
+          },
+        },
+      )
+    } else {
+      await store.updateOne(
+        { teamId },
+        {
+          $inc: { grantedUsd: roundedAdd, upstreamLimitUsd: addUpstreamUsd },
+          $set: { updatedAt: now },
+        },
+      )
+    }
     await syncOpenRouterCeiling(store, teamId, managementKey, deps.fetchFn, assertHeld)
     balanceCache.delete(teamId)
 
@@ -176,20 +203,15 @@ export async function readTeamCreditBalance(
   if (!record) {
     return { enabled: true, grantedUsd: 0, usedUsd: 0, remainingUsd: 0 }
   }
+  const grantedUsd = roundUsd(record.grantedUsd)
   const live = await deps.readKeyUsage(record.openRouterKeyHash).catch(() => null)
-  const balance: TeamCreditBalance = live
-    ? {
-        enabled: true,
-        grantedUsd: roundUsd(live.limit),
-        usedUsd: roundUsd(live.usage),
-        remainingUsd: roundUsd(live.remaining),
-      }
-    : {
-        enabled: true,
-        grantedUsd: roundUsd(record.grantedUsd),
-        usedUsd: 0,
-        remainingUsd: roundUsd(record.grantedUsd),
-      }
+  const usedUsd = live ? retailUsedFromUpstream(live.usage, record, deps.upstreamRatio()) : 0
+  const balance: TeamCreditBalance = {
+    enabled: true,
+    grantedUsd,
+    usedUsd,
+    remainingUsd: roundUsd(Math.max(0, grantedUsd - usedUsd)),
+  }
 
   balanceCache.set(teamId, { expires: deps.now() + BALANCE_CACHE_MS, balance })
 

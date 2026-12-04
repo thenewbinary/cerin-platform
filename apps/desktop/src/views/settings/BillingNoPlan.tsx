@@ -7,6 +7,7 @@ import { BillingButton } from './BillingParts'
 import { planFits } from './billingPresentation'
 import { BOX_PLANS } from './boxPresentation'
 import { BoxUsageChart } from './BoxUsageChart'
+import { ExtraBoxCard } from './ExtraBoxCard'
 
 import type { OpenBilling } from './billing'
 
@@ -66,6 +67,9 @@ export function PlanCards({
               <p className="text-main">
                 <span className="text-[22px] font-semibold">${plan.usdPerMonth}</span>
                 <span className="text-tertiary"> {t('/ month')}</span>
+                <span className="block text-[12px] font-medium text-success">
+                  {t('+${n} Cerin AI credits / mo', { n: plan.monthlyCreditsUsd })}
+                </span>
               </p>
               <div>
                 <p className="font-medium text-main">
@@ -82,7 +86,7 @@ export function PlanCards({
                 ))}
               </ul>
               {billing && state === 'fits' && (
-                <BillingButton billing={billing} vcpus={plan.vcpus} className="justify-center">
+                <BillingButton billing={billing} target={plan.vcpus} className="justify-center">
                   {current === null
                     ? t('Start with {plan}', { plan: plan.name })
                     : t('Change plan')}
@@ -128,6 +132,7 @@ export function NoPlan({
         </p>
       </section>
       <PlanCards billing={billing} />
+      {billing && <ExtraBoxCard billing={billing} member={false} />}
       {!billing && (
         <p className="text-[13px] text-tertiary">
           {isAdmin

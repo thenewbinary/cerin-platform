@@ -15,6 +15,8 @@ export type AgentFix =
   | { kind: 'cli'; provider: 'claude-code' | 'codex' }
   /** An offline computer: look again. */
   | { kind: 'retry' }
+  /** A paused Box its owner or manager wakes from the row, without sending to it. */
+  | { kind: 'resume'; deviceId: string; box: string }
   /**
    * Someone else fixes it; `name` is null until the team's members load. `runtimeId` is set
    * for a sign-in, which a conversation can ask them for.
@@ -25,7 +27,7 @@ export type AgentFix =
 
 export type AgentProblem = {
   reason: string
-  /** Absent when the state says itself and there is nothing worth pressing, as for a paused Box. */
+  /** Absent when the state says itself and there is nothing worth pressing, as for a teammate's paused Box. */
   fix?: AgentFix
   /** False when a turn would fail anyway, so the row starts the fix instead of picking it. */
   pickable: boolean
@@ -50,9 +52,18 @@ export function agentProblem(
   const { local } = instance
 
   if (local?.online === false) {
-    // A Box that is away is parked, not lost: the composer already says the send brings it
-    // back (pausedBoxLabel), so the row says the same word and offers nothing to press.
-    if (pausedBoxLabel(local) !== null) return { reason: t('Paused'), pickable: false }
+    // A Box that is away is parked, not lost: the send brings it back (pausedBoxLabel). Its
+    // owner or manager can also wake it here; anyone else only reads the word.
+    const box = pausedBoxLabel(local)
+
+    if (box !== null)
+      return local.ownerUserId === viewer.viewerId || viewer.manages?.(local.deviceId)
+        ? {
+            reason: t('Paused'),
+            fix: { kind: 'resume', deviceId: local.deviceId, box },
+            pickable: false,
+          }
+        : { reason: t('Paused'), pickable: false }
 
     return { reason: t('Offline'), fix: { kind: 'retry' }, pickable: false }
   }
@@ -89,6 +100,7 @@ export function agentProblem(
 export function agentFixLabel(fix: AgentFix): string | null {
   if (fix.kind === 'signIn' || fix.kind === 'cli') return t('Sign in')
   if (fix.kind === 'retry') return t('Retry')
+  if (fix.kind === 'resume') return t('Resume')
   if (fix.kind === 'settings') return t('Open settings')
 
   return null

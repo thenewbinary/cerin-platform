@@ -42,7 +42,6 @@ export type DeviceExecAuditPage = {
 /** The agents this app signs in itself, through their own CLI login; the rest sign in from Cerin. */
 export type CliLoginProvider = 'claude-code' | 'codex'
 
-/** One more agent of a provider on a device. `runtimeId` is the catalog's RuntimeInstance.id. */
 /** A Vault item shared with a computer, by its owner's id and its name. */
 export type VaultRef = { owner: string; item: string }
 
@@ -270,10 +269,11 @@ export type BoxUsageHistory = {
   points: { at: string; usedVcpus: number; limitVcpus: number | null }[]
 }
 
-/** The billing service's read-only summary for the Billing section. */
 export type BillingSummary = {
   plan: {
     vcpus: number
+    baseVcpus?: number | null
+    hasBasePlan?: boolean
     status: string
     currentPeriodEnd: string | null
     cancelAt: string | null

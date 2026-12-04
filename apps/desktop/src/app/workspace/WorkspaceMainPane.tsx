@@ -128,8 +128,9 @@ export function WorkspaceMainPane({
     >
       <div className="flex flex-1 min-h-0">
         <div
+          data-dock-toggle-over={mainPage && !dockOpen}
           className={clsx(
-            'flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden workspace-content-surface',
+            'group/surface flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden workspace-content-surface',
             mainPage && dockOpen && 'workspace-content-surface--leading',
             mainPage && ws.workspaceDockExpanded && 'workspace-content-surface--collapsed',
           )}

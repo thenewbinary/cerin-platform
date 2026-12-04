@@ -14,7 +14,6 @@ import {
   ownBody,
 } from '../../components/agent/panel/decisionFormModel'
 import { DecisionOptions, PILL } from '../../components/agent/panel/DecisionOptions'
-import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
 import { botChatQuestion } from '../../components/channels/botChatQuestion'
 import { BotChatQuestion } from '../../components/channels/BotChatQuestions'
 import { useBotCredentials } from '../../components/channels/useBotCredentials'
@@ -111,9 +110,9 @@ export function DecisionCard({
         />
         {page ? (
           <>
-            <DecisionTitle as="h1" className="mt-3 text-[20px] font-semibold leading-7 text-main">
+            <h1 className="selectable mt-3 whitespace-normal break-words text-[20px] font-semibold leading-7 text-main">
               {request.question}
-            </DecisionTitle>
+            </h1>
             {page.body && (
               <MessageResponse
                 className="selectable mt-3 text-[13.5px] text-secondary"

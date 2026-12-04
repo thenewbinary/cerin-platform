@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { blockedStart, boxRows, chartTicks, planFits, tickLabel } from './billingPresentation.ts'
+import {
+  basePlanVcpus,
+  blockedStart,
+  boxRows,
+  chartTicks,
+  planFits,
+  tickLabel,
+} from './billingPresentation.ts'
 
-import type { AgentDevice, BoxUsage } from '../../api/device-types.ts'
+import type { AgentDevice, BillingSummary, BoxUsage } from '../../api/device-types.ts'
 
 const usage = (boxes: BoxUsage['boxes'], usedVcpus: number): BoxUsage => ({
   limitVcpus: 12,
@@ -52,7 +59,7 @@ test('a paused Box that does not fit names itself, else a new Box, else nothing'
   ])
 
   assert.equal(blockedStart(usage([], 9), rows), 'Starting Build box needs 8 vCPU; 3 free.')
-  assert.equal(blockedStart(usage([], 9), []), 'A new computer needs 4 vCPU; 3 free.')
+  assert.equal(blockedStart(usage([], 9), []), 'A new 4 vCPU computer won’t fit; 3 vCPU free.')
   assert.equal(blockedStart(usage([], 2), []), null)
 })
 
@@ -88,4 +95,26 @@ test('planFits marks the current plan, dims plans too small for the need, and re
     planFits(plans, 4).map((fit) => fit.state),
     ['fits', 'current', 'fits'],
   )
+})
+
+test('the base plan, not the pooled limit, names the plan; a standalone box alone has none', () => {
+  const plan = (vcpus: number, baseVcpus?: number | null): BillingSummary['plan'] => ({
+    vcpus,
+    ...(baseVcpus === undefined ? {} : { baseVcpus }),
+    status: 'active',
+    currentPeriodEnd: null,
+    cancelAt: null,
+    card: null,
+  })
+  const pooled = { ...usage([], 0), limitVcpus: 4 }
+
+  // Starter plus one +2 vCPU box is still Starter.
+  assert.equal(basePlanVcpus(pooled, plan(4, 2), true), 2)
+  assert.equal(basePlanVcpus(pooled, plan(2, null), true), null)
+  // An older backend sends no baseVcpus.
+  assert.equal(basePlanVcpus(pooled, plan(4), true), 4)
+  // Billing being read hasn't loaded or failed: no guess.
+  assert.equal(basePlanVcpus(pooled, undefined, true), null)
+  // A member never reads billing and has only the limit.
+  assert.equal(basePlanVcpus(pooled, undefined, false), 4)
 })

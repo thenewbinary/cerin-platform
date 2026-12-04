@@ -6,15 +6,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
  * shows in full on hover, and stays open in full once clicked, so a long
  * question asked before the one-line limit loses nothing.
  */
-export function DecisionTitle({
-  as: Tag = 'h3',
-  className,
-  children,
-}: {
-  as?: 'h1' | 'h3'
-  className?: string
-  children: string
-}) {
+export function DecisionTitle({ className, children }: { className?: string; children: string }) {
   const ref = useRef<HTMLHeadingElement>(null)
   const [cut, setCut] = useState(false)
   const [open, setOpen] = useState(false)
@@ -26,7 +18,7 @@ export function DecisionTitle({
   }, [children, open])
 
   return (
-    <Tag
+    <h3
       ref={ref}
       title={cut && !open ? children : undefined}
       onClick={cut && !open ? () => setOpen(true) : undefined}
@@ -38,6 +30,6 @@ export function DecisionTitle({
       )}
     >
       {children}
-    </Tag>
+    </h3>
   )
 }

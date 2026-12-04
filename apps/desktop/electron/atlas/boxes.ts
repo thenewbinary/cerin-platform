@@ -220,6 +220,7 @@ const BILLING_ERRORS: Record<string, string> = {
   checkout_in_progress: 'A checkout for this team is already in progress; try again shortly',
   forbidden: 'Only team administrators can manage billing',
   no_customer: 'Choose a plan first',
+  plan_required: 'Discounted add-on boxes require an active Starter, Pro, or Scale plan',
 }
 
 /**
@@ -270,18 +271,21 @@ export async function boxBillingPage(teamId: string, vcpus?: number): Promise<{ 
 }
 
 export type CreditPackPlan = 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500'
+export type ExtraBoxPlan = 'cerin_box_addon_2vcpu_monthly' | 'cerin_box_standalone_2vcpu_monthly'
 
-/** Checkout for a one-time Cerin AI Credits top-up pack. */
-export async function boxBillingCreditsPage(
-  teamId: string,
-  pack: CreditPackPlan,
-): Promise<{ url: string }> {
-  const page = await billing(teamId, 'POST', 'checkout', { plan: pack })
+async function checkoutPlan(teamId: string, plan: string): Promise<{ url: string }> {
+  const page = await billing(teamId, 'POST', 'checkout', { plan })
 
   if (!page.ok) throw billingError(page.error)
 
   return page.value as { url: string }
 }
+
+export const boxBillingCreditsPage = (teamId: string, pack: CreditPackPlan) =>
+  checkoutPlan(teamId, pack)
+
+export const boxBillingExtraBoxPage = (teamId: string, plan: ExtraBoxPlan) =>
+  checkoutPlan(teamId, plan)
 
 export async function boxBillingSummary(teamId: string): Promise<BillingSummary> {
   const summary = await billing(teamId, 'GET', 'subscription')

@@ -8,6 +8,8 @@ import { useTeamMemberList } from '../../../hooks/useTeamMemberList'
 import { useThisComputer } from '../../../hooks/useThisComputer'
 import { t } from '../../../i18n'
 import { agentTier } from '../../../lib/agentName'
+import { openBoxPaywall } from '../../../views/settings/boxPaywallStore'
+import { boxRestarts } from '../../../views/settings/boxRestartStore'
 import { LocalAgentSignIn } from '../../../views/settings/LocalAgentSignIn'
 import { RuntimeLoginDialog } from '../../../views/settings/RuntimeLoginDialog'
 import { toast } from '../../ui/toast'
@@ -20,7 +22,7 @@ export type PickerFixes = {
   viewer: AgentRowViewer
   /** Starts the fix; a sign-in closes the menu for its dialog. */
   run: (fix: AgentFix) => void
-  /** The fix is underway: a computer looked at again, or an ask being sent. */
+  /** The fix is underway: a computer looked at again or woken, or an ask being sent. */
   busy: (fix: AgentFix) => boolean
   /** An "ask" this conversation can send: a sign-in, with a conversation to hold it. */
   canAsk: (fix: AgentFix) => boolean
@@ -28,6 +30,7 @@ export type PickerFixes = {
 
 function busyKey(fix: AgentFix): string | null {
   if (fix.kind === 'ask') return 'ask'
+  if (fix.kind === 'resume') return `resume:${fix.deviceId}`
 
   return fix.kind === 'retry' ? 'retry' : null
 }
@@ -91,6 +94,23 @@ export function usePickerFixes({
     }
   }
 
+  // As a Box card's Resume: the host takes a while to join, and the runtimes list follows it.
+  const resume = async (fix: Extract<AgentFix, { kind: 'resume' }>, team: string, key: string) => {
+    mark(key, true)
+    try {
+      await api.boxResume(fix.deviceId, team)
+      boxRestarts.start(fix.deviceId, team, 'resume')
+      toast.info(t('Waking {box}…', { box: fix.box }))
+      window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
+    } catch (error) {
+      // A Resume the plan has no room for: the paywall offers one, then resumes.
+      if (!openBoxPaywall(team, error, () => void resume(fix, team, key)))
+        toast.apiError(t('Could not resume computer'), error)
+    } finally {
+      mark(key, false)
+    }
+  }
+
   const run = (fix: AgentFix) => {
     const key = busyKey(fix)
 
@@ -103,6 +123,8 @@ export function usePickerFixes({
       onSettings?.()
     } else if (fix.kind === 'ask' && fix.runtimeId && canAsk(fix)) {
       void ask(fix.runtimeId)
+    } else if (fix.kind === 'resume' && teamId && key) {
+      void resume(fix, teamId, key)
     } else if (fix.kind === 'retry' && key) {
       mark(key, true)
       window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))

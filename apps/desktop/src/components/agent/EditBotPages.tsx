@@ -34,7 +34,7 @@ function Group({ label, hint, children }: { label: string; hint?: string; childr
 
 const noop = () => {}
 
-/** Where the Bot runs. A pick moves it at once, through the same confirmations as its details. */
+/** Where the Bot runs, with the signed-in user's runtimes. */
 function BotRuntimeField({
   teamId,
   sessionId,
@@ -51,7 +51,9 @@ function BotRuntimeField({
   return (
     <Group
       label={t('Runtime')}
-      hint={t('Picking another runtime moves {name} there right away.', { name })}
+      hint={t('Not part of Save: picking another runtime moves {name} there right away.', {
+        name,
+      })}
     >
       <div className="rounded-lg border border-line-control p-1">
         {runtime ? (
@@ -64,11 +66,33 @@ function BotRuntimeField({
   )
 }
 
-/** The Bot's name, face and runtime. A Bot wearing a photo has no character picked, so no tint. */
-export function GeneralPage({
+/**
+ * Where the Bot runs, below the form and outside it: a pick moves the Bot at once, through the
+ * same confirmations as its details, so Cancel never has to undo it.
+ */
+export function BotRuntimeSection({
   teamId,
   sessionId,
-  savedName,
+  name,
+}: {
+  teamId: string
+  sessionId: string
+  /** The saved name: the form may hold an unsaved edit. */
+  name: string
+}) {
+  const user = useCurrentUser()
+
+  if (!user) return null
+
+  return (
+    <section className="mt-6 border-t border-line-control pt-5">
+      <BotRuntimeField teamId={teamId} sessionId={sessionId} name={name} user={user} />
+    </section>
+  )
+}
+
+/** The Bot's name and face. A Bot wearing a photo has no character picked, so no tint. */
+export function GeneralPage({
   name,
   onNameChange,
   avatar,
@@ -77,10 +101,6 @@ export function GeneralPage({
   onBackgroundChange,
   photo,
 }: {
-  teamId: string
-  sessionId: string
-  /** The saved name, for the runtime hint: the field may hold an unsaved edit. */
-  savedName: string
   name: string
   onNameChange: (name: string) => void
   avatar?: BotAvatarFile
@@ -89,7 +109,6 @@ export function GeneralPage({
   onBackgroundChange: (background: BotAvatarBackground) => void
   photo?: string
 }) {
-  const user = useCurrentUser()
   const [preview, setPreview] = useState<BotAvatarFile | null>(null)
   const shown = preview ?? avatar
   const tint = botAvatarBackgroundColor(background)
@@ -135,9 +154,6 @@ export function GeneralPage({
         <Group label={t('Background')}>
           <AvatarBackgroundPicker value={background} onChange={onBackgroundChange} start />
         </Group>
-      )}
-      {user && (
-        <BotRuntimeField teamId={teamId} sessionId={sessionId} name={savedName} user={user} />
       )}
     </>
   )

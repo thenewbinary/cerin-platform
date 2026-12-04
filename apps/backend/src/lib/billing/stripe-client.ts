@@ -34,6 +34,8 @@ export type StripeWebhookEventRecord = {
 export type BillingSummary = {
   plan: {
     vcpus: number
+    baseVcpus?: number | null
+    hasBasePlan?: boolean
     status: string
     currentPeriodEnd: string | null
     cancelAt: string | null
@@ -68,6 +70,13 @@ export type StripeSubscription = {
 
 export type StripeInvoice = {
   id: string
+  customer?: string | { id: string } | null
+  subscription?: string | { id: string } | null
+  billing_reason?: string | null
+  parent?: {
+    subscription_details?: { subscription?: string | { id: string } | null } | null
+  } | null
+  amount_paid?: number | null
   number?: string | null
   total?: number | null
   currency?: string | null
@@ -75,6 +84,18 @@ export type StripeInvoice = {
   created?: number | null
   hosted_invoice_url?: string | null
   invoice_pdf?: string | null
+}
+
+export type StripeInvoiceLineItem = {
+  amount?: number | null
+  quantity?: number | null
+  proration?: boolean
+  parent?: {
+    subscription_item_details?: { proration?: boolean } | null
+    invoice_item_details?: { proration?: boolean } | null
+  } | null
+  price?: { id?: string } | null
+  pricing?: { price_details?: { price?: string } | null } | null
 }
 
 export type StripeCheckoutSession = {
@@ -251,43 +272,10 @@ export async function listAllCustomerSubscriptions(
   return all
 }
 
-export function priceToVcpus(cfg: StripeBillingConfig, priceId: string | undefined): number | null {
-  if (!priceId) return null
-  for (const spec of Object.values(cfg.boxPlans)) {
-    if (spec.priceId === priceId) return spec.vcpus
-  }
-  for (const spec of Object.values(cfg.legacyBoxPlans ?? {})) {
-    if (spec.priceId === priceId) return spec.vcpus
-  }
-
-  return null
-}
-
-export function priceToCreditUsd(
-  cfg: StripeBillingConfig,
-  priceId: string | undefined,
-): number | null {
-  if (!priceId) return null
-  for (const spec of Object.values(cfg.creditPacks)) {
-    if (spec.priceId === priceId) return spec.usd
-  }
-
-  return null
-}
-
-export function resolveCheckoutPlan(
-  cfg: StripeBillingConfig,
-  planId: string,
-):
-  | { mode: 'subscription'; priceId: string; vcpus: number }
-  | { mode: 'payment'; priceId: string; usd: number }
-  | null {
-  const box = cfg.boxPlans[planId]
-
-  if (box) return { mode: 'subscription', priceId: box.priceId, vcpus: box.vcpus }
-  const pack = cfg.creditPacks[planId]
-
-  if (pack) return { mode: 'payment', priceId: pack.priceId, usd: pack.usd }
-
-  return null
-}
+export {
+  priceToAddonVcpus,
+  priceToCreditUsd,
+  priceToMonthlyCreditsUsd,
+  priceToVcpus,
+  resolveCheckoutPlan,
+} from '@/lib/billing/stripe-plans'

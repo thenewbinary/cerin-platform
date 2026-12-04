@@ -12,13 +12,20 @@ import {
   findTeamById,
   getBillingDeps,
   requireStripeConfig,
-  subscriptionVcpus,
+  subscriptionAddonVcpus,
+  subscriptionBaseVcpus,
 } from '@/lib/billing/stripe-deps'
+import {
+  computeMonthlyInvoiceCreditsUsd,
+  isEligiblePaidSubscriptionInvoice,
+} from '@/lib/billing/stripe-plans'
 import { AppError } from '@/lib/errors'
 
 import type { StripeBillingConfig } from '@/config/billing'
 import type {
   StripeCheckoutSession,
+  StripeInvoice,
+  StripeInvoiceLineItem,
   StripeLineItem,
   StripeSubscription,
 } from '@/lib/billing/stripe-client'
@@ -54,15 +61,19 @@ export async function reconcileTeamSubscription(
       const expectedSeq = team.billingSyncSeq ?? 0
       const subs = await listAllCustomerSubscriptions(cfg, customerId, { fetchFn: deps.fetchFn })
 
-      let vcpus = 0
+      let baseVcpus = 0
+      let addonVcpus = 0
 
       for (const sub of subs) {
         if (stripeObjectId(sub.customer) !== customerId) continue
         if (!ENTITLED_SUB_STATUSES.has(sub.status)) continue
-        const mapped = subscriptionVcpus(cfg, sub)
+        const mappedBase = subscriptionBaseVcpus(cfg, sub)
 
-        if (mapped !== null && mapped > vcpus) vcpus = mapped
+        if (mappedBase !== null && mappedBase > baseVcpus) baseVcpus = mappedBase
+        addonVcpus += subscriptionAddonVcpus(cfg, sub)
       }
+
+      const vcpus = baseVcpus + addonVcpus
 
       const seqFilter =
         expectedSeq === 0
@@ -162,6 +173,28 @@ async function fulfillCheckoutSession(
   }
 }
 
+async function fulfillPaidInvoice(
+  cfg: StripeBillingConfig,
+  invoice: StripeInvoice,
+  deps: ReturnType<typeof getBillingDeps>,
+): Promise<void> {
+  if (!isEligiblePaidSubscriptionInvoice(invoice, stripeObjectId)) return
+  const customerId = stripeObjectId(invoice.customer)
+  const team = customerId ? await resolveDurableTeamForCustomer(customerId, undefined, deps) : null
+
+  if (!team) return
+  const lines = await stripeRequest<{ data?: StripeInvoiceLineItem[] }>(
+    cfg,
+    'GET',
+    `/v1/invoices/${encodeURIComponent(invoice.id)}/lines?limit=100`,
+    { fetchFn: deps.fetchFn },
+  )
+  const usd = computeMonthlyInvoiceCreditsUsd(cfg, lines.data ?? [])
+
+  if (usd > 0)
+    await deps.reconcileCredits(team._id.toHexString(), usd, `stripe:invoice:${invoice.id}`)
+}
+
 export async function processStripeWebhookEvent(
   rawBody: string,
   signatureHeader: string | undefined,
@@ -229,6 +262,10 @@ export async function processStripeWebhookEvent(
             { $set: { status: 'expired', updatedAt: new Date(deps.now()) } },
           )
       }
+      break
+    }
+    case 'invoice.paid': {
+      await fulfillPaidInvoice(cfg, obj as unknown as StripeInvoice, deps)
       break
     }
     case 'customer.subscription.created':

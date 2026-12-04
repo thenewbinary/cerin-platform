@@ -22,7 +22,7 @@ import { setChatInstructions } from '../sidebar/agentSessions'
 import { Button } from '../ui/button'
 import { toast } from '../ui/toast'
 
-import { AdvancedPage, GeneralPage } from './EditBotPages'
+import { AdvancedPage, BotRuntimeSection, GeneralPage } from './EditBotPages'
 
 const PAGES = [
   { id: 'general', label: () => t('General') },
@@ -55,7 +55,7 @@ function PageNav({
           role="tab"
           id={`${formId}-${id}`}
           aria-selected={page === id}
-          aria-controls={formId}
+          aria-controls={`${formId}-panel`}
           tabIndex={page === id ? 0 : -1}
           onClick={() => onPage(id)}
           onKeyDown={(event) => {
@@ -80,7 +80,7 @@ function PageNav({
   )
 }
 
-/** A Bot's owner edits its name, face and instructions with one Save; runtime and Triggers switch at once. */
+/** A Bot's owner edits its name, face and instructions with one Save; runtime and Triggers switch at once, outside it. */
 export function EditBotDialog({
   sessionId,
   teamId,
@@ -176,50 +176,54 @@ export function EditBotDialog({
     >
       <div className="flex h-[560px]">
         <PageNav formId={formId} page={page} onPage={setPage} />
-        <form
-          id={formId}
+        <div
+          id={`${formId}-panel`}
           role="tabpanel"
           aria-labelledby={`${formId}-${page}`}
           className="min-w-0 flex-1 overflow-auto p-6"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
         >
-          {/* One fieldset keeps every unsaved edit while saving; the pages share this state. */}
-          <fieldset disabled={saving} className="m-0 min-w-0 space-y-5 border-0 p-0">
-            <SubHeader title={PAGES.find(({ id }) => id === page)?.label() ?? ''} />
-            {page === 'general' ? (
-              <GeneralPage
-                teamId={teamId}
-                sessionId={sessionId}
-                savedName={title}
-                name={draft}
-                onNameChange={setDraft}
-                avatar={avatar}
-                onAvatarChange={setAvatar}
-                background={background}
-                onBackgroundChange={setBackground}
-                photo={photo}
-              />
-            ) : (
-              <AdvancedPage
-                teamId={teamId}
-                sessionId={sessionId}
-                name={title}
-                instructions={instructions}
-                onInstructionsChange={setInstructions}
-                onEditTrigger={
-                  onEditTrigger &&
-                  ((message) => {
-                    onClose()
-                    onEditTrigger(message)
-                  })
-                }
-              />
-            )}
-          </fieldset>
-        </form>
+          <form
+            id={formId}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void save()
+            }}
+          >
+            {/* One fieldset keeps every unsaved edit while saving; the pages share this state. */}
+            <fieldset disabled={saving} className="m-0 min-w-0 space-y-5 border-0 p-0">
+              <SubHeader title={PAGES.find(({ id }) => id === page)?.label() ?? ''} />
+              {page === 'general' ? (
+                <GeneralPage
+                  name={draft}
+                  onNameChange={setDraft}
+                  avatar={avatar}
+                  onAvatarChange={setAvatar}
+                  background={background}
+                  onBackgroundChange={setBackground}
+                  photo={photo}
+                />
+              ) : (
+                <AdvancedPage
+                  teamId={teamId}
+                  sessionId={sessionId}
+                  name={title}
+                  instructions={instructions}
+                  onInstructionsChange={setInstructions}
+                  onEditTrigger={
+                    onEditTrigger &&
+                    ((message) => {
+                      onClose()
+                      onEditTrigger(message)
+                    })
+                  }
+                />
+              )}
+            </fieldset>
+          </form>
+          {page === 'general' && (
+            <BotRuntimeSection teamId={teamId} sessionId={sessionId} name={title} />
+          )}
+        </div>
       </div>
     </Modal>
   )

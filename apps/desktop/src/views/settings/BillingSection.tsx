@@ -17,9 +17,17 @@ import {
   Pill,
   PlansTable,
 } from './BillingParts'
-import { blockedStart, boxRows, planDetail, renewal, statusTone } from './billingPresentation'
+import {
+  basePlanVcpus,
+  blockedStart,
+  boxRows,
+  planDetail,
+  renewal,
+  statusTone,
+} from './billingPresentation'
 import { BOX_PLANS } from './boxPresentation'
 import { BoxUsageChart } from './BoxUsageChart'
+import { ExtraBoxCard } from './ExtraBoxCard'
 import { GrowthOverviewCard } from './GrowthOverviewCard'
 import { LoadFailed, SectionHeader } from './shared'
 import { useAdminName } from './useAdminName'
@@ -33,6 +41,7 @@ function PlanCard({
   billing,
   isAdmin,
   usage,
+  basePlan,
   summary,
   error,
   onRetry,
@@ -41,19 +50,23 @@ function PlanCard({
   billing: OpenBilling
   isAdmin: boolean
   usage: BoxUsage
+  basePlan: number | null
   summary: BillingSummary | null
   error: string | null
   onRetry: () => void
   admin: string | null
 }) {
-  const plan = BOX_PLANS.find(({ vcpus }) => vcpus === usage.limitVcpus)
+  const plan = BOX_PLANS.find(({ vcpus }) => vcpus === basePlan)
   const billed = summary?.plan
 
   return (
     <section className={CARD}>
       <div className="flex flex-wrap items-center gap-2.5">
         <h2 className="text-[20px] font-semibold text-main">
-          {plan?.name ?? t('{n} vCPU', { n: String(usage.limitVcpus) })}
+          {plan?.name ??
+            (billed?.hasBasePlan === false
+              ? t('Standalone Cerin Box')
+              : t('{n} vCPU', { n: String(usage.limitVcpus) }))}
         </h2>
         {plan && <span className="text-[14px] text-secondary">{planDetail(plan)}</span>}
         {billed && <Pill tone={statusTone(billed.status)}>{billed.status.replace('_', ' ')}</Pill>}
@@ -132,6 +145,7 @@ function Subscribed({
   const { list } = useAgentDevices(() => 0, teamId, { teamId })
   const rows = boxRows(usage, list?.devices ?? [])
   const blocked = blockedStart(usage, rows)
+  const basePlan = basePlanVcpus(usage, summary?.plan, isAdmin && Boolean(usage.billingUrl))
 
   return (
     <>
@@ -139,6 +153,7 @@ function Subscribed({
         billing={billing}
         isAdmin={isAdmin}
         usage={usage}
+        basePlan={basePlan}
         summary={summary}
         error={error}
         onRetry={onRetry}
@@ -165,9 +180,12 @@ function Subscribed({
           )}
         </p>
       )}
+      {isAdmin && usage.billingUrl && summary && (
+        <ExtraBoxCard billing={billing} member={summary.plan?.hasBasePlan === true} />
+      )}
       <section className="flex flex-col gap-3">
         <h2 className="text-[13px] font-semibold text-main">{t('Plans')}</h2>
-        <PlansTable current={usage.limitVcpus} />
+        <PlansTable current={basePlan} />
         <p className="text-[12px] text-tertiary">
           {t(
             'The limit counts the vCPU of running computers; each computer counts at its own size.',
