@@ -10,11 +10,48 @@ import type { TeamAuthVariables } from '@/middleware/auth'
 /** OpenAI's own upload limit for a transcription. */
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
+function trimTrailingSlashes(url: string): string {
+  let end = url.length
+
+  while (end > 0 && url.codePointAt(end - 1) === 47) end -= 1
+
+  return url.slice(0, end)
+}
+
+function resolveSttTarget(): {
+  baseUrl: string
+  apiKey: string | undefined
+  model: string
+  responseFormat: 'json' | 'verbose_json'
+} {
+  const sttBaseUrl = config.voice.sttBaseUrl ? trimTrailingSlashes(config.voice.sttBaseUrl) : ''
+
+  if (sttBaseUrl) {
+    return {
+      baseUrl: sttBaseUrl,
+      apiKey: config.voice.sttApiKey,
+      model: config.voice.sttModel ?? 'parakeet-tdt-0.6b-v3',
+      responseFormat: 'json',
+    }
+  }
+  const apiKey = config.voice.openaiApiKey
+
+  if (!apiKey) {
+    throw new AppError(503, 'voice_unavailable', 'Voice input is not available on this server.')
+  }
+
+  return {
+    baseUrl: trimTrailingSlashes(config.voice.openaiBaseUrl),
+    apiKey,
+    model: config.voice.sttModel ?? 'whisper-1',
+    responseFormat: 'verbose_json',
+  }
+}
+
 /**
- * Voice input from the mobile apps: the recording is transcribed by OpenAI
- * Whisper with the deployment's key. It is part of a subscription, so a team
- * without one is refused; a deployment with no billing service has no plans
- * and lets every team use it.
+ * Voice input from desktop/mobile apps: routes to a configured Parakeet TDT
+ * (`VOICE_STT_BASE_URL`) server when set, otherwise falls back to OpenAI Whisper.
+ * Included with a subscription when billing is enabled.
  */
 export const voiceTranscriptionsRoutes = new Hono<{ Variables: TeamAuthVariables }>()
 
@@ -27,11 +64,8 @@ voiceTranscriptionsRoutes.post(
     },
   }),
   async (c) => {
-    const apiKey = config.voice.openaiApiKey
+    const { baseUrl, apiKey, model, responseFormat } = resolveSttTarget()
 
-    if (!apiKey) {
-      throw new AppError(503, 'voice_unavailable', 'Voice input is not available on this server.')
-    }
     if (config.box.billingUrl && !(await teamVcpuLimit(c.get('teamId'))).own) {
       throw new AppError(
         402,
@@ -46,15 +80,15 @@ voiceTranscriptionsRoutes.post(
 
     const form = new FormData()
 
-    form.append('model', 'whisper-1')
-    // verbose_json reports the language, which the apps use to pick a Chinese script.
-    form.append('response_format', 'verbose_json')
+    form.append('model', model)
+    // Whisper uses verbose_json for language detection; Parakeet HTTP ASR accepts json/text.
+    form.append('response_format', responseFormat)
     if (typeof body.prompt === 'string' && body.prompt.trim()) form.append('prompt', body.prompt)
     form.append('file', body.file)
 
-    const res = await fetch(`${config.voice.openaiBaseUrl}/audio/transcriptions`, {
+    const res = await fetch(`${baseUrl}/audio/transcriptions`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${apiKey}` },
+      headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {},
       body: form,
       signal: AbortSignal.timeout(60_000),
     }).catch(() => null)

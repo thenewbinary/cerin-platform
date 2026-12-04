@@ -65,6 +65,38 @@ const approval = {
   },
 } as unknown as InboxQuestion
 
+const ask = (id: string, question: string, extra: object = {}) =>
+  ({
+    conversation: { sessionId: `task-${id}`, title: id },
+    bot: { sessionId: 'ops', title: 'Ops' },
+    request: { id: `req-${id}`, category: 'question', question, askedAt: '', ...extra },
+  }) as unknown as InboxQuestion
+// An open question with no options of its own, as "Remember team knowledge" asks.
+const remember = ask('memory', 'What would you like me to remember about your team or systems?')
+const resize = ask('resize', 'Resize the storage volume?', {
+  category: 'approval',
+  options: ['Resize', 'Wait'],
+})
+
+const button = (container: HTMLElement, text: string) =>
+  ([...container.querySelectorAll('button')] as HTMLButtonElement[]).find(
+    (candidate) => candidate.textContent === text || candidate.getAttribute('aria-label') === text,
+  )
+const top = (container: HTMLElement) =>
+  container.querySelector('.business-home-decision')?.getAttribute('aria-label')
+
+async function type(container: HTMLElement, text: string) {
+  const input = container.querySelector('input') as HTMLInputElement
+  const setValue = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')?.set
+
+  await act(() => {
+    setValue?.call(input, text)
+    input.dispatchEvent(new dom.Event('input', { bubbles: true }) as unknown as Event)
+  })
+
+  return input
+}
+
 function attention(extra: Partial<Parameters<typeof HomeAttention>[0]>) {
   return createElement(HomeAttention, {
     questions: [approval],
@@ -101,10 +133,13 @@ test('a decision shows who asks, its badge, the draft, a thumbnail and a path ch
     assert.equal(container.querySelector('video'), null)
     // Without a way to answer here, the decision only opens its conversation.
     assert.equal(container.querySelector('.business-home-decision-actions'), null)
+    assert.equal(container.querySelector('form'), null)
+    assert.equal(button(container, 'Dismiss'), undefined)
+    assert.equal(button(container, 'Or reply…'), undefined)
   })
 })
 
-test('one click signs off in place, and the card itself still opens the conversation', async () => {
+test('one click signs off in place, and Open chat still opens the conversation', async () => {
   const answers: { row: InboxQuestion; reply: InboxReply }[] = []
   const opened: string[] = []
 
@@ -119,18 +154,175 @@ test('one click signs off in place, and the card itself still opens the conversa
       ] as HTMLButtonElement[]
 
       assert.deepEqual(
-        choices.map((button) => button.textContent),
+        choices.map((choice) => choice.textContent),
         ['Approve & post', 'Edit caption', 'Skip'],
       )
       await act(() => choices[0].click())
       assert.deepEqual(answers, [{ row: approval, reply: { choices: ['Approve & post'] } }])
       assert.deepEqual(opened, [])
 
-      await act(() =>
-        (container.querySelector('.business-home-decision') as HTMLButtonElement).click(),
-      )
+      await act(() => button(container, 'Open chat')?.click())
       assert.deepEqual(opened, ['task-reel'])
       assert.equal(answers.length, 1)
     },
   )
+})
+
+test('a deck of three pages back and forth, and Skip sends the top card to the back', async () => {
+  await render(attention({ questions: [approval, remember, resize] }), async (container) => {
+    assert.match(container.textContent, /Card 1 of 3/)
+    assert.equal(top(container), 'Growth: Post the launch reel?')
+    assert.equal(button(container, 'Previous')?.disabled, true)
+    assert.equal(container.querySelectorAll('.business-home-deck-layer').length, 2)
+
+    await act(() => button(container, 'Next')?.click())
+    assert.match(container.textContent, /Card 2 of 3/)
+    assert.equal(top(container), `Ops: ${remember.request.question}`)
+    await act(() => button(container, 'Next')?.click())
+    assert.equal(button(container, 'Next')?.disabled, true)
+    await act(() => button(container, 'Previous')?.click())
+    await act(() => button(container, 'Previous')?.click())
+    assert.equal(top(container), 'Growth: Post the launch reel?')
+
+    await act(() => button(container, 'Skip')?.click())
+    assert.equal(top(container), `Ops: ${remember.request.question}`)
+    assert.match(container.textContent, /Card 1 of 3/)
+    await act(() => button(container, 'Next')?.click())
+    await act(() => button(container, 'Next')?.click())
+    assert.equal(top(container), 'Growth: Post the launch reel?')
+  })
+})
+
+test('an answered card gives way to the next, and the deck keeps up as the Inbox hides it', async () => {
+  const answers: InboxReply[] = []
+  const onAnswer = (_row: InboxQuestion, reply: InboxReply) => answers.push(reply)
+  const host = dom.document.createElement('div') as unknown as HTMLElement
+  const root = createRoot(host)
+
+  try {
+    await act(() => root.render(attention({ questions: [approval, resize], onAnswer })))
+    await act(() =>
+      (host.querySelector('.business-home-decision-actions button') as HTMLButtonElement).click(),
+    )
+    assert.deepEqual(answers, [{ choices: ['Approve & post'] }])
+    assert.equal(top(host), 'Ops: Resize the storage volume?')
+    assert.match(host.textContent, /Card 2 of 2/)
+
+    // The Inbox hides the answered question; the card on top stays.
+    await act(() => root.render(attention({ questions: [resize], onAnswer })))
+    assert.equal(top(host), 'Ops: Resize the storage volume?')
+    assert.doesNotMatch(host.textContent, /Card \d of/)
+    assert.equal(host.querySelector('.business-home-deck-layer'), null)
+  } finally {
+    await act(() => root.unmount())
+  }
+})
+
+test('a decision polled in joins behind the card being answered, and its draft stays', async () => {
+  const onAnswer = () => {}
+  const host = dom.document.createElement('div') as unknown as HTMLElement
+  const root = createRoot(host)
+
+  try {
+    await act(() => root.render(attention({ questions: [remember], onAnswer })))
+    await type(host, 'Deploys go out on Tuesdays.')
+
+    // The Inbox lists newest first.
+    await act(() => root.render(attention({ questions: [resize, remember], onAnswer })))
+    assert.equal(top(host), `Ops: ${remember.request.question}`)
+    assert.match(host.textContent, /Card 1 of 2/)
+    assert.equal(host.querySelector('input')?.value, 'Deploys go out on Tuesdays.')
+
+    await act(() => button(host, 'Next')?.click())
+    assert.equal(top(host), 'Ops: Resize the storage volume?')
+    await act(() => button(host, 'Previous')?.click())
+    assert.equal(top(host), `Ops: ${remember.request.question}`)
+
+    // Answered elsewhere, the card behind takes its place.
+    await act(() => root.render(attention({ questions: [resize], onAnswer })))
+    assert.equal(top(host), 'Ops: Resize the storage volume?')
+
+    await act(() => root.render(attention({ questions: [], onAnswer })))
+    assert.equal(host.querySelector('.business-home-deck'), null)
+    await act(() => root.render(attention({ questions: [approval], onAnswer })))
+    assert.equal(top(host), 'Growth: Post the launch reel?')
+  } finally {
+    await act(() => root.unmount())
+  }
+})
+
+test('an open question takes a typed answer on the card, and the field clears', async () => {
+  const answers: { row: InboxQuestion; reply: InboxReply }[] = []
+
+  await render(
+    attention({
+      questions: [remember],
+      onAnswer: (row, reply) => answers.push({ row, reply }),
+    }),
+    async (container) => {
+      assert.equal(container.querySelector('.business-home-decision-actions'), null)
+      assert.equal(button(container, 'Submit')?.disabled, true)
+
+      const input = await type(container, '  Deploys go out on Tuesdays.  ')
+
+      assert.equal(button(container, 'Submit')?.disabled, false)
+      await act(() => button(container, 'Submit')?.click())
+      assert.deepEqual(answers, [{ row: remember, reply: { text: 'Deploys go out on Tuesdays.' } }])
+      assert.equal(input.value, '')
+    },
+  )
+})
+
+test('a question with options can still be answered in words after Or reply…', async () => {
+  const answers: InboxReply[] = []
+
+  await render(
+    attention({ questions: [resize], onAnswer: (_row, reply) => answers.push(reply) }),
+    async (container) => {
+      assert.equal(container.querySelector('form'), null)
+      await act(() => button(container, 'Or reply…')?.click())
+      await type(container, 'Only after the backup')
+      await act(() => button(container, 'Submit')?.click())
+      assert.deepEqual(answers, [{ text: 'Only after the backup' }])
+    },
+  )
+})
+
+test('Dismiss clears a card from the deck', async () => {
+  const answers: { row: InboxQuestion; reply: InboxReply }[] = []
+
+  await render(
+    attention({
+      questions: [approval, resize],
+      onAnswer: (row, reply) => answers.push({ row, reply }),
+    }),
+    async (container) => {
+      await act(() => button(container, 'Dismiss')?.click())
+      assert.deepEqual(answers, [{ row: approval, reply: { dismissed: true } }])
+      assert.equal(top(container), 'Ops: Resize the storage volume?')
+    },
+  )
+})
+
+test('nothing waiting is one calm row; source problems and failures say so', async () => {
+  await render(attention({ questions: [] }), async (container) => {
+    assert.equal(container.querySelector('.business-home-deck'), null)
+    assert.match(container.textContent, /Needs you 0All caught up · Checked/)
+  })
+  const sources: number[] = []
+
+  await render(
+    attention({ questions: [], problems: 2, onSources: () => sources.push(1) }),
+    async (container) => {
+      assert.doesNotMatch(container.textContent, /All caught up/)
+      await act(() => button(container, 'Check source access · 2')?.click())
+      assert.equal(sources.length, 1)
+    },
+  )
+  await render(attention({ questions: null, failed: true, checkedAt: 0 }), async (container) => {
+    assert.equal(
+      container.querySelector('[role="status"]')?.textContent,
+      'Decisions could not refresh.',
+    )
+  })
 })

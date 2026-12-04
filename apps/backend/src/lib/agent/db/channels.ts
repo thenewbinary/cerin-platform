@@ -38,6 +38,8 @@ export type ChannelFields = {
   memberReadSeq?: Record<string, number>
   /** On an agent: the channels it posted in this turn, woken once when the turn ends. */
   channelWakes?: string[]
+  /** On an agent: `${channelId}::${targetSessionId}` pairs explicitly mentioned this turn. */
+  channelWakeTargets?: string[]
   /** People @mentioned here, or invited `by` someone, who have not posted since: their entry. */
   mentions?: Record<string, { messageId: string; at: Date; by?: { id: string; name: string } }>
   /**
@@ -193,6 +195,10 @@ export async function readChannelMessages(
           : {}),
         // Files posted with it, placed on the reader's runtime by channel_read.
         ...(uploads.length > 0 ? { uploads } : {}),
+        // Internal routing record, exposed only for peek/reconnect recovery (never channel_read).
+        ...(peek && metadata?.wakeRecipients !== undefined
+          ? { wakeRecipients: metadata.wakeRecipients }
+          : {}),
       }
     }),
     upTo: last?.index,

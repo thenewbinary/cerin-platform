@@ -48,12 +48,16 @@ export async function wakeMissedPosts(filter: Record<string, unknown>): Promise<
         // the next wake and does not hold back the others (#4831).
         try {
           const { messages } = await readChannelMessages(channel, sessionId, channel.userId, true)
-          const fromPerson = messages.some((message) => message.sender?.type === 'user')
+          const relevant = messages.filter((message) =>
+            message.wakeRecipients === undefined
+              ? true
+              : message.wakeRecipients.includes(sessionId),
+          )
+          const fromPerson = relevant.some((message) => message.sender?.type === 'user')
 
-          // Every post wakes the other agents online (#5454), so one it missed does too. Agents'
-          // posts alone wait for its running turn to end, as online, and its waiting notice keeps
-          // every reconnect to one wake.
-          if (fromPerson || messages.some((message) => message.sender?.type === 'agent'))
+          // Honor each post's resolved recipients on reconnect too; legacy posts without
+          // `wakeRecipients` keep waking as before. Agents' posts alone wait for any running turn.
+          if (fromPerson || relevant.some((message) => message.sender?.type === 'agent'))
             await notifyAgent({ ...channel, teamId: channel.teamId }, sessionId, !fromPerson)
         } catch (error) {
           logError('agent.channel.missed_wake_failed', error, {
