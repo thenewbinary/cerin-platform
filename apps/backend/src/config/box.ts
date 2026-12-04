@@ -6,6 +6,8 @@ export type FlyBoxConfig = {
   image: string
   region?: string
   apiUrl: string
+  /** Minutes of inactivity before Cerin auto-pauses a running Box (auto-wakes on next turn). */
+  idlePauseMinutes: number
 }
 
 /**
@@ -81,6 +83,7 @@ export function boxConfig(): BoxConfig {
             image: optional('FLY_BOX_IMAGE') ?? DEFAULT_FLY_IMAGE,
             ...(optional('FLY_BOX_REGION') ? { region: optional('FLY_BOX_REGION') } : {}),
             apiUrl: trimTrailingSlashes(optional('FLY_API_URL') ?? DEFAULT_FLY_API_URL),
+            idlePauseMinutes: boundedInt('FLY_BOX_IDLE_PAUSE_MINUTES', 20, { min: 5, max: 1440 }),
           }
         : null,
   }

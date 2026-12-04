@@ -1,4 +1,4 @@
-import { healBox } from './box-instabox'
+import { healManagedBox } from './box-dispatch'
 import { assertCanResume } from './box-instabox-limit'
 import { parseLocalRuntimeId } from './local-runtime/address'
 import { isDevicePresent } from './presence'
@@ -6,7 +6,7 @@ import { getAgentDevice } from './store'
 
 /**
  * True when this runtime is a Box whose host is not connected; its machine is then
- * resumed in the background (healBox, at most once a minute). Nothing waits on it:
+ * resumed in the background (healManagedBox, at most once a minute). Nothing waits on it:
  * a send queues, and the session queue starts the turn once the Box is back.
  * A Box the team's vCPU limit cannot resume would never come back, so that is
  * refused now with the limit's 402 instead of queueing behind it.
@@ -19,8 +19,8 @@ export async function wakeOfflineBox(runtimeId: string | undefined): Promise<boo
 
   if (!box?.sandboxId) return false
   // Only the deployment's account has a vCPU limit; a team's own account bills it.
-  if (!box.accountId) await assertCanResume(box.teamId, box.sandboxId)
-  healBox(ref.userId, ref.deviceId)
+  if (!box.accountId) await assertCanResume(box.teamId, box.sandboxId, box.provider)
+  healManagedBox(ref.userId, ref.deviceId)
 
   return true
 }

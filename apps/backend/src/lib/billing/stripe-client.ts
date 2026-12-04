@@ -256,6 +256,9 @@ export function priceToVcpus(cfg: StripeBillingConfig, priceId: string | undefin
   for (const spec of Object.values(cfg.boxPlans)) {
     if (spec.priceId === priceId) return spec.vcpus
   }
+  for (const spec of Object.values(cfg.legacyBoxPlans ?? {})) {
+    if (spec.priceId === priceId) return spec.vcpus
+  }
 
   return null
 }

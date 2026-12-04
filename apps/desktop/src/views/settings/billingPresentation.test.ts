@@ -73,9 +73,9 @@ test('chart ticks: 4-hourly for 24h, daily for 7d, every 5 days for 30d, each wi
 })
 
 test('planFits marks the current plan, dims plans too small for the need, and recommends the smallest that fits', () => {
-  const plans = [{ vcpus: 4 }, { vcpus: 12, recommended: true }, { vcpus: 24 }]
+  const plans = [{ vcpus: 2 }, { vcpus: 4, recommended: true }, { vcpus: 8 }]
 
-  assert.deepEqual(planFits(plans, 12, 16), [
+  assert.deepEqual(planFits(plans, 4, 6), [
     { state: 'short', recommended: false },
     { state: 'current', recommended: false },
     { state: 'fits', recommended: true },
@@ -85,7 +85,7 @@ test('planFits marks the current plan, dims plans too small for the need, and re
     [false, true, false],
   )
   assert.deepEqual(
-    planFits(plans, 12).map((fit) => fit.state),
+    planFits(plans, 4).map((fit) => fit.state),
     ['fits', 'current', 'fits'],
   )
 })

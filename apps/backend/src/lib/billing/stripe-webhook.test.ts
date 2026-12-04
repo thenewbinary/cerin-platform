@@ -21,7 +21,7 @@ describe('Stripe webhook fulfillment and bounded revocation', () => {
         id: 'sub_99',
         customer: 'cus_live_1',
         status: 'active',
-        items: { data: [{ price: { id: 'price_box_24' } }] },
+        items: { data: [{ price: { id: 'price_box_8' } }] },
       },
     ]
     const granted: { teamId: string; usd: number; key: string }[] = []
@@ -77,7 +77,7 @@ describe('Stripe webhook fulfillment and bounded revocation', () => {
     expect(
       await processStripeWebhookEvent(subUpd, signStripeEvent(subUpd, secret, ts), deps),
     ).toEqual({ received: true })
-    expect(env.team().boxVcpuLimit).toBe(24)
+    expect(env.team().boxVcpuLimit).toBe(8)
 
     expect(
       await processStripeWebhookEvent(subUpd, signStripeEvent(subUpd, secret, ts), deps),
@@ -88,7 +88,7 @@ describe('Stripe webhook fulfillment and bounded revocation', () => {
         id: 'sub_99',
         customer: 'cus_live_1',
         status: 'canceled',
-        items: { data: [{ price: { id: 'price_box_24' } }] },
+        items: { data: [{ price: { id: 'price_box_8' } }] },
       },
     ]
     const subDel = JSON.stringify({
@@ -100,6 +100,25 @@ describe('Stripe webhook fulfillment and bounded revocation', () => {
 
     await processStripeWebhookEvent(subDel, signStripeEvent(subDel, secret, ts), deps)
     expect(env.team().boxVcpuLimit).toBe(0)
+
+    // Legacy 12-vCPU subscription still reconciles its entitlement without being purchasable
+    liveSubs = [
+      {
+        id: 'sub_legacy_12',
+        customer: 'cus_live_1',
+        status: 'active',
+        items: { data: [{ price: { id: 'price_box_12' } }] },
+      },
+    ]
+    const legacyEvt = JSON.stringify({
+      id: 'evt_sub_legacy',
+      type: 'customer.subscription.updated',
+      livemode: false,
+      data: { object: { id: 'sub_legacy_12', customer: 'cus_live_1' } },
+    })
+
+    await processStripeWebhookEvent(legacyEvt, signStripeEvent(legacyEvt, secret, ts), deps)
+    expect(env.team().boxVcpuLimit).toBe(12)
 
     const unpaidCheckout = JSON.stringify({
       id: 'evt_pay_unpaid',

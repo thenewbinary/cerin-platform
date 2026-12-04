@@ -283,7 +283,15 @@ describe.each(['github', 'gmail', 'google-drive', 'google-calendar'])(
       const link = await callback(provider, state)
       const code = link.searchParams.get('code') ?? ''
 
-      expect((await callback(provider, state)).searchParams.get('error')).toBe('invalid_state')
+      const replay = await app.request(
+        `/personal-credentials/${provider}/callback?state=${state}&code=provider-code`,
+      )
+      const replayHtml = await replay.text()
+
+      expect(replay.status).toBe(410)
+      expect(replay.headers.get('cache-control')).toBe('no-store')
+      expect(replayHtml).toContain('This connection link has expired')
+      expect(replayHtml).not.toContain('location.href')
       expect((await complete(provider, 'alice', state, code)).status).toBe(200)
       expect((await complete(provider, 'alice', state, code)).status).toBe(404)
     })
@@ -292,7 +300,13 @@ describe.each(['github', 'gmail', 'google-drive', 'google-calendar'])(
       const state = await start(provider, 'alice')
 
       pending[0]!.expiresAt = new Date(Date.now() - 1000)
-      expect((await callback(provider, state)).searchParams.get('error')).toBe('invalid_state')
+      const expiredRes = await app.request(
+        `/personal-credentials/${provider}/callback?state=${state}&code=provider-code`,
+      )
+
+      expect(expiredRes.status).toBe(410)
+      expect(expiredRes.headers.get('cache-control')).toBe('no-store')
+      expect(await expiredRes.text()).toContain('This connection link has expired')
 
       const fresh = await start(provider, 'alice')
       const code = (await callback(provider, fresh)).searchParams.get('code') ?? ''

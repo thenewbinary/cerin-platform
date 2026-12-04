@@ -13,8 +13,10 @@ export type CreditPackSpec = {
 export type StripeBillingConfig = {
   secretKey: string
   webhookSecret?: string
-  /** Box subscription plans keyed by plan ID (e.g. `cerin_box_4vcpu_monthly`). */
+  /** Box subscription plans keyed by plan ID (e.g. `cerin_box_2vcpu_monthly`). */
   boxPlans: Record<string, BoxPlanSpec>
+  /** Retired Box plans kept only for entitlement reconciliation, never offered at checkout. */
+  legacyBoxPlans?: Record<string, BoxPlanSpec>
   /** One-time Cerin Model Router credit packs keyed by pack ID (e.g. `cerin_credits_25`). */
   creditPacks: Record<string, CreditPackSpec>
   apiUrl: string
@@ -32,7 +34,21 @@ const DEFAULT_STRIPE_API_URL = 'https://api.stripe.com'
 
 function buildBoxPlans(): Record<string, BoxPlanSpec> {
   const entries: [string, number, string | undefined][] = [
+    ['cerin_box_2vcpu_monthly', 2, optional('STRIPE_PRICE_BOX_2VCPU')],
     ['cerin_box_4vcpu_monthly', 4, optional('STRIPE_PRICE_BOX_4VCPU')],
+    ['cerin_box_8vcpu_monthly', 8, optional('STRIPE_PRICE_BOX_8VCPU')],
+  ]
+  const plans: Record<string, BoxPlanSpec> = {}
+
+  for (const [planId, vcpus, priceId] of entries) {
+    if (priceId) plans[planId] = { priceId, vcpus }
+  }
+
+  return plans
+}
+
+function buildLegacyBoxPlans(): Record<string, BoxPlanSpec> {
+  const entries: [string, number, string | undefined][] = [
     ['cerin_box_12vcpu_monthly', 12, optional('STRIPE_PRICE_BOX_12VCPU')],
     ['cerin_box_24vcpu_monthly', 24, optional('STRIPE_PRICE_BOX_24VCPU')],
   ]
@@ -65,6 +81,7 @@ export function billingConfig(): BillingConfig {
   const webhookSecret = optional('STRIPE_WEBHOOK_SECRET')
   const returnUrl = optional('CERIN_BILLING_RETURN_URL')?.replace(/\/$/, '')
   const boxPlans = buildBoxPlans()
+  const legacyBoxPlans = buildLegacyBoxPlans()
   const creditPacks = buildCreditPacks()
 
   return {
@@ -74,6 +91,7 @@ export function billingConfig(): BillingConfig {
           secretKey,
           ...(webhookSecret ? { webhookSecret } : {}),
           boxPlans,
+          ...(Object.keys(legacyBoxPlans).length > 0 ? { legacyBoxPlans } : {}),
           creditPacks,
           apiUrl: DEFAULT_STRIPE_API_URL,
           livemode: !secretKey.startsWith('sk_test_') && !secretKey.startsWith('rk_test_'),

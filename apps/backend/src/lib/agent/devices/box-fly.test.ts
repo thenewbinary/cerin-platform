@@ -64,6 +64,7 @@ beforeEach(() => {
     image: 'ghcr.io/thenewbinary/cerin-runtime:latest',
     region: 'iad',
     apiUrl: 'https://api.machines.dev',
+    idlePauseMinutes: 20,
   }
   config.box.instabox = null
   config.box.defaultProvider = undefined
@@ -82,8 +83,8 @@ describe('Fly Machines BoxProvider', () => {
   test('selects fly as default provider when configured and validates sizes/states', () => {
     expect(flyBoxesAvailable()).toBe(true)
     expect(defaultBoxProvider()).toBe('fly')
-    expect(flyBoxSize()).toEqual({ vcpus: 2, memMiB: 4096 })
-    expect(flyBoxSize(4)).toEqual({ vcpus: 4, memMiB: 8192 })
+    expect(flyBoxSize()).toEqual({ vcpus: 2, memMiB: 2048 })
+    expect(flyBoxSize(4)).toEqual({ vcpus: 4, memMiB: 4096 })
     expect(() => flyBoxSize(3)).toThrow('Unsupported computer size')
 
     expect(mapFlyState('started')).toBe('running')
@@ -114,6 +115,7 @@ describe('Fly Machines BoxProvider', () => {
         fetchFn,
         requireUrl: () => 'https://api.cerin.ai',
         teamLimit: async () => ({ limit: 8, own: true }),
+        withStartLease: <T>(_teamId: string, run: () => Promise<T>) => run(),
         orderingVcpus: async () => 0,
         assertFree: async () => {},
         insertDevice: async (userId, reg) =>
@@ -155,7 +157,7 @@ describe('Fly Machines BoxProvider', () => {
       config: {
         image: 'ghcr.io/thenewbinary/cerin-runtime:latest',
         auto_destroy: false,
-        guest: { cpu_kind: 'shared', cpus: 4, memory_mb: 8192 },
+        guest: { cpu_kind: 'shared', cpus: 4, memory_mb: 4096 },
         env: {
           CERIN_API_URL: 'https://api.cerin.ai',
           CERIN_JOIN_TOKEN: 'join-tok-abc',
@@ -217,6 +219,7 @@ describe('Fly Machines BoxProvider', () => {
       getDevice: async () => device,
       clearUpdating: async () => {},
       teamLimit: async () => ({ limit: 4, own: true }),
+      withStartLease: <T>(_teamId: string, run: () => Promise<T>) => run(),
       orderingVcpus: async () => 0,
       assertFree: async () => {},
       deleteJoinTokens: async () => {},

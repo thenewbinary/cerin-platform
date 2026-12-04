@@ -17,7 +17,7 @@ import {
 } from './box-fly-client'
 import { assertFreeAllowance } from './box-free'
 import { boxBackendUrl, requireBackendUrl } from './box-instabox-client'
-import { teamVcpuLimit } from './box-instabox-limit'
+import { teamVcpuLimit, withTeamStartLease } from './box-instabox-limit'
 import { boxUpdatingSince, clearBoxUpdateStarted } from './box-updating'
 import { noteBoxUsage } from './box-usage-history'
 import { assertWithinLimit, runningVcpus } from './box-vcpu'
@@ -53,6 +53,7 @@ const defaultDeps = {
   issueJoinToken: issueDeviceJoinToken,
   deleteJoinTokens: deleteDeviceJoinTokens,
   teamLimit: teamVcpuLimit,
+  withStartLease: withTeamStartLease,
   orderingVcpus: teamOrderingVcpus,
   assertFree: assertFreeAllowance,
   noteUsage: noteBoxUsage,
@@ -61,7 +62,7 @@ const defaultDeps = {
 
 function requireFlyBox(device: AgentDevice | null, deviceId: string): FlyBoxDevice {
   if (!device?.box || device.box.provider !== 'fly') {
-    throw new AppError(404, 'not_found', `No Fly computer from Cerin ${deviceId}`)
+    throw new AppError(404, 'not_found', `No Cerin Box found (${deviceId})`)
   }
 
   return device as FlyBoxDevice
@@ -116,13 +117,7 @@ export async function createFlyBox(
   userId: string,
   teamId: string,
   label: string,
-  {
-    vcpus,
-    shared,
-  }: {
-    vcpus?: number
-    shared?: { everyone: boolean; userIds: string[] }
-  } = {},
+  { vcpus, shared }: { vcpus?: number; shared?: { everyone: boolean; userIds: string[] } } = {},
   overrides: FlyBoxDeps = {},
 ): Promise<AgentDevice> {
   const deps = { ...defaultDeps, ...overrides }
@@ -131,57 +126,59 @@ export async function createFlyBox(
   const size = flyBoxSize(vcpus)
   const deviceId = randomUUID()
 
-  await assertFlyTeamCapacity(teamId, { vcpus: size.vcpus }, deps)
+  return deps.withStartLease(teamId, async () => {
+    await assertFlyTeamCapacity(teamId, { vcpus: size.vcpus }, deps)
 
-  const created = await deps.insertDevice(
-    userId,
-    {
-      deviceId,
-      label,
-      platform: 'linux',
-      allowLocalExec: true,
-      box: {
-        provider: 'fly',
-        teamId,
-        createdBy: userId,
-        vcpus: size.vcpus,
-      },
-    },
-    shared,
-  )
-
-  try {
-    const { token } = await deps.issueJoinToken(userId, {
-      label,
-      expiresInSec: JOIN_TOKEN_TTL_SEC,
-      deviceId,
-    })
-    const machine = await createFlyMachine(
-      fly,
+    const created = await deps.insertDevice(
+      userId,
       {
-        name: `cerin-${deviceId.slice(0, 8)}`,
-        size,
-        env: {
-          CERIN_API_URL: url,
-          CERIN_JOIN_TOKEN: token,
-          CERIN_DEVICE_ID: deviceId,
-          CERIN_USER_ID: userId,
-          CERIN_TEAM_ID: teamId,
+        deviceId,
+        label,
+        platform: 'linux',
+        allowLocalExec: true,
+        box: {
+          provider: 'fly',
+          teamId,
+          createdBy: userId,
+          vcpus: size.vcpus,
         },
-        metadata: { teamId, deviceId, createdBy: userId },
       },
-      deps.fetchFn,
+      shared,
     )
 
-    await deps.setSandbox(userId, deviceId, machine.id)
-    deps.noteUsage(teamId)
+    try {
+      const { token } = await deps.issueJoinToken(userId, {
+        label,
+        expiresInSec: JOIN_TOKEN_TTL_SEC,
+        deviceId,
+      })
+      const machine = await createFlyMachine(
+        fly,
+        {
+          name: `cerin-${deviceId.slice(0, 8)}`,
+          size,
+          env: {
+            CERIN_API_URL: url,
+            CERIN_JOIN_TOKEN: token,
+            CERIN_DEVICE_ID: deviceId,
+            CERIN_USER_ID: userId,
+            CERIN_TEAM_ID: teamId,
+          },
+          metadata: { teamId, deviceId, createdBy: userId },
+        },
+        deps.fetchFn,
+      )
 
-    return { ...created, box: { ...created.box!, sandboxId: machine.id } }
-  } catch (error) {
-    await deps.deleteJoinTokens(deviceId).catch(() => {})
-    await deps.deleteDevice(userId, deviceId).catch(() => {})
-    throw error
-  }
+      await deps.setSandbox(userId, deviceId, machine.id)
+      deps.noteUsage(teamId)
+
+      return { ...created, box: { ...created.box!, sandboxId: machine.id } }
+    } catch (error) {
+      await deps.deleteJoinTokens(deviceId).catch(() => {})
+      await deps.deleteDevice(userId, deviceId).catch(() => {})
+      throw error
+    }
+  })
 }
 
 export async function pauseFlyBox(
@@ -214,9 +211,12 @@ export async function resumeFlyBox(
   if (boxUpdatingSince(device)) {
     throw new AppError(409, 'box_updating', 'The computer is updating and starts again on its own.')
   }
-  await assertFlyTeamCapacity(device.box.teamId, { sandboxId: machineId }, deps)
-  await startFlyMachine(fly, machineId, deps.fetchFn)
+  await deps.withStartLease(device.box.teamId, async () => {
+    await assertFlyTeamCapacity(device.box.teamId, { sandboxId: machineId }, deps)
+    await startFlyMachine(fly, machineId, deps.fetchFn)
+  })
   stateReads.delete(machineId)
+  deps.noteUsage(device.box.teamId)
 
   return device
 }
@@ -271,24 +271,18 @@ export async function flyBoxState(
   if (!device.box || !machineId) return 'creating'
   if (online) return 'running'
   const cached = stateReads.get(machineId)
+  const read =
+    cached && Date.now() - cached.at < STATE_CACHE_MS
+      ? cached.read
+      : (() => {
+          const next = getFlyMachine(requireFlyBoxConfig(), machineId, overrides.fetchFn)
+            .then((machine): BoxState | 'gone' => (machine ? mapFlyState(machine.state) : 'gone'))
+            .catch((): BoxState => 'error')
 
-  if (cached && Date.now() - cached.at < STATE_CACHE_MS) {
-    const resolved = await cached.read
+          stateReads.set(machineId, { at: Date.now(), read: next })
 
-    return resolved === 'running' && !device.lastSeenAt ? 'connecting' : resolved
-  }
-
-  const read = (async (): Promise<BoxState | 'gone'> => {
-    try {
-      const machine = await getFlyMachine(requireFlyBoxConfig(), machineId, overrides.fetchFn)
-
-      return machine ? mapFlyState(machine.state) : 'gone'
-    } catch {
-      return 'error'
-    }
-  })()
-
-  stateReads.set(machineId, { at: Date.now(), read })
+          return next
+        })()
   const state = await read
 
   return state === 'running' && !device.lastSeenAt ? 'connecting' : state

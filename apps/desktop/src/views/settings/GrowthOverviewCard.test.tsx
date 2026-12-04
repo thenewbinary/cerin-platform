@@ -74,7 +74,7 @@ test('shows the credits left, the Fly provider, the Brand Kit and each rail stat
   assert.match(text, /Cerin AI Credits/)
   assert.match(text, /\$17\.50 remaining of \$25\.00/)
   assert.equal(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), '70')
-  assert.match(text, /Fly Machines/)
+  assert.match(text, /Cerin Boxes/)
   assert.match(text, /Configured · Northwind Studio/)
   assert.doesNotMatch(text, /OpenRouter/i)
   assert.equal(pill(container, 'Social Intel')?.getAttribute('title'), 'Connected')
@@ -133,7 +133,7 @@ test('a failed read says so and retries, without faking unconfigured services', 
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
   assert.equal(reads, 2)
-  assert.match(container.textContent ?? '', /Fly Machines/)
+  assert.match(container.textContent ?? '', /Cerin Boxes/)
   answer = async () => overview
   await unmount()
 })
