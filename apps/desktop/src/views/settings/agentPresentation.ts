@@ -1,5 +1,6 @@
 import { t } from '../../i18n/index.ts'
 import { isThisComputer } from '../../lib/agentName.ts'
+import { CERIN_AI } from '../../lib/configLabels.ts'
 import { agentProvider } from '../../types/runtime.ts'
 
 import type { AgentDevice, LocalAgentProvider } from '../../api/device-types'
@@ -60,6 +61,18 @@ export function agentName(instance: RuntimeInstance): string {
     : instance.label
 }
 
+/** OpenCode on a Cerin Box runs Cerin's own models, so it goes by Cerin AI. */
+export function isCerinAi(
+  instance: Pick<RuntimeInstance, 'provider' | 'local'> | null | undefined,
+): boolean {
+  return instance?.provider === 'opencode' && Boolean(instance.local?.box)
+}
+
+/** The provider name a list shows beside an agent: Cerin AI for a Cerin Box's OpenCode. */
+export function agentProviderLabel(instance: Pick<RuntimeInstance, 'provider' | 'local'>): string {
+  return isCerinAi(instance) ? CERIN_AI : agentProvider(instance.provider).label
+}
+
 /** The number in the name a computer gives a later agent: the 2 of "Claude Code 2". */
 const NUMBERED_DEFAULT = /^[2-9]\d*$/u
 
@@ -93,10 +106,14 @@ export function agentDisplayName(
   const local = instance.local
 
   if (!local) return instance.label
+  // Cerin AI takes the provider's place in the account label, so two accounts stay apart.
+  const account = isCerinAi(instance)
+    ? (local.accountLabel?.replace(agentProvider(instance.provider).label, CERIN_AI) ?? CERIN_AI)
+    : local.accountLabel
 
   return (
     agentNameOfPerson(instance) ??
-    local.accountLabel ??
+    account ??
     local.agentLabel ??
     agentProvider(instance.provider).label
   )

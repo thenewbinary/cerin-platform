@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api.ts'
 import { queryKeys } from '../../lib/query/keys.ts'
@@ -71,6 +71,16 @@ export function useBusinessHome(teamId: string, userId: string, period: HomePeri
       refetchInterval: POLL_MS,
     })),
   })
+  // A removed panel leaves Home at once; its dashboard reads the panels fresh when opened.
+  const removePanel = useMutation({
+    mutationFn: (target: { dashboardId: string; panelId: string }) =>
+      api.dashboardsDeletePanel(teamId, target.dashboardId, target.panelId),
+    onSuccess: (_done, target) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: key('panels', target.dashboardId) }),
+        client.invalidateQueries({ queryKey: key('dashboards') }),
+      ]),
+  })
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: queryKeys.businessHome(teamId, userId) }),
@@ -91,5 +101,6 @@ export function useBusinessHome(teamId: string, userId: string, period: HomePeri
     servers,
     accounts,
     refresh,
+    removePanel,
   }
 }

@@ -61,3 +61,17 @@ test('a picker with nothing to set says why, and nothing without a reason', () =
   assert.equal(modelHint('dormant', false, false, true, 'unreported'), undefined)
   assert.equal(modelHint('dormant', true, false, false, 'unreported'), undefined)
 })
+
+test('a chip names a Cerin model by its Cerin name', () => {
+  assert.equal(
+    modelName({
+      ...model,
+      currentValue: 'cerin/fast',
+      options: [
+        { value: 'cerin/auto', name: 'Cerin AI/Cerin Auto' },
+        { value: 'cerin/fast', name: 'Cerin AI/Cerin Fast' },
+      ],
+    }),
+    'Cerin Fast',
+  )
+})

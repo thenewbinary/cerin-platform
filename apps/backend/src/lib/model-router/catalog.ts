@@ -73,7 +73,9 @@ export function resolveUpstreamModel(requested: unknown): {
     throw new AppError(400, 'invalid_model', 'A valid Cerin model id is required')
   }
   const normalized = requested.trim()
-  const entry = cerinModelCatalog().find((item) => item.id === normalized)
+  const entry = cerinModelCatalog().find(
+    (item) => item.id === normalized || item.tier === normalized,
+  )
 
   if (entry) return { publicId: entry.id, upstreamModel: entry.upstream }
 

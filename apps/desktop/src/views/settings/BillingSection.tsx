@@ -220,7 +220,7 @@ export function BillingSection({ teamId, isAdmin }: { teamId: string; isAdmin: b
           title={t('Billing')}
           description={t("Your team's computer plan, billed monthly.")}
         />
-        <GrowthOverviewCard teamId={teamId} />
+        <GrowthOverviewCard teamId={teamId} canBuy={isAdmin} />
         <FreeCreditCards teamId={teamId} isAdmin={isAdmin} />
         {!usage &&
           (failed ? (

@@ -125,7 +125,7 @@ export function NotificationsPage({ onNext }: { onNext: () => void }) {
                   lead={
                     <span className="relative size-8 shrink-0">
                       <img
-                        src="/bot-avatars/09-frida.svg"
+                        src="/bot-avatars/34-assistant.png"
                         alt=""
                         className="size-8 rounded-full bg-white/60"
                       />
@@ -187,7 +187,7 @@ function AppIcon() {
 
 /**
  * Where the first Bot will run, as Create picks it: "Claude Code · This Mac" when this computer
- * has a starter runtime, else OpenCode on InstaBox.
+ * has a starter runtime, else OpenCode on a Cerin Box.
  */
 function useStarterWhere(): string {
   const state = useLocalRuntimeState()
@@ -195,7 +195,7 @@ function useStarterWhere(): string {
     ? null
     : plannedLocalProvider((provider) => state?.agents[provider].cli)
 
-  if (!planned) return `${AGENT_PROVIDER.opencode.label} · InstaBox`
+  if (!planned) return `${AGENT_PROVIDER.opencode.label} · Cerin Box`
 
   return `${AGENT_PROVIDER[planned].label} · ${isMac ? t('This Mac') : t('This computer')}`
 }

@@ -6,90 +6,51 @@ import { BUSINESS_GROUP_IDS } from '../../types/business-connectors'
 
 import { useCatalogPages } from './business-catalog-hooks'
 import { groupLabel, groupOf, previewOf } from './business-catalog-model'
-import { BusinessRow } from './business-catalog-rows'
+import { CatalogSection, MorePages, RetryRow, Status } from './catalog-section'
+import { entriesByGroup, mergeCatalogSections } from './catalog-sections-model'
 
 import type { CatalogPages } from './business-catalog-hooks'
-import type {
-  BusinessGroupId,
-  CatalogScope,
-  ConnectorCatalogItem,
-} from '../../types/business-connectors'
+import type { CatalogSectionPlan } from './catalog-sections-model'
+import type { VisibleCategory } from './native-catalog-sections'
+import type { BusinessGroupId, ConnectorCatalogItem } from '../../types/business-connectors'
+import type { ReactNode } from 'react'
 
-/** Retry for one failed read, kept in the region that failed. */
-function RetryRow({ onRetry, busy }: { onRetry: () => void; busy: boolean }) {
-  return (
-    <div className="flex items-center gap-2 px-2 py-2">
-      <Button variant="secondary" size="sm" disabled={busy} onClick={onRetry}>
-        {t('Retry')}
-      </Button>
-    </div>
-  )
+/** Cerin's own categories on this page, and the rows each one renders into its section. */
+export type NativeSlot = {
+  categories: readonly VisibleCategory[]
+  render: (category: VisibleCategory) => ReactNode
 }
 
-/** Load more while the server has another page, or Retry when the last read of it failed. */
-function MorePages({ pages }: { pages: CatalogPages }) {
-  const { query } = pages
+type Plan = CatalogSectionPlan<VisibleCategory>
 
-  if (query.isFetchNextPageError) {
-    return <RetryRow busy={query.isFetchingNextPage} onRetry={() => void query.fetchNextPage()} />
-  }
-  if (!query.hasNextPage) return null
+const titleOf = (section: Plan) => section.native?.title ?? groupLabel(section.group ?? 'other')
 
-  return (
-    <div className="px-2 pt-1">
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={query.isFetchingNextPage}
-        onClick={() => void query.fetchNextPage()}
-      >
-        {query.isFetchingNextPage ? t('Loading…') : t('Load more')}
-      </Button>
-    </div>
-  )
-}
-
-function Rows({
+/** Cerin's own sections alone: the catalog is off, still loading, or failed to load. */
+function NativeOnly({
   teamId,
-  entries,
+  native,
   onOpen,
-  id,
 }: {
   teamId: string
-  entries: ConnectorCatalogItem[]
+  native?: NativeSlot
   onOpen: (entry: ConnectorCatalogItem) => void
-  id?: string
 }) {
-  return (
-    <div id={id} className="-mx-2 grid grid-cols-1 gap-x-5 gap-y-0.5 sm:grid-cols-2">
-      {entries.map((entry) => (
-        <BusinessRow key={entry.providerId} teamId={teamId} entry={entry} onOpen={onOpen} />
-      ))}
-    </div>
-  )
-}
-
-function SectionHeading({ children }: { children: string }) {
-  return (
-    <h2 className="mb-1.5 border-b border-line-control/55 pb-2.5 text-[13px] font-medium text-main">
-      {children}
-    </h2>
-  )
-}
-
-/** A restrained live status for loading and search progress. */
-function Status({ text }: { text: string | null }) {
-  return (
-    <p role="status" aria-live="polite" className="min-h-0 px-2 text-[12px] text-tertiary">
-      {text}
-    </p>
-  )
+  return mergeCatalogSections(native?.categories ?? [], []).map((section) => (
+    <CatalogSection
+      key={section.key}
+      teamId={teamId}
+      title={titleOf(section)}
+      native={section.native && native?.render(section.native)}
+      onOpen={onOpen}
+    />
+  ))
 }
 
 /**
- * The default business view: one section per business group the server has, each previewing a
- * few ready services. Show all reads that group's own pages; a group with only services that
- * still need setup keeps its section so they stay reachable.
+ * The default view: one section per kind of work, Cerin's own connectors and the business groups
+ * the server has side by side, each group previewing a few ready services. Show all reads that
+ * group's own pages; a group with only services that still need setup keeps its section so they
+ * stay reachable.
  */
 export function BusinessGroups({
   teamId,
@@ -98,6 +59,7 @@ export function BusinessGroups({
   expanded,
   onExpandedChange,
   onOpen,
+  native,
 }: {
   teamId: string
   browse: CatalogPages
@@ -106,13 +68,27 @@ export function BusinessGroups({
   expanded: ReadonlySet<BusinessGroupId>
   onExpandedChange: (group: BusinessGroupId, open: boolean) => void
   onOpen: (entry: ConnectorCatalogItem) => void
+  native?: NativeSlot
 }) {
   const { query, first } = browse
+  const nativeOnly = <NativeOnly teamId={teamId} native={native} onOpen={onOpen} />
 
-  if (browse.unsupported || (first && !first.enabled)) return null
-  if (query.isPending) return <Status text={t('Loading…')} />
+  if (browse.unsupported || (first && !first.enabled)) return nativeOnly
+  if (query.isPending) {
+    return (
+      <>
+        {nativeOnly}
+        <Status text={t('Loading…')} />
+      </>
+    )
+  }
   if (query.isError && !first) {
-    return <RetryRow busy={query.isFetching} onRetry={() => void query.refetch()} />
+    return (
+      <>
+        {nativeOnly}
+        <RetryRow busy={query.isFetching} onRetry={() => void query.refetch()} />
+      </>
+    )
   }
   const counts = new Map<BusinessGroupId, number>()
 
@@ -122,6 +98,9 @@ export function BusinessGroups({
     counts.set(group, (counts.get(group) ?? 0) + facet.count)
   }
   const entries = browse.entries.filter((entry) => !hidden(entry))
+  const groups = BUSINESS_GROUP_IDS.filter(
+    (group) => (counts.get(group) ?? 0) > 0 || entries.some((entry) => groupOf(entry) === group),
+  )
 
   return (
     <>
@@ -138,28 +117,39 @@ export function BusinessGroups({
           </Button>
         </div>
       )}
-      {BUSINESS_GROUP_IDS.filter(
-        (group) =>
-          (counts.get(group) ?? 0) > 0 || entries.some((entry) => groupOf(entry) === group),
-      ).map((group) => (
-        <BusinessGroupSection
-          key={group}
-          teamId={teamId}
-          group={group}
-          count={counts.get(group) ?? 0}
-          loaded={entries.filter((entry) => groupOf(entry) === group)}
-          hidden={hidden}
-          open={expanded.has(group)}
-          onOpenChange={(open) => onExpandedChange(group, open)}
-          onOpen={onOpen}
-        />
-      ))}
+      {mergeCatalogSections(native?.categories ?? [], groups).map(({ key, native: own, group }) =>
+        group ? (
+          <BusinessGroupSection
+            key={key}
+            teamId={teamId}
+            title={titleOf({ key, native: own, group })}
+            nativeRows={own && native?.render(own)}
+            group={group}
+            count={counts.get(group) ?? 0}
+            loaded={entries.filter((entry) => groupOf(entry) === group)}
+            hidden={hidden}
+            open={expanded.has(group)}
+            onOpenChange={(open) => onExpandedChange(group, open)}
+            onOpen={onOpen}
+          />
+        ) : (
+          <CatalogSection
+            key={key}
+            teamId={teamId}
+            title={titleOf({ key, native: own, group })}
+            native={own && native?.render(own)}
+            onOpen={onOpen}
+          />
+        ),
+      )}
     </>
   )
 }
 
 function BusinessGroupSection({
   teamId,
+  title,
+  nativeRows,
   group,
   count,
   loaded,
@@ -169,6 +159,8 @@ function BusinessGroupSection({
   onOpen,
 }: {
   teamId: string
+  title: string
+  nativeRows: ReactNode
   group: BusinessGroupId
   count: number
   loaded: ConnectorCatalogItem[]
@@ -197,9 +189,14 @@ function BusinessGroupSection({
   const reading = open || (needsOwnPage && shown.length === 0)
 
   return (
-    <section>
-      <SectionHeading>{groupLabel(group)}</SectionHeading>
-      <Rows teamId={teamId} entries={shown} onOpen={onOpen} id={listId} />
+    <CatalogSection
+      teamId={teamId}
+      title={title}
+      native={nativeRows}
+      entries={shown}
+      onOpen={onOpen}
+      listId={listId}
+    >
       {reading && more.query.isPending && <Status text={t('Loading…')} />}
       {reading && more.query.isError && !more.query.data && (
         <RetryRow busy={more.query.isFetching} onRetry={() => void more.query.refetch()} />
@@ -218,49 +215,75 @@ function BusinessGroupSection({
           </Button>
         </div>
       )}
-    </section>
+    </CatalogSection>
   )
 }
 
 /**
- * Search results, or All integrations: the server's matches page by page. While a search is
- * still running or failed, nothing claims there are no matches.
+ * Search results, or All integrations: Cerin's matching connectors and the server's matches page
+ * by page, filed into the same sections as the default view. While a search is still running or
+ * failed, nothing claims there are no matches.
  */
 export function BusinessResults({
   teamId,
   results,
-  scope,
   pending,
   hidden,
   onOpen,
+  native,
 }: {
   teamId: string
   results: CatalogPages
-  scope: CatalogScope
   /** The typed search has not reached the server yet. */
   pending: boolean
   hidden: (entry: ConnectorCatalogItem) => boolean
   onOpen: (entry: ConnectorCatalogItem) => void
+  native?: NativeSlot
 }) {
-  const { query, first } = results
+  const { first } = results
+  const off = results.unsupported || (first !== undefined && !first.enabled)
+  const entries = off ? [] : results.entries.filter((entry) => !hidden(entry))
+  const byGroup = entriesByGroup(entries, groupOf)
 
-  if (results.unsupported || (first && !first.enabled)) return null
-  const entries = results.entries.filter((entry) => !hidden(entry))
+  return (
+    <>
+      {mergeCatalogSections(native?.categories ?? [], [...byGroup.keys()]).map((section) => (
+        <CatalogSection
+          key={section.key}
+          teamId={teamId}
+          title={titleOf(section)}
+          native={section.native && native?.render(section.native)}
+          entries={section.group ? byGroup.get(section.group) : []}
+          onOpen={onOpen}
+        />
+      ))}
+      {!off && <ResultsProgress results={results} pending={pending} found={entries.length > 0} />}
+    </>
+  )
+}
+
+/** Searching, Retry and Load more for the whole result list, under its last section. */
+function ResultsProgress({
+  results,
+  pending,
+  found,
+}: {
+  results: CatalogPages
+  pending: boolean
+  found: boolean
+}) {
+  const { query } = results
   const loading = pending || query.isPending || (query.isFetching && !query.isFetchingNextPage)
   const failed = !loading && query.isError && !query.data
 
   // Nothing found: the page's own "no matches" line speaks for the whole search.
-  if (!loading && !failed && entries.length === 0 && !query.hasNextPage) return null
+  if (!loading && !failed && !found && !query.hasNextPage) return null
 
   return (
-    <section>
-      <SectionHeading>
-        {scope === 'all' ? t('All integrations') : t('Business tools')}
-      </SectionHeading>
-      <Rows teamId={teamId} entries={entries} onOpen={onOpen} />
+    <div>
       <Status text={loading ? t('Searching…') : null} />
       {failed && <RetryRow busy={query.isFetching} onRetry={() => void query.refetch()} />}
       {!pending && query.data && <MorePages pages={results} />}
-    </section>
+    </div>
   )
 }

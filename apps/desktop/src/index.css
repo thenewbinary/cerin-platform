@@ -1915,10 +1915,29 @@
 .t-typing-dot {
   animation: t-typing-dot 1.2s ease-in-out infinite;
 }
+/* A working Bot's face breathes and hops, so the sidebar shows it works without a spinner. */
+@keyframes t-bot-idle {
+  0%,
+  40%,
+  70%,
+  100% {
+    translate: 0 0;
+  }
+  20% {
+    translate: 0 -4%;
+  }
+  52% {
+    translate: 0 -8%;
+  }
+}
+.t-bot-idle {
+  animation: t-bot-idle 2.4s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .t-bubble-in,
   .t-bubble-in-mine,
-  .t-typing-dot {
+  .t-typing-dot,
+  .t-bot-idle {
     animation: none !important;
   }
 }

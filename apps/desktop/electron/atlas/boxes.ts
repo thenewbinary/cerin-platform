@@ -269,6 +269,20 @@ export async function boxBillingPage(teamId: string, vcpus?: number): Promise<{ 
   return page.value as { url: string }
 }
 
+export type CreditPackPlan = 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500'
+
+/** Checkout for a one-time Cerin AI Credits top-up pack. */
+export async function boxBillingCreditsPage(
+  teamId: string,
+  pack: CreditPackPlan,
+): Promise<{ url: string }> {
+  const page = await billing(teamId, 'POST', 'checkout', { plan: pack })
+
+  if (!page.ok) throw billingError(page.error)
+
+  return page.value as { url: string }
+}
+
 export async function boxBillingSummary(teamId: string): Promise<BillingSummary> {
   const summary = await billing(teamId, 'GET', 'subscription')
 

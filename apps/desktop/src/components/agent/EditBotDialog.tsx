@@ -80,7 +80,7 @@ function PageNav({
   )
 }
 
-/** A Bot's owner edits its name, face and instructions with one Save; Triggers switch at once. */
+/** A Bot's owner edits its name, face and instructions with one Save; runtime and Triggers switch at once. */
 export function EditBotDialog({
   sessionId,
   teamId,
@@ -191,6 +191,9 @@ export function EditBotDialog({
             <SubHeader title={PAGES.find(({ id }) => id === page)?.label() ?? ''} />
             {page === 'general' ? (
               <GeneralPage
+                teamId={teamId}
+                sessionId={sessionId}
+                savedName={title}
                 name={draft}
                 onNameChange={setDraft}
                 avatar={avatar}

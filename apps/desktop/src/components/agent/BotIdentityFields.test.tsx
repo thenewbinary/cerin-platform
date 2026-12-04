@@ -42,7 +42,7 @@ test('Escape from the focused name reaches the modal while other shortcuts stay 
         createElement(BotIdentityFields, {
           name: 'Sample Bot',
           onNameChange: ignore,
-          avatar: '07-ada.svg',
+          avatar: '34-assistant.png',
           onAvatarChange: ignore,
           background: 'none',
           onBackgroundChange: ignore,
@@ -80,7 +80,7 @@ test('setup retry locks the existing identity while leaving the retry action ava
       createElement(BotIdentityFields, {
         name: 'Existing Bot',
         onNameChange: ignore,
-        avatar: '07-ada.svg',
+        avatar: '34-assistant.png',
         onAvatarChange: ignore,
         background: 'none',
         onBackgroundChange: ignore,

@@ -20,6 +20,7 @@ mock.module('../../ui/menu', () => ({
   MenuContent: passthrough,
   MenuItem: ({ children }: { children?: ReactNode }) =>
     createElement('div', { role: 'menuitem' }, children),
+  MenuGroup: passthrough,
   MenuSeparator: () => null,
   MenuSubmenu: passthrough,
   MenuSubmenuTrigger: passthrough,

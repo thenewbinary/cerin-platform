@@ -9,7 +9,7 @@ import { BotAvatarImage } from './BotAvatarImage'
 import type { BotAvatarFile } from '../../lib/botAvatars'
 import type React from 'react'
 
-/** Every bot avatar as one radio group, the six roles first; arrow keys move through the grid. */
+/** Every bot avatar as one radio group, in catalog order; arrow keys move through the grid. */
 export function AgentAvatarGrid({
   value,
   onChange,

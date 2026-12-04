@@ -107,7 +107,7 @@ type Row = {
 
 const face = (file: string) => (
   <img
-    src={`/bot-avatars/${file}.svg`}
+    src={`/bot-avatars/${file}.png`}
     alt=""
     className="size-9 rounded-full bg-surface-sunken object-contain"
   />
@@ -148,13 +148,13 @@ function demoRows(tab: Tab): Row[] {
   if (tab === 'inbox')
     return [
       {
-        lead: face('09-frida'),
+        lead: face('34-assistant'),
         title: t('Send 3 replies?'),
         detail: t('Frida needs your answer'),
         badge: t('Reply'),
       },
       {
-        lead: face('02-leonardo'),
+        lead: face('30-ops'),
         title: t('Move Acme call to 3 PM?'),
         detail: t('Leonardo needs your answer'),
         badge: t('Reply'),
@@ -163,7 +163,7 @@ function demoRows(tab: Tab): Row[] {
 
   return [
     {
-      lead: face('09-frida'),
+      lead: face('34-assistant'),
       title: 'Frida',
       detail: t('Drafted replies to 3 emails'),
       trail: '9:41',
@@ -176,7 +176,7 @@ function demoRows(tab: Tab): Row[] {
       badge: t('Team'),
     },
     {
-      lead: face('02-leonardo'),
+      lead: face('30-ops'),
       title: 'Leonardo',
       detail: t('Your 2 PM with Acme moved to 3 PM'),
       trail: '9:12',
@@ -194,7 +194,7 @@ function TeamFaces() {
       <span className={`${person} left-0 bg-avatar-sky text-[#2F4F7F]`}>A</span>
       <span className={`${person} right-0 bg-avatar-peach text-[#8A3B12]`}>M</span>
       <img
-        src="/bot-avatars/02-leonardo.svg"
+        src="/bot-avatars/30-ops.png"
         alt=""
         className="absolute bottom-0 left-2 size-5 rounded-full bg-surface-sunken ring-2 ring-surface-raised"
       />

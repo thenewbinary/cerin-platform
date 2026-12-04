@@ -103,11 +103,11 @@ export function boxPollMs(devices: AgentDevice[], signingIn: boolean): number {
 
 const OS_LABEL: Record<string, string> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' }
 
-/** "macOS · MacBook Pro", "Linux · instabox". */
+/** "macOS · MacBook Pro", "Linux · Cerin Box". */
 export function machineLine(device: AgentDevice): string {
   const os = OS_LABEL[device.platform] ?? device.platform
 
-  if (device.box) return `${os} · instabox`
+  if (device.box) return `${os} · Cerin Box`
 
   return device.model ? `${os} · ${device.model}` : os
 }

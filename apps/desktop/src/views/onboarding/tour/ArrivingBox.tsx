@@ -51,11 +51,11 @@ export function ArrivingBox({ from, onLanded }: { from: DOMRect | null; onLanded
     <div className="shrink-0">
       <ComputerCard
         model={BOX_MODEL}
-        name="InstaBox"
+        name="Cerin Box"
         mark={
           <span
             aria-hidden
-            className="size-3.5 shrink-0 bg-current [mask:url(/instabox-mark.svg)_center/contain_no-repeat]"
+            className="size-3.5 shrink-0 bg-current [mask:url(/cerin-mark.svg)_center/contain_no-repeat]"
           />
         }
         status={t('Online')}

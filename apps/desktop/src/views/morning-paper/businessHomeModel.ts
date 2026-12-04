@@ -109,6 +109,8 @@ export type HomeBusinessPanel = {
   /** The dashboard read failed: anything it holds is a previous answer. */
   readFailed: boolean
   reading: HomePanelState
+  /** The viewer may change this panel's dashboard, so Home offers to remove it. */
+  canEdit: boolean
 }
 
 const PANEL_ORDER: Record<HomePanelState['state'], number> = {
@@ -129,6 +131,7 @@ export function homeBusinessPanels(details: readonly HomeDashboardRead[], now: n
       panel,
       dashboard,
       readFailed: read.isError,
+      canEdit: read.data?.canEdit === true,
       reading: read.isError
         ? { state: 'failed' as const, snapshot: null }
         : homePanelState(panel, now),

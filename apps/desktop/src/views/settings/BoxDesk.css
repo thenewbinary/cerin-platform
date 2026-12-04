@@ -389,12 +389,12 @@
   transition-delay: 0s;
 }
 
-/* InstaBox's striped mark, printed in white on the top at 30% of its width, as on iOS. */
+/* Cerin's mark, printed in white on the top at 30% of its width. */
 .desk-mini .desk-mark.is-cerin {
-  width: 50px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   background: rgba(255, 255, 255, 0.95);
-  mask: url(/instabox-mark.svg) center / contain no-repeat;
+  mask: url(/cerin-mark.svg) center / contain no-repeat;
 }
 
 /* The face: its round corners turn away from the light at both ends; ports on the left, the power

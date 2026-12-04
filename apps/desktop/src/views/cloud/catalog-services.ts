@@ -45,6 +45,27 @@ export function visibleCategoriesFor(terms: string[]): VisibleCategory[] {
   })).filter((category) => category.items.length > 0 || category.personalItems.length > 0)
 }
 
+/**
+ * Whether a catalog entry is a service these categories already show as a Cerin row: then it
+ * joins that row instead of listing beside it.
+ */
+export function shownAsNative(
+  categories: readonly VisibleCategory[],
+): (entry: Pick<ConnectorCatalogItem, 'providerId' | 'toolkit' | 'collision'>) => boolean {
+  const shown = new Set<string>(
+    categories.flatMap((category) => [
+      ...category.items.map((item) => item.key),
+      ...category.personalItems.map((item) => item.provider),
+    ]),
+  )
+
+  return (entry) => {
+    const key = serviceKeyOf(entry, LISTED)
+
+    return key !== null && shown.has(key)
+  }
+}
+
 export function serviceName(key: string): string {
   const item = CATALOG_ITEMS.find((candidate) => candidate.key === key)
 

@@ -34,7 +34,7 @@ export function AgentAvatar({
   provider?: AgentProvider | null
   size?: number
   sidebar?: boolean
-  /** Loops the idle loop while this agent has a running turn. Message rows keep it off; hover still plays it once. */
+  /** Loops the idle loop while this agent has a running turn. Message rows keep it off. */
   animated?: boolean
   /** False: only the Runtime icon, in main's sidebar box (a Tasks row). */
   face?: boolean

@@ -41,6 +41,7 @@ RUN mkdir -p /home/node/.local/share/cerin/agent /home/node/workspace \
     && chown -R node:node /home/node
 
 COPY --chmod=755 entrypoint.sh /usr/local/bin/cerin-fly-box-entrypoint.sh
+COPY --chmod=755 cerin-model-proxy.mjs /usr/local/bin/cerin-model-proxy.mjs
 
 USER node
 WORKDIR /home/node/workspace

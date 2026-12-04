@@ -5,10 +5,10 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { ContextMenu } from '../../components/ContextMenu'
 import { EmptyState } from '../../components/EmptyState'
 import { Table } from '../../components/Table'
-import { Button } from '../../components/ui/button'
 import { useTeamRole } from '../../hooks/useTeamRole'
 import { t } from '../../i18n'
 
+import { CreateActions } from './DashboardCreateActions'
 import { DashboardGrid } from './DashboardGrid'
 import { FormerMembersSection } from './FormerMembersSection'
 import { RANGE_PRESETS, rangeLabel } from './helpers'
@@ -189,35 +189,6 @@ export function DashboardListPage({
         onClose={() => setDashboardToDelete(null)}
       />
     </>
-  )
-}
-
-/** Above the list: start a Social Command Center, and on the team home a blank board too. */
-function CreateActions({
-  embedded = false,
-  creatingTemplate,
-  createDashboard,
-  createSocialCommandCenter,
-}: Pick<Props, 'embedded' | 'creatingTemplate' | 'createDashboard' | 'createSocialCommandCenter'>) {
-  return (
-    <div className={`mb-3 flex justify-end gap-2 ${embedded ? '' : 'px-2'}`}>
-      <Button
-        variant={embedded ? 'ghost' : 'secondary'}
-        size="sm"
-        disabled={creatingTemplate}
-        onClick={() => void createSocialCommandCenter()}
-      >
-        <CalendarDays className="size-3.5" />
-        {t('New Social Command Center')}
-      </Button>
-      {/* Off the team home, "New dashboard" is the toolbar's primary action. */}
-      {embedded && (
-        <Button variant="ghost" size="sm" onClick={() => void createDashboard()}>
-          <Plus className="size-3.5" />
-          {t('New custom board')}
-        </Button>
-      )}
-    </div>
   )
 }
 

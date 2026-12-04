@@ -9,7 +9,7 @@ import type { BotAvatarFile } from '../../lib/botAvatars'
 
 const { AgentAvatarGrid } = await import('./AgentAvatarGrid')
 
-test('the six roles fill the first row of six; arrows and Home/End follow that order', async () => {
+test('the 29 sprites fill rows of six in catalog order; arrows and Home/End follow it', async () => {
   const dom = new Window()
   const values = {
     window: dom,
@@ -49,19 +49,19 @@ test('the six roles fill the first row of six; arrows and Home/End follow that o
   assert.match(group?.getAttribute('style') ?? '', /repeat\(6, 2\.5rem\)/)
   const radios = [...container.querySelectorAll('[role="radio"]')]
 
-  assert.equal(radios.length, 35)
+  assert.equal(radios.length, 29)
   assert.deepEqual(
     radios.slice(0, 7).map((radio) => radio.getAttribute('aria-label')),
-    ['Ops', 'Finance', 'Marketing', 'Product', 'Assistant', 'Research', 'Vermeer girl'],
+    ['Ops', 'Finance', 'Marketing', 'Product', 'Assistant', 'Research', 'Engineering'],
   )
   assert.equal(radios[0]?.getAttribute('tabindex'), '0')
   assert.match(radios[0]?.innerHTML ?? '', /src="\/bot-avatars\/30-ops\.png"/)
 
-  // A saved character reopens selected in its own tile, wherever the roles moved it.
-  await render('05-rembrandt.svg')
+  // A saved character reopens selected in its own tile.
+  await render('40-legal.png')
   const selected = container.querySelector('[aria-checked="true"]')
 
-  assert.equal(selected?.getAttribute('aria-label'), 'Rembrandt')
+  assert.equal(selected?.getAttribute('aria-label'), 'Legal')
   assert.equal(selected?.getAttribute('tabindex'), '0')
   assert.equal(radios.indexOf(selected as Element), 10)
   await act(() => (selected as unknown as HTMLElement).focus())
@@ -74,7 +74,7 @@ test('the six roles fill the first row of six; arrows and Home/End follow that o
     '34-assistant.png',
     '30-ops.png',
     '31-finance.png',
-    '29-amelia-earhart.svg',
+    '58-comms.png',
     '30-ops.png',
   ])
 

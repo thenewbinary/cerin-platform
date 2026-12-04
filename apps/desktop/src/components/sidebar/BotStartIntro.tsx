@@ -44,17 +44,17 @@ export function BotStartIntro({
         <div aria-hidden className="mb-7 flex h-[88px] items-end gap-3">
           <BotAvatarImage
             looping={visible}
-            file="01-vermeer-girl.svg"
+            file="34-assistant.png"
             className="size-[72px] object-contain"
           />
           <BotAvatarImage
             looping={visible}
-            file="07-ada.svg"
+            file="36-engineering.png"
             className="mb-3 size-[80px] object-contain"
           />
           <BotAvatarImage
             looping={visible}
-            file="03-mona-lisa.svg"
+            file="32-marketing.png"
             className="size-[72px] object-contain"
           />
         </div>

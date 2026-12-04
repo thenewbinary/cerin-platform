@@ -155,6 +155,10 @@ export type WindowDeviceApi = {
   boxUsage(teamId: string): Promise<BoxUsage>
   boxUsageHistory(teamId: string, range: '1d' | '7d' | '30d'): Promise<BoxUsageHistory>
   boxBillingPage(teamId: string, vcpus?: number): Promise<{ url: string }>
+  boxBillingCreditsPage(
+    teamId: string,
+    pack: 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500',
+  ): Promise<{ url: string }>
   boxBillingSummary(teamId: string): Promise<BillingSummary>
   boxJoinToken(): Promise<{ token: string; expiresAt: string; apiUrl: string | null }>
   sshHosts(): Promise<SshHost[]>
