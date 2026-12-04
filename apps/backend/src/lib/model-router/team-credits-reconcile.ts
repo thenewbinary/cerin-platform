@@ -3,58 +3,20 @@ import { AppError } from '@/lib/errors'
 
 import {
   clearTeamCreditBalanceCache,
-  createProvisionedKey,
   defaultTeamCreditsDeps,
   readTeamCreditBalance,
+} from './team-credits'
+import {
+  createProvisionedKey,
   requireManagementKey,
   roundUsd,
-  updateProvisionedKeyLimit,
-} from './team-credits'
+  syncOpenRouterCeiling,
+} from './team-credits-upstream'
 
-import type {
-  TeamCreditBalance,
-  TeamCreditGrantRecord,
-  TeamCreditsDeps,
-  TeamCreditsStore,
-} from './team-credits'
+import type { TeamCreditBalance, TeamCreditGrantRecord, TeamCreditsDeps } from './team-credits'
 
 const MIN_GRANT_USD = 0.01
 const MAX_GRANT_USD = 100_000
-
-/**
- * Synchronizes OpenRouter's spend ceiling to the team's durable `grantedUsd`. Verifies the
- * caller holds the lock before pushing, then unconditionally re-reads durable `grantedUsd` after
- * the PATCH and repairs upward if a concurrent writer raised the ledger while the request was in
- * flight (preventing a stalled holder from ever leaving OpenRouter below the durable total).
- */
-export async function syncOpenRouterCeiling(
-  store: TeamCreditsStore,
-  teamId: string,
-  managementKey: string,
-  fetchFn: typeof fetch,
-  assertHeld?: () => Promise<void>,
-): Promise<void> {
-  await assertHeld?.()
-  const current = await store.findOne({ teamId })
-
-  if (!current) {
-    throw new AppError(502, 'model_router_unavailable', 'Could not reconcile Cerin Credits ledger.')
-  }
-  const targetUsd = roundUsd(current.grantedUsd)
-
-  await updateProvisionedKeyLimit(managementKey, current.openRouterKeyHash, targetUsd, fetchFn)
-  const latest = await store.findOne({ teamId })
-
-  if (latest && roundUsd(latest.grantedUsd) > targetUsd) {
-    await updateProvisionedKeyLimit(
-      managementKey,
-      latest.openRouterKeyHash,
-      roundUsd(latest.grantedUsd),
-      fetchFn,
-    )
-  }
-  await assertHeld?.()
-}
 
 function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 11_000

@@ -5,29 +5,24 @@ import { createSealer } from '@/lib/byos/secrets/shared'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 
-import { syncOpenRouterCeiling } from './team-credits-reconcile'
+import {
+  createProvisionedKey,
+  requireManagementKey,
+  roundUsd,
+  syncOpenRouterCeiling,
+} from './team-credits-upstream'
 
+import type { TeamCreditsStore, TeamModelCreditRecord } from './team-credits-upstream'
 import type { OpenRouterKeyUsage } from '@/lib/agent/devices/box-openrouter'
 import type { BillingLockStore } from '@/lib/billing/lock'
-import type { EncryptedSecret, Sealer } from '@/lib/byos/secrets/shared'
+import type { Sealer } from '@/lib/byos/secrets/shared'
 import type { Collection } from 'mongodb'
 
-const KEYS_URL = 'https://openrouter.ai/api/v1/keys'
-const REQUEST_TIMEOUT_MS = 10_000
+export type { TeamCreditsStore, TeamModelCreditRecord }
+
 const BALANCE_CACHE_MS = 60_000
 const MIN_GRANT_USD = 0.01
 const MAX_GRANT_USD = 100_000
-
-export type TeamModelCreditRecord = {
-  teamId: string
-  openRouterKeyHash: string
-  encryptedKey: EncryptedSecret
-  grantedUsd: number
-  /** Grant idempotency keys already folded into `grantedUsd` (prevents double-credit on retry). */
-  appliedGrantKeys?: string[]
-  createdAt: Date
-  updatedAt: Date
-}
 
 export type TeamCreditBalance = {
   enabled: boolean
@@ -64,19 +59,6 @@ const defaultSealer: Sealer = createSealer({
 
 const balanceCache = new Map<string, { expires: number; balance: TeamCreditBalance }>()
 
-export type TeamCreditsStore = {
-  findOne(filter: { teamId: string }): Promise<TeamModelCreditRecord | null>
-  insertOne(doc: TeamModelCreditRecord): Promise<unknown>
-  updateOne(
-    filter: { teamId: string; appliedGrantKeys?: { $ne: string } },
-    update: {
-      $set?: Partial<TeamModelCreditRecord>
-      $inc?: { grantedUsd?: number }
-      $addToSet?: { appliedGrantKeys?: string }
-    },
-  ): Promise<unknown>
-}
-
 export type TeamCreditGrantsStore = {
   findOne(filter: { _id: string }): Promise<TeamCreditGrantRecord | null>
   insertOne(doc: TeamCreditGrantRecord): Promise<unknown>
@@ -110,63 +92,6 @@ export const defaultTeamCreditsDeps = {
 
 export function modelRouterEnabled(deps: Pick<TeamCreditsDeps, 'managementKey'> = {}): boolean {
   return Boolean((deps.managementKey ?? defaultTeamCreditsDeps.managementKey)())
-}
-
-export function roundUsd(amount: number): number {
-  return Math.round(amount * 10_000) / 10_000
-}
-
-export function requireManagementKey(managementKeyFn: () => string | undefined): string {
-  const key = managementKeyFn()
-
-  if (!key) {
-    throw new AppError(503, 'model_router_unavailable', 'Cerin Models is not enabled here.')
-  }
-
-  return key
-}
-
-export async function createProvisionedKey(
-  managementKey: string,
-  teamId: string,
-  limitUsd: number,
-  fetchFn: typeof fetch,
-): Promise<{ key: string; hash: string }> {
-  const response = await fetchFn(KEYS_URL, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${managementKey}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ name: `Cerin team ${teamId}`, limit: limitUsd }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  })
-
-  if (!response.ok) {
-    throw new AppError(502, 'model_router_unavailable', 'Could not provision Cerin Credits.')
-  }
-  const { key, data } = (await response.json()) as { key?: unknown; data?: { hash?: unknown } }
-
-  if (typeof key !== 'string' || !key || typeof data?.hash !== 'string' || !data.hash) {
-    throw new AppError(502, 'model_router_unavailable', 'Could not provision Cerin Credits.')
-  }
-
-  return { key, hash: data.hash }
-}
-
-export async function updateProvisionedKeyLimit(
-  managementKey: string,
-  hash: string,
-  limitUsd: number,
-  fetchFn: typeof fetch,
-): Promise<void> {
-  const response = await fetchFn(`${KEYS_URL}/${encodeURIComponent(hash)}`, {
-    method: 'PATCH',
-    headers: { authorization: `Bearer ${managementKey}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ limit: limitUsd }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  })
-
-  if (!response.ok) {
-    throw new AppError(502, 'model_router_unavailable', 'Could not update Cerin Credits balance.')
-  }
 }
 
 /**
