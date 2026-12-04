@@ -10,6 +10,19 @@ import type { ParakeetStatus, VoiceTranscriptionFile, VoiceTranscriptionResult }
 
 let runtime: ReturnType<typeof createParakeetRuntime> | null = null
 
+const DISABLED_STATUS: ParakeetStatus = {
+  enabled: false,
+  ready: false,
+  cached: false,
+  downloading: false,
+  model: PARAKEET_MODEL_NAME,
+}
+
+/** Skip 640 MB HuggingFace model downloads during offline Playwright e2e runs. */
+function isLocalDisabled(): boolean {
+  return process.env.CERIN_E2E === '1'
+}
+
 function getRuntime() {
   if (!runtime) {
     runtime = createParakeetRuntime({
@@ -27,10 +40,14 @@ function getRuntime() {
 }
 
 export function voicePrewarm(): ParakeetStatus {
+  if (isLocalDisabled()) return DISABLED_STATUS
+
   return getRuntime().prewarm()
 }
 
 export function voiceStatus(): ParakeetStatus {
+  if (isLocalDisabled()) return DISABLED_STATUS
+
   return getRuntime().status()
 }
 
@@ -39,7 +56,7 @@ export function voiceTranscribe(
   file: VoiceTranscriptionFile,
   prompt?: string,
 ): Promise<VoiceTranscriptionResult> {
-  return getRuntime().transcribeWithFallback(file, () =>
+  const remote = () =>
     atlas.voiceTranscribe(
       teamId,
       {
@@ -48,6 +65,9 @@ export function voiceTranscribe(
         ...(file.contentType ? { contentType: file.contentType } : {}),
       },
       prompt,
-    ),
-  )
+    )
+
+  if (isLocalDisabled()) return remote()
+
+  return getRuntime().transcribeWithFallback(file, remote)
 }

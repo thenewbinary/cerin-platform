@@ -51,6 +51,7 @@ export type LoginItemState = { supported: boolean; openAtLogin: boolean }
 
 /** The on-device speech model: loaded, on disk, or still downloading. */
 export type VoiceModelStatus = {
+  enabled: boolean
   ready: boolean
   cached: boolean
   downloading: boolean

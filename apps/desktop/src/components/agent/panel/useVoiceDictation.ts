@@ -140,11 +140,18 @@ export function useVoiceDictation({
     // Refused before: ask the plan again, since a teammate may have subscribed since.
     // On-device Parakeet is free for every team, so where Desktop runs it the take goes
     // ahead: a refused take is transcribed on device, after the model's first download.
-    if (!api.voicePrewarm && needsVoiceSubscription(teamId) && !(await planAllowsVoice(teamId))) {
-      opening.current = false
-      voiceSubscriptionToast(teamId, canSubscribe.current)
+    if (needsVoiceSubscription(teamId)) {
+      const localEnabled = await api
+        .voiceStatus?.()
+        .then((s) => s.enabled)
+        .catch(() => false)
 
-      return
+      if (!localEnabled && !(await planAllowsVoice(teamId))) {
+        opening.current = false
+        voiceSubscriptionToast(teamId, canSubscribe.current)
+
+        return
+      }
     }
     let stream: MediaStream | null
 

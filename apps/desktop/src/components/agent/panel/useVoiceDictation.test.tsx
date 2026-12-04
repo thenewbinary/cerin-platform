@@ -18,9 +18,16 @@ let transcribe: () => Promise<{ text: string; language: string | null }> = async
   text: '',
   language: null,
 })
-// On-device Parakeet: Desktop runs it, model not yet on disk, unless a test takes it away.
+// On-device Parakeet: Desktop runs it, model not yet on disk, unless a test turns it off
+// (as `CERIN_E2E=1` does, where the bridge stays but reports `enabled: false`).
 let onDevice = true
-const parakeet = { ready: false, cached: false, downloading: false, model: 'parakeet-tdt-0.6b-v3' }
+const parakeet = () => ({
+  enabled: onDevice,
+  ready: false,
+  cached: false,
+  downloading: false,
+  model: 'parakeet-tdt-0.6b-v3-Q8_0.gguf',
+})
 let prewarms = 0
 
 // The team's plan as the backend reports it: billing on, no subscription, unless a test changes it.
@@ -33,15 +40,12 @@ mock.module('../../../api', () => ({
 
       return transcribe()
     },
-    get voicePrewarm() {
-      return onDevice
-        ? async () => {
-            prewarms++
+    voicePrewarm: async () => {
+      prewarms++
 
-            return parakeet
-          }
-        : undefined
+      return parakeet()
     },
+    voiceStatus: async () => parakeet(),
     boxUsage: async () => ({ billingUrl: 'https://billing.example', subscribed }),
   },
 }))

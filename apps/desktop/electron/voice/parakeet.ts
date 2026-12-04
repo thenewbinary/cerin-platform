@@ -20,6 +20,7 @@ export type VoiceTranscriptionFile = {
 
 export type VoiceTranscriptionResult = { text: string; language: string | null }
 export type ParakeetStatus = {
+  enabled: boolean
   ready: boolean
   cached: boolean
   downloading: boolean
@@ -171,6 +172,7 @@ export function createParakeetRuntime(deps: ParakeetRuntimeDeps) {
 
   function status(): ParakeetStatus {
     return {
+      enabled: true,
       ready: model !== null,
       cached: isModelCached(),
       downloading: downloadPromise !== null,
