@@ -8,7 +8,7 @@ import { installScenarios } from './install-scenarios.ts'
 import { artifacts, logPath, stopAll, until } from './processes.ts'
 import { signInScenarios } from './sign-in-scenarios.ts'
 import { startStack } from './stack.ts'
-import { newTask, pickAgent, pickInSubmenu, send } from './ui.ts'
+import { newTask, pickAgent, pickInRow, send } from './ui.ts'
 
 import type { Desktop } from './desktop.ts'
 import type { Page } from 'playwright-core'
@@ -26,8 +26,7 @@ function usedPercent() {
 
 async function chooseLocal(page: Page) {
   await page.getByRole('button', { name: /^Runtime:/ }).click()
-  await page.getByRole('menu').getByText('E2E Studio', { exact: true }).click()
-  await pickInSubmenu(page, page.getByRole('menuitem', { name: /^Claude Code/ }))
+  await pickInRow(page, 'E2E Studio', /^Claude Code/)
 }
 
 const screenshot = (page: Page, name: string) =>

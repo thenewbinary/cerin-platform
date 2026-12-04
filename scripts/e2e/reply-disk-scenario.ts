@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { client, must } from './binding-access-scenarios.ts'
 import { laptopOnline, LAPTOP } from './laptop-fixture.ts'
 import { artifacts } from './processes.ts'
-import { pickInRow, pickInSubmenu, settingButton } from './ui.ts'
+import { pickInRow, settingButton } from './ui.ts'
 
 import type { Stack } from './stack.ts'
 import type { Page } from 'playwright-core'
@@ -112,11 +112,7 @@ export async function replyDiskScenario(page: Page, stack: Stack) {
     await cdp.detach()
     if (switched) {
       await (await settingButton(page, /^Runtime:/)).click()
-      await page.getByRole('menu').getByText('E2E fixture agent').first().click()
-      await pickInSubmenu(
-        page,
-        page.getByRole('menuitem', { name: /^E2E fixture agent.*Claude Code/ }).last(),
-      )
+      await pickInRow(page, 'E2E fixture agent', /^E2E fixture agent.*Claude Code/)
     }
     online()
     const deleted = await fetch(`${stack.apiUrl}/agent/devices/e2e-laptop`, {

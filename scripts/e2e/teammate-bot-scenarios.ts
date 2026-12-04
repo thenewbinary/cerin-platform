@@ -30,7 +30,7 @@ export const teammateBotScenarios: Scenario[] = [
       ).json()) as { id: string }
       const bot = await call<{ sessionId: string }>(teammate.token, '/agent/bots', {
         title: 'Scribe',
-        avatar: '07-ada',
+        avatar: '36-engineering',
       })
       const chat = await call<{ sessionId: string }>(teammate.token, '/agent/channels', {
         title: 'Scribe room',
@@ -85,7 +85,10 @@ export const teammateBotScenarios: Scenario[] = [
       if (botFill !== 1 || teammateFill !== 1 || ownFill !== 0)
         throw new Error(`Bubble fills: bot=${botFill}, teammate=${teammateFill}, own=${ownFill}`)
       // The face, not only the runtime mark.
-      await post.locator('img[src*="bot-avatars/07-ada"]').first().waitFor({ timeout: 10_000 })
+      await post
+        .locator('img[src*="bot-avatars/36-engineering.png"]')
+        .first()
+        .waitFor({ timeout: 10_000 })
       // #3428: its sidebar row wears the design system's cluster of three: the Bot, then both teammates.
       const discs = await row
         .locator('[data-chat-face]')
