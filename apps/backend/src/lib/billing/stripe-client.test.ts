@@ -119,7 +119,7 @@ describe('Stripe checkout, portal, and billing summary', () => {
 
     const first = await createTeamCheckout(
       env.teamId,
-      'cerin_box_4vcpu_monthly',
+      'cerin_box_2vcpu_monthly',
       'a@client.com',
       deps,
     )
@@ -131,7 +131,7 @@ describe('Stripe checkout, portal, and billing summary', () => {
 
     const reused = await createTeamCheckout(
       env.teamId,
-      'cerin_box_4vcpu_monthly',
+      'cerin_box_2vcpu_monthly',
       'a@client.com',
       deps,
     )
@@ -140,7 +140,7 @@ describe('Stripe checkout, portal, and billing summary', () => {
     expect(checkoutCalls).toBe(1)
 
     await expect(
-      createTeamCheckout(env.teamId, 'cerin_box_12vcpu_monthly', 'a@client.com', deps),
+      createTeamCheckout(env.teamId, 'cerin_box_4vcpu_monthly', 'a@client.com', deps),
     ).rejects.toMatchObject({ status: 409, code: 'checkout_in_progress' })
 
     stripeSubs = [
@@ -150,12 +150,12 @@ describe('Stripe checkout, portal, and billing summary', () => {
         status: 'active',
         current_period_end: 1_702_592_000,
         cancel_at: null,
-        items: { data: [{ price: { id: 'price_box_12' } }] },
+        items: { data: [{ price: { id: 'price_box_4' } }] },
         default_payment_method: { card: { brand: 'visa', last4: '4242' } },
       },
     ]
     await expect(
-      createTeamCheckout(env.teamId, 'cerin_box_4vcpu_monthly', 'a@client.com', deps),
+      createTeamCheckout(env.teamId, 'cerin_box_2vcpu_monthly', 'a@client.com', deps),
     ).rejects.toMatchObject({ status: 409, code: 'already_subscribed' })
 
     expect(await createTeamPortal(env.teamId, deps)).toEqual({
@@ -166,7 +166,7 @@ describe('Stripe checkout, portal, and billing summary', () => {
 
     expect(summary).toEqual({
       plan: {
-        vcpus: 12,
+        vcpus: 4,
         status: 'active',
         currentPeriodEnd: new Date(1_702_592_000 * 1000).toISOString(),
         cancelAt: null,
@@ -243,18 +243,18 @@ describe('Billing routes flat error contract and return page', () => {
     const deps: BillingDeps = { ...env.baseDeps(), fetchFn }
 
     await expect(
-      createTeamCheckout(env.teamId, 'cerin_box_4vcpu_monthly', 'a@client.com', deps),
+      createTeamCheckout(env.teamId, 'cerin_box_2vcpu_monthly', 'a@client.com', deps),
     ).rejects.toMatchObject({ status: 502 })
 
     // Different plan while uncertain -> 409 checkout_in_progress
     await expect(
-      createTeamCheckout(env.teamId, 'cerin_box_12vcpu_monthly', 'a@client.com', deps),
+      createTeamCheckout(env.teamId, 'cerin_box_4vcpu_monthly', 'a@client.com', deps),
     ).rejects.toMatchObject({ status: 409, code: 'checkout_in_progress' })
 
     // Retry same plan -> reuses exact same Idempotency-Key and recovers session
     const recovered = await createTeamCheckout(
       env.teamId,
-      'cerin_box_4vcpu_monthly',
+      'cerin_box_2vcpu_monthly',
       'a@client.com',
       deps,
     )

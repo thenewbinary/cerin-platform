@@ -13,7 +13,7 @@ const usd = (value: number) =>
   value.toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 
 const PROVIDERS: Record<CloudComputerProvider, () => string> = {
-  fly: () => t('Fly Machines'),
+  fly: () => t('Cerin Boxes'),
   instabox: () => t('Cloud Box'),
   none: () => t('Local only'),
 }

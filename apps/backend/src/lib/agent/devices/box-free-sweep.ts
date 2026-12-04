@@ -14,6 +14,7 @@ import { logError, logEvent } from '@/lib/observability'
 import { claimRun } from '@/lib/redis'
 
 import { pauseManagedBox } from './box-dispatch'
+import { sweepIdleFlyBoxes } from './box-fly-idle-sweep'
 import { IDLE_PAUSE_MS, freeAllowance, monthVcpuHours } from './box-free'
 import { QUICK_TIMEOUT_MS, connection } from './box-instabox-client'
 import { noteBoxUsage } from './box-usage-history'
@@ -118,6 +119,11 @@ export function startFreeBoxSweep(): () => void {
       await sweepFreeBoxes()
     } catch (error) {
       logError('agent.box.free_sweep_failed', error)
+    }
+    try {
+      await sweepIdleFlyBoxes()
+    } catch (error) {
+      logError('agent.box.fly_idle_sweep_failed', error)
     } finally {
       running = false
     }

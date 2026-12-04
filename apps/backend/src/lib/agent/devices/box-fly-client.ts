@@ -5,12 +5,12 @@ import type { BoxSize } from './box-instabox-account'
 import type { BoxState } from './box-instabox-state'
 import type { FlyBoxConfig } from '@/config/box'
 
-/** Supported Fly Machines shared-CPU tiers for Cerin Cloud computers. */
+/** Supported shared-CPU tiers for Cerin Boxes (1 GB RAM per vCPU). */
 export const FLY_BOX_SIZES: readonly BoxSize[] = [
-  { vcpus: 1, memMiB: 2048 },
-  { vcpus: 2, memMiB: 4096 },
-  { vcpus: 4, memMiB: 8192 },
-  { vcpus: 8, memMiB: 16_384 },
+  { vcpus: 1, memMiB: 1024 },
+  { vcpus: 2, memMiB: 2048 },
+  { vcpus: 4, memMiB: 4096 },
+  { vcpus: 8, memMiB: 8192 },
 ]
 
 const DEFAULT_FLY_VCPUS = 2
@@ -20,6 +20,8 @@ export type FlyMachine = {
   id: string
   state: string
   region?: string
+  created_at?: string
+  updated_at?: string
   config?: {
     guest?: { cpus?: number; memory_mb?: number }
     metadata?: Record<string, string>
@@ -32,7 +34,7 @@ export function requireFlyBoxConfig(): FlyBoxConfig {
   const fly = config.box.fly
 
   if (!fly) {
-    throw new AppError(503, 'box_unavailable', 'Fly Machines cloud computers are not configured')
+    throw new AppError(503, 'box_unavailable', 'Cerin Boxes are not configured')
   }
 
   return fly
@@ -81,7 +83,7 @@ async function flyRequest(
       signal: AbortSignal.timeout(timeoutMs),
     })
   } catch (error) {
-    throw new AppError(502, 'box_unavailable', 'Could not reach Fly Machines API', {
+    throw new AppError(502, 'box_unavailable', 'Could not reach the Cerin Box service', {
       cause: error instanceof Error ? error.message : String(error),
     })
   }
@@ -94,7 +96,13 @@ async function readFlyError(response: Response, fallback: string): Promise<strin
   try {
     const parsed = JSON.parse(text) as { error?: unknown }
 
-    if (typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error.trim()
+    if (
+      typeof parsed.error === 'string' &&
+      parsed.error.trim() &&
+      !/\bfly(?:\.io)?\b/iu.test(parsed.error)
+    ) {
+      return parsed.error.trim()
+    }
   } catch {
     // Plain-text error body.
   }
@@ -141,14 +149,14 @@ export async function createFlyMachine(
     throw new AppError(
       response.status === 429 ? 429 : 502,
       'box_unavailable',
-      await readFlyError(response, 'Could not create Fly Machine'),
+      await readFlyError(response, 'Could not create Cerin Box'),
     )
   }
 
   const machine = (await response.json()) as Partial<FlyMachine>
 
   if (typeof machine.id !== 'string' || !machine.id) {
-    throw new AppError(502, 'box_unavailable', 'Fly Machines returned no machine id')
+    throw new AppError(502, 'box_unavailable', 'Cerin Box service returned no box id')
   }
 
   return {
@@ -178,7 +186,7 @@ export async function getFlyMachine(
     throw new AppError(
       502,
       'box_unavailable',
-      await readFlyError(response, 'Could not read Fly Machine state'),
+      await readFlyError(response, 'Could not read Cerin Box state'),
     )
   }
 
@@ -196,7 +204,7 @@ export async function listFlyMachines(
     throw new AppError(
       502,
       'box_unavailable',
-      await readFlyError(response, 'Could not list Fly Machines'),
+      await readFlyError(response, 'Could not list Cerin Boxes'),
     )
   }
   const machines = (await response.json()) as FlyMachine[]
@@ -223,7 +231,7 @@ export async function suspendFlyMachine(
   throw new AppError(
     502,
     'box_unavailable',
-    await readFlyError(response, 'Could not suspend Fly Machine'),
+    await readFlyError(response, 'Could not pause Cerin Box'),
   )
 }
 
@@ -243,7 +251,7 @@ export async function startFlyMachine(
   throw new AppError(
     502,
     'box_unavailable',
-    await readFlyError(response, 'Could not start Fly Machine'),
+    await readFlyError(response, 'Could not start Cerin Box'),
   )
 }
 
@@ -263,6 +271,6 @@ export async function destroyFlyMachine(
   throw new AppError(
     502,
     'box_unavailable',
-    await readFlyError(response, 'Could not destroy Fly Machine'),
+    await readFlyError(response, 'Could not delete Cerin Box'),
   )
 }

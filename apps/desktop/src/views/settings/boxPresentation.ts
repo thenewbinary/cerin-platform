@@ -224,9 +224,9 @@ export function boxSetupProblem(phase: BoxSetupPhase): string | null {
 export const BOX_PLANS = [
   {
     name: 'Starter',
-    vcpus: 4,
+    vcpus: 2,
     usdPerMonth: 20,
-    example: t('e.g. one 4 vCPU computer'),
+    example: t('e.g. one 2 vCPU Cerin Box'),
     perks: [
       t('Your Bots and tasks keep working while your laptop sleeps'),
       t('A full desktop in every computer'),
@@ -234,10 +234,10 @@ export const BOX_PLANS = [
   },
   {
     name: 'Pro',
-    vcpus: 12,
+    vcpus: 4,
     usdPerMonth: 50,
     recommended: true,
-    example: t('e.g. an 8 vCPU build computer next to a 4 vCPU computer'),
+    example: t('e.g. a 4 vCPU box or two 2 vCPU Cerin Boxes'),
     perks: [
       t('Room for a build computer beside everyday ones'),
       t('Share computers with your teammates'),
@@ -245,9 +245,9 @@ export const BOX_PLANS = [
   },
   {
     name: 'Scale',
-    vcpus: 24,
+    vcpus: 8,
     usdPerMonth: 100,
-    example: t('e.g. three 8 vCPU build computers at once'),
+    example: t('e.g. an 8 vCPU build box or four 2 vCPU Cerin Boxes'),
     perks: [t('Many tasks working in parallel'), t('Computers for the whole team at once')],
   },
 ]

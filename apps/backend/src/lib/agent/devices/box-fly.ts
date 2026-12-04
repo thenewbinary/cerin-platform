@@ -61,7 +61,7 @@ const defaultDeps = {
 
 function requireFlyBox(device: AgentDevice | null, deviceId: string): FlyBoxDevice {
   if (!device?.box || device.box.provider !== 'fly') {
-    throw new AppError(404, 'not_found', `No Fly computer from Cerin ${deviceId}`)
+    throw new AppError(404, 'not_found', `No Cerin Box found (${deviceId})`)
   }
 
   return device as FlyBoxDevice

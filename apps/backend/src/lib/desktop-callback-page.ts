@@ -28,6 +28,7 @@ const PAGE_STYLE = `<style>
   .mark{display:block;width:40px;height:40px;margin:0 auto 20px;color:var(--text)}
   .pill{display:inline-flex;align-items:center;gap:6px;margin:0 0 14px;padding:3px 10px 3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--text-2);font-size:12px;font-weight:500;line-height:18px}
   .dot{width:6px;height:6px;border-radius:50%;background:var(--success);box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 22%,transparent);animation:pulse 1.6s ease-in-out infinite}
+  .dot-muted{width:6px;height:6px;border-radius:50%;background:var(--text-3)}
   @keyframes pulse{50%{opacity:.45}}
   @media (prefers-reduced-motion:reduce){.dot{animation:none}}
   h1{margin:0 0 8px;font-size:20px;font-weight:600;line-height:1.25;letter-spacing:-.02em;text-wrap:balance}
@@ -87,6 +88,27 @@ export function desktopCallbackResponse(
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
 
   return c.html(desktopCallbackPage(u.toString()))
+}
+
+export function desktopCallbackExpiredPage(openAppUrl = 'cerin://open'): string {
+  const href = escapeHtml(openAppUrl)
+
+  return `${pageHead()}
+<body><main class="card">
+  ${BRAND_MARK}
+  <div class="pill" role="status"><span class="dot-muted"></span>Link expired</div>
+  <h1>This connection link has expired</h1>
+  <p class="sub">Connection links are single-use and expire after 10 minutes. Return to Cerin to start a new connection.</p>
+  <a class="btn" href="${href}">Open Cerin</a>
+  <p class="note">You can safely close this tab.</p>
+</main>
+</body></html>`
+}
+
+export function desktopCallbackExpiredResponse(c: Context, openAppUrl = 'cerin://open') {
+  c.header('Cache-Control', 'no-store')
+
+  return c.html(desktopCallbackExpiredPage(openAppUrl), 410)
 }
 
 /** Asks the person who finished GitHub's flow to confirm where the installation goes. */

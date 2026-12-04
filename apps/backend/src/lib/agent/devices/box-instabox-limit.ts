@@ -87,29 +87,39 @@ async function checkWithinLimit(
   teamId: string,
   { limit, own }: { limit: number; own: boolean },
   starting: { vcpus: number } | { sandboxId: string },
+  provider?: string,
 ) {
-  const { machines, usedVcpus } = await teamBoxUsage(teamId)
+  const usage = provider === 'fly' ? await flyTeamBoxUsage(teamId) : await teamBoxUsage(teamId)
+
+  if (!usage) return
+  const { machines, usedVcpus } = usage
   // A machine already running, or gone, starts nothing new.
   const vcpus =
     'vcpus' in starting
       ? starting.vcpus
-      : machines.find((m) => m.sandboxId === starting.sandboxId && !isRunning(m.state))?.vcpus
+      : machines.find(
+          (m) => m.sandboxId === starting.sandboxId && m.state !== 'running' && !isRunning(m.state),
+        )?.vcpus
 
   if (vcpus === undefined) return
   if (!own)
     await assertFreeAllowance(
       teamId,
-      machines.filter((m) => m.state !== 'deleted').length,
+      machines.filter((m) => m.state !== 'deleted' && m.state !== 'gone').length,
       'vcpus' in starting,
     )
   assertWithinLimit(teamId, limit, usedVcpus, vcpus)
 }
 
 /** Refuses, with the 402 a start would give, resuming a Box the team's limit does not allow now. */
-export async function assertCanResume(teamId: string, sandboxId: string): Promise<void> {
+export async function assertCanResume(
+  teamId: string,
+  sandboxId: string,
+  provider?: string,
+): Promise<void> {
   const { limit, own } = await teamVcpuLimit(teamId)
 
-  if (limit !== undefined) await checkWithinLimit(teamId, { limit, own }, { sandboxId })
+  if (limit !== undefined) await checkWithinLimit(teamId, { limit, own }, { sandboxId }, provider)
 }
 
 /** How long a start may hold the team's start lease if it never releases it. */

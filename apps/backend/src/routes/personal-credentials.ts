@@ -16,7 +16,10 @@ import {
   getExactComposioTool,
 } from '@/lib/composio-catalog'
 import { digestValue, redactArguments } from '@/lib/composio-tool-policy'
-import { desktopCallbackResponse } from '@/lib/desktop-callback-page'
+import {
+  desktopCallbackExpiredResponse,
+  desktopCallbackResponse,
+} from '@/lib/desktop-callback-page'
 import { AppError } from '@/lib/errors'
 import { getCerinUserById } from '@/lib/identity'
 import { isTokenRevoked } from '@/lib/internal-token/revocation'
@@ -127,6 +130,7 @@ personalCredentialRoutes.delete('/:provider', requireAuth, async (c) => {
 // Public: the provider redirects the browser here. The state ties the code to
 // the member who started the flow; it is single-use and expires in 10 minutes.
 personalCredentialRoutes.get('/:provider/callback', async (c) => {
+  c.header('Cache-Control', 'no-store')
   const provider = providerParam(c.req.param('provider'))
   const state = c.req.query('state') ?? ''
   const code = c.req.query('code') ?? ''
@@ -137,13 +141,17 @@ personalCredentialRoutes.get('/:provider/callback', async (c) => {
   const back = (params: Record<string, string>) =>
     desktopCallbackResponse(c, DESKTOP_RETURN, params)
 
-  if (!state || error || (!code && composio !== 'success')) {
+  if (!state) return desktopCallbackExpiredResponse(c)
+  if (error || (!code && composio !== 'success')) {
     return back({ provider, ...stateEcho, error: error ?? 'missing_code' })
   }
   try {
     return back({ provider, ...(await stagePersonalCredentialOAuth(provider, state, code)) })
   } catch (error) {
     logError('personal_credential.callback_failed', error, { provider })
+    if (error instanceof AppError && error.code === 'invalid_state') {
+      return desktopCallbackExpiredResponse(c)
+    }
 
     return back({
       provider,
