@@ -1,4 +1,5 @@
 import {
+  boxBillingCreditsPage,
   boxBillingPage,
   boxBillingSummary,
   boxJoinToken,
@@ -74,6 +75,19 @@ function boxAccess(value: unknown): BoxAccess {
   return { everyone: access.everyone, userIds: access.userIds }
 }
 
+function creditPack(
+  value: unknown,
+): 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500' {
+  if (
+    value !== 'cerin_credits_25' &&
+    value !== 'cerin_credits_100' &&
+    value !== 'cerin_credits_500'
+  )
+    throw new TypeError('Expected a credit pack')
+
+  return value
+}
+
 function historyRange(value: unknown): '1d' | '7d' | '30d' {
   if (value !== '1d' && value !== '7d' && value !== '30d') throw new TypeError('Expected a range')
 
@@ -113,6 +127,8 @@ export const boxChannels = {
     getBoxUsageHistory(string(teamId), historyRange(range)),
   'box:billingPage': (_e: unknown, teamId: unknown, vcpus: unknown) =>
     boxBillingPage(string(teamId), typeof vcpus === 'number' ? vcpus : undefined),
+  'box:billingCreditsPage': (_e: unknown, teamId: unknown, pack: unknown) =>
+    boxBillingCreditsPage(string(teamId), creditPack(pack)),
   'box:billingSummary': (_e: unknown, teamId: unknown) => boxBillingSummary(string(teamId)),
   'box:listDevices': (_e?: unknown, options?: AgentDeviceListOptions) => listAgentDevices(options),
   'box:create': (

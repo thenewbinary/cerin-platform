@@ -1,12 +1,18 @@
 import clsx from 'clsx'
 import { ChevronDown, Plus, Settings2 } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 
 import { useAgentUpdates } from '../../../hooks/useAgentUpdates'
+import { RUNTIME_INSTANCES_CHANGED } from '../../../hooks/useRuntimeInstances'
 import { useThisComputer } from '../../../hooks/useThisComputer'
 import { t } from '../../../i18n'
 import { agentName } from '../../../lib/agentName'
 import { agentProvider } from '../../../types/runtime'
+import {
+  agentDisplayName,
+  agentProviderLabel,
+  isCerinAi,
+} from '../../../views/settings/agentPresentation'
 import { RuntimeUsageBar } from '../../../views/settings/RuntimeUsageBar'
 import { useAgentDevices } from '../../../views/settings/useAgentDevices'
 import { ConfirmDialog } from '../../ConfirmDialog'
@@ -22,6 +28,7 @@ import { threadRuntimeName } from './threadBadges'
 import { usePickerFixes } from './usePickerFixes'
 
 import type { AgentDevice } from '../../../api/device-types'
+import type { ThisComputer } from '../../../lib/agentName'
 import type { RuntimeInstance, RuntimeQuota } from '../../../types/runtime'
 
 export type RuntimeControl = {
@@ -75,6 +82,18 @@ export type RuntimeControl = {
   }
 }
 
+/** The chosen agent's name: Cerin AI for a Cerin Box's OpenCode, else the name it goes by. */
+function chosenName(
+  value: RuntimeControl['value'],
+  selected: RuntimeInstance | undefined,
+  owner: ThisComputer,
+): string | null {
+  if (!value) return null
+  if (selected && isCerinAi(selected)) return agentDisplayName(selected)
+
+  return agentName(selected ?? { ...(value.id ? { id: value.id } : {}), label: value.label }, owner)
+}
+
 const AGENT_DOT = {
   ready: { color: 'bg-success', label: t('Computer online · runtime ready') },
   signIn: { color: 'bg-warning', label: t('Computer online · runtime needs sign-in') },
@@ -120,6 +139,8 @@ export function RuntimeSelector({
   const [internalOpen, setInternalOpen] = useState(false)
   const open = menuOpen ?? internalOpen
   const setOpen = (next: boolean) => {
+    // Opening reads the agents again, so a Box made or a runtime signed in a moment ago is listed.
+    if (next && !open) window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
     setInternalOpen(next)
     onMenuOpenChange?.(next)
   }
@@ -129,11 +150,10 @@ export function RuntimeSelector({
     teamId,
   })
   const groups = selectorBoxes(options, devices.list?.devices)
-  const label = value
-    ? agentName(selected ?? { ...(value.id ? { id: value.id } : {}), label: value.label }, owner)
-    : loading
-      ? t('Loading runtimes…')
-      : (emptyLabel ?? t('Choose runtime'))
+  const cerin = isCerinAi(selected)
+  const label =
+    chosenName(value, selected, owner) ??
+    (loading ? t('Loading runtimes…') : (emptyLabel ?? t('Choose runtime')))
   const updates = useAgentUpdates(teamId, options, canUpdateTeamAgents)
   const { fixes, dialogs } = usePickerFixes({
     teamId,
@@ -147,7 +167,11 @@ export function RuntimeSelector({
   const dot = reachability ? AGENT_DOT[reachability] : null
   const content = (
     <>
-      <AgentProviderIcon provider={value?.provider} className="h-3.5 w-3.5 shrink-0" />
+      <AgentProviderIcon
+        provider={value?.provider}
+        cerin={cerin}
+        className="h-3.5 w-3.5 shrink-0"
+      />
       {loading && !value ? (
         <span
           aria-label={t('Loading runtime')}
@@ -169,7 +193,12 @@ export function RuntimeSelector({
       {unavailable && <span className="shrink-0 text-status-warning">· {t('Unavailable')}</span>}
     </>
   )
-  const title = value ? `${label} · ${agentProvider(value.provider).label}` : label
+  const providerLabel = selected
+    ? agentProviderLabel(selected)
+    : value && agentProvider(value.provider).label
+  const title = providerLabel ? `${label} · ${providerLabel}` : label
+  // Cerin AI is named on its own; another agent's row says its computer and agent.
+  const rowNote = (value && !cerin ? threadRuntimeName(value.provider, label) : null) ?? label
   const classes = clsx(
     hero ? 'h-8 px-2.5' : 'h-7 px-2',
     'flex min-w-0 max-w-fit grow basis-24 items-center gap-1.5 overflow-hidden rounded-full text-[12px] text-secondary',
@@ -197,11 +226,13 @@ export function RuntimeSelector({
           <SummaryMenuRow
             aria-label={t('Runtime: {label}', { label })}
             title={title}
-            icon={<AgentProviderIcon provider={value?.provider} className="size-3.5" />}
+            icon={
+              <AgentProviderIcon provider={value?.provider} cerin={cerin} className="size-3.5" />
+            }
             label={t('Runtime')}
             note={
               <SummaryMenuNote>
-                {(value && threadRuntimeName(value.provider, label)) ?? label}
+                {rowNote}
                 {unavailable && ` · ${t('Unavailable')}`}
               </SummaryMenuNote>
             }
@@ -217,31 +248,33 @@ export function RuntimeSelector({
             <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
           </MenuTrigger>
         )}
-        <MenuContent side={asRow ? 'bottom' : 'top'} align="end" className="w-72">
+        <MenuContent side={asRow ? 'bottom' : 'top'} align="end" className="w-80 max-w-[90vw]">
           {error && <p className="px-2 py-2 text-xs text-error">{error}</p>}
           {!loading && !error && groups.length === 0 && (
             <p className="px-2 py-2 text-xs text-tertiary">
               {t('Connect a runtime in Settings → Computers to get started.')}
             </p>
           )}
-          <div className="max-h-96 overflow-auto">
+          <div className="max-h-[70vh] overflow-y-auto">
             {onClear && (
               <MenuItem disabled={selectDisabled} onClick={onClear}>
                 {emptyLabel ?? t('None')}
               </MenuItem>
             )}
-            {groups.map((group) => (
-              <SelectorBoxMenu
-                key={group.id}
-                group={group}
-                selectedId={value?.id}
-                metricsUnavailable={devices.error}
-                quotas={quotas}
-                updates={updates}
-                fixes={fixes}
-                selectDisabled={selectDisabled}
-                onSelect={onSelect}
-              />
+            {groups.map((group, index) => (
+              <Fragment key={group.id}>
+                {(index > 0 || onClear) && <MenuSeparator />}
+                <SelectorBoxMenu
+                  group={group}
+                  selectedId={value?.id}
+                  metricsUnavailable={devices.error}
+                  quotas={quotas}
+                  updates={updates}
+                  fixes={fixes}
+                  selectDisabled={selectDisabled}
+                  onSelect={onSelect}
+                />
+              </Fragment>
             ))}
           </div>
           {(onAddAgent ?? onSettings) && (

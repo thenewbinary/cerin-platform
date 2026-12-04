@@ -149,7 +149,7 @@ test('a machine reads as its OS and model', () => {
 
   assert.equal(machineLine(mac), 'macOS · MacBook Pro')
   assert.equal(machineLine({ ...mac, model: undefined }), 'macOS')
-  assert.equal(machineLine(box('a', 'running')), 'Linux · instabox')
+  assert.equal(machineLine(box('a', 'running')), 'Linux · Cerin Box')
 })
 
 const named = (agentLabel?: string) =>

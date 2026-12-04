@@ -51,7 +51,7 @@ const { RenameConversationDialog } = await import('./ConversationTitleEditor')
 
 test('Edit Bot saves the background and, from Advanced, the instructions with one Save', async () => {
   receiveAgentAvatars(
-    [{ sessionId: 'bot-1', avatar: '07-ada', avatarBackground: 'sky' }],
+    [{ sessionId: 'bot-1', avatar: '34-assistant', avatarBackground: 'sky' }],
     Date.now(),
   )
   queryClient.setQueryData(queryKeys.agentSessions('team-1'), [
@@ -113,7 +113,7 @@ test('Edit Bot saves the background and, from Advanced, the instructions with on
       // The face is saved first, then the instructions.
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    assert.deepEqual(saved, [['bot-1', '07-ada', 'team-1', 'mint']])
+    assert.deepEqual(saved, [['bot-1', '34-assistant', 'team-1', 'mint']])
     assert.deepEqual(instructions, [['bot-1', 'Be brief and kind.', 'team-1']])
     assert.equal(agentAvatarBackground('bot-1'), 'mint')
     assert.equal(closed, true)

@@ -15,9 +15,9 @@ import type { UserInfo } from '../../types'
 
 // The bots a team starts with are not there yet, so their names stay blank.
 const BOTS: [BotAvatarFile, string][] = [
-  ['01-vermeer-girl.svg', '56%'],
-  ['07-ada.svg', '40%'],
-  ['03-mona-lisa.svg', '48%'],
+  ['34-assistant.png', '56%'],
+  ['36-engineering.png', '40%'],
+  ['32-marketing.png', '48%'],
 ]
 
 const noop = () => {}

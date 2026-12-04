@@ -3,7 +3,7 @@ import { Plug } from 'lucide-react'
 import { openInApp } from '../../../app/workspace/openInApp'
 import { useLocalRuntimeState } from '../../../hooks/useLocalRuntimeState'
 import { t } from '../../../i18n'
-import { modelChoiceLabel } from '../../../lib/configLabels'
+import { CERIN_AI, cerinModel, modelChoiceLabel } from '../../../lib/configLabels'
 import { concreteModelChoices } from '../../../lib/modelChoices'
 import { claudeModelGroups, isClaudeCatalog } from '../../../lib/modelGroups'
 import { MenuGroup, MenuGroupLabel, MenuItem } from '../../ui/menu'
@@ -18,7 +18,7 @@ import type { SessionConfigOption } from '../../../api/session-config-types'
  * The model list. Claude chats number the newest model of each family for the
  * keyboard and list older ones in a "More models" group at the end; other
  * runtimes list every model, grouped under the provider its name starts with
- * ("OpenCode/Big Pickle"). A runtime's "Default" alias is never a row: the list
+ * ("OpenCode/Big Pickle"); Cerin's own `cerin/*` models come first, as Cerin AI. A runtime's "Default" alias is never a row: the list
  * checks the model it runs. Behind a custom provider the list is that provider's,
  * so it is one group named for its host, with the way to edit it.
  */
@@ -46,8 +46,10 @@ export function ModelMenu({
     claude && !host ? claudeModelGroups(choices, modelChoiceLabel) : { latest: choices, older: [] }
   const groups = new Map<string, typeof latest>()
 
+  // Cerin AI's group is created first, so it leads the list.
+  if (!host && latest.some((choice) => cerinModel(choice.value))) groups.set(CERIN_AI, [])
   for (const choice of latest) {
-    const group = host ?? splitProvider(choice.name)[0]
+    const group = host ?? (cerinModel(choice.value) ? CERIN_AI : splitProvider(choice.name)[0])
 
     groups.set(group, [...(groups.get(group) ?? []), choice])
   }
@@ -55,7 +57,7 @@ export function ModelMenu({
     <ModelRow
       key={choice.id}
       label={splitProvider(modelChoiceLabel(choice))[1]}
-      description={choice.description}
+      description={cerinModel(choice.value)?.description ?? choice.description}
       hint={hint}
       checked={choice.id === current}
       disabled={blocked}

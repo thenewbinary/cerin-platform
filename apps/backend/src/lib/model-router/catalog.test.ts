@@ -24,6 +24,14 @@ describe('model-router catalog', () => {
       publicId: 'cerin/auto',
       upstreamModel: 'anthropic/claude-sonnet-4.5',
     })
+    expect(resolveUpstreamModel('auto')).toEqual({
+      publicId: 'cerin/auto',
+      upstreamModel: 'anthropic/claude-sonnet-4.5',
+    })
+    expect(resolveUpstreamModel('coder')).toEqual({
+      publicId: 'cerin/coder',
+      upstreamModel: 'openai/gpt-5.2-codex',
+    })
     expect(resolveUpstreamModel('cerin/fast')).toEqual({
       publicId: 'cerin/fast',
       upstreamModel: 'deepseek/deepseek-v3.2',

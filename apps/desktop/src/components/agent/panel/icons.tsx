@@ -104,6 +104,15 @@ export function PiIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+/** Cerin's mark (public/cerin-mark.svg), for Cerin AI. */
+export function CerinIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 327.22 325" fill="currentColor" aria-hidden="true" {...props}>
+      <path d="M327.22 34.8L173.3 34.8A44.07 44.07 0 0 0 142.14 47.71L50.85 139A54.79 54.79 0 0 0 50.85 216.49A54.79 54.79 0 0 0 128.33 216.49L199.08 145.74L248.29 145.74L152.94 241.09A89.59 89.59 0 0 1 26.24 241.09A89.59 89.59 0 0 1 26.24 114.4L117.53 23.1A78.87 78.87 0 0 1 173.3 0L292.42 0A34.8 34.8 0 0 1 327.22 34.8ZM286.29 103.77L187.65 103.77A14.17 14.17 0 0 0 177.63 107.92L88.77 196.79A1.27 1.27 0 0 1 86.97 196.79L71.45 181.27A11.06 11.06 0 0 1 71.45 165.63L153.4 83.68A48.45 48.45 0 0 1 187.65 69.49L320.57 69.49ZM301.06 191.37L191.14 301.29A80.93 80.93 0 0 1 74.02 298.5L128.15 298.5A48.3 48.3 0 0 0 162.3 284.35L278.17 168.49Z" />
+    </svg>
+  )
+}
+
 const PROVIDER_ICON: Record<AgentProvider, (props: SVGProps<SVGSVGElement>) => ReactElement> = {
   'claude-code': ClaudeIcon,
   codex: CodexIcon,
@@ -121,9 +130,14 @@ const PROVIDER_ICON: Record<AgentProvider, (props: SVGProps<SVGSVGElement>) => R
 /** The agent's mark. Until the provider is known it holds the same space empty, never a guess. */
 export function AgentProviderIcon({
   provider,
+  cerin,
   ...props
-}: SVGProps<SVGSVGElement> & { provider: AgentProvider | null | undefined }) {
-  const Icon = provider ? PROVIDER_ICON[provider] : undefined
+}: SVGProps<SVGSVGElement> & {
+  provider: AgentProvider | null | undefined
+  /** Cerin AI (see `isCerinAi`): Cerin's mark in place of its runtime's. */
+  cerin?: boolean
+}) {
+  const Icon = cerin ? CerinIcon : provider && PROVIDER_ICON[provider]
 
   return Icon ? <Icon {...props} /> : <svg aria-hidden="true" {...props} />
 }

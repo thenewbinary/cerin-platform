@@ -71,7 +71,7 @@ mock.module('../agent/AgentAvatarGrid', () => ({
   AgentAvatarGrid: ({ onChange }: { onChange: (file: string) => void }) =>
     createElement(
       'button',
-      { type: 'button', 'data-pick-avatar': true, onClick: () => onChange('03-mona-lisa.svg') },
+      { type: 'button', 'data-pick-avatar': true, onClick: () => onChange('32-marketing.png') },
       'Avatar',
     ),
 }))
@@ -166,7 +166,7 @@ test('connect before creating, preserving the name and avatar when returning to 
         onboarding: true,
         locale,
         title: 'Helper',
-        avatar: '03-mona-lisa',
+        avatar: '32-marketing',
         runtimeId: 'ready-runtime',
         agentRuntime: 'codex',
         runtimeLabel: 'Codex',

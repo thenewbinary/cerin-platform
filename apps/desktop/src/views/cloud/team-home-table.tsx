@@ -18,6 +18,7 @@ import {
   counterpartsOf,
   entryTarget,
   serviceTarget,
+  shownAsNative,
   visibleCategoriesFor,
 } from './catalog-services'
 import { CatalogScopeToggle, ManageTabs, NoMatches } from './catalog-tabs'
@@ -26,11 +27,12 @@ import { ConnectorHeaderContext } from './connector-header'
 import { ConnectorSearch } from './connector-search'
 import { searchTerms } from './connector-suggestions'
 import { ConnectorServiceDetail } from './ConnectorServiceDetail'
-import { NativeCatalogSections } from './native-catalog-sections'
+import { NativeCatalogRows } from './native-catalog-sections'
 import { PersonalConnectors } from './personal-connectors'
 import { InstalledList } from './team-home-installed'
 import { useServiceDetail } from './use-service-detail'
 
+import type { NativeSlot } from './business-catalog'
 import type { IntegrationPlatformRow } from './team-home-bind'
 import type { GithubInstallation } from '../../types'
 import type {
@@ -102,22 +104,11 @@ export function IntegrationCatalog({
   )
   const sharing = sharingQuery.data?.sharing
   const setHeader = useContext(ConnectorHeaderContext)
-  // Native rows on screen right now: a catalog entry for the same service joins that row.
-  const shownNative = new Set<string>(
-    visibleCategories.flatMap((category) => [
-      ...category.items.map((item) => item.key),
-      ...category.personalItems.map((item) => item.provider),
-    ]),
-  )
   const counterparts = useMemo(
     () => counterpartsOf([...browse.entries, ...results.entries], credentials ?? []),
     [browse.entries, results.entries, credentials],
   )
-  const hiddenInBusiness = (entry: ConnectorCatalogItem) => {
-    const key = serviceKeyOf(entry, LISTED)
-
-    return key !== null && shownNative.has(key)
-  }
+  const hiddenInBusiness = shownAsNative(visibleCategories)
   const { detail: open, close } = detail
 
   useEffect(() => {
@@ -138,6 +129,23 @@ export function IntegrationCatalog({
   /** A catalog entry opens its detail first; connecting is an explicit step there. */
   const openEntry = (entry: ConnectorCatalogItem) =>
     detail.open(entryTarget(entry, counterparts), entry.providerId)
+  const native: NativeSlot = {
+    categories: visibleCategories,
+    render: (category) => (
+      <NativeCatalogRows
+        teamId={teamId}
+        category={category}
+        rows={rows}
+        credentials={credentials}
+        sharing={sharing}
+        githubInstallations={githubInstallations}
+        hasPersonalPath={(key) => counterparts.has(key)}
+        onOpenService={openService}
+        onAdd={onAdd}
+        onOpen={onOpen}
+      />
+    ),
+  }
 
   if (open)
     return (
@@ -168,7 +176,7 @@ export function IntegrationCatalog({
     (businessOff ||
       (results.query.isSuccess &&
         !results.query.isFetching &&
-        results.entries.every((entry) => hiddenInBusiness(entry))))
+        results.entries.every(hiddenInBusiness)))
 
   return (
     <div ref={page} className="connector-quiet-focus flex-1 overflow-y-auto">
@@ -259,18 +267,6 @@ export function IntegrationCatalog({
 
         {browsing && (
           <div className="space-y-8 pt-4">
-            <NativeCatalogSections
-              teamId={teamId}
-              categories={visibleCategories}
-              rows={rows}
-              credentials={credentials}
-              sharing={sharing}
-              githubInstallations={githubInstallations}
-              hasPersonalPath={(key) => counterparts.has(key)}
-              onOpenService={openService}
-              onAdd={onAdd}
-              onOpen={onOpen}
-            />
             {searched === '' && scope === 'business' && !pending ? (
               <BusinessGroups
                 teamId={teamId}
@@ -279,15 +275,16 @@ export function IntegrationCatalog({
                 expanded={expanded}
                 onExpandedChange={(group, on) => setExpanded(toggled(expanded, group, on))}
                 onOpen={openEntry}
+                native={native}
               />
             ) : (
               <BusinessResults
                 teamId={teamId}
                 results={results}
-                scope={scope}
                 pending={pending}
                 hidden={hiddenInBusiness}
                 onOpen={openEntry}
+                native={native}
               />
             )}
             {noMatches && <NoMatches query={typed} />}

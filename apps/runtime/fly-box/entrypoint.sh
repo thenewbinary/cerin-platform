@@ -17,4 +17,17 @@ if [ -z "${CERIN_API_URL:-}" ]; then
   exit 1
 fi
 
+# Configure Cerin Managed Models (`cerin/auto`, `cerin/fast`, `cerin/pro`, `cerin/coder`)
+# via the local loopback proxy so OpenCode reads the latest rotated CERIN_TOKEN
+# from OPENAB_CREDENTIALS_DIR on every request without exposing upstream keys.
+if [ -n "${CERIN_TEAM_ID:-}" ] && [ -n "${CERIN_USER_ID:-}" ]; then
+  umask 077
+  CERIN_MODEL_PROXY_PORT="${CERIN_MODEL_PROXY_PORT:-43119}"
+  CERIN_MODEL_PROXY_SECRET="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+  export CERIN_MODEL_PROXY_PORT CERIN_MODEL_PROXY_SECRET
+  node /usr/local/bin/cerin-model-proxy.mjs --write-config
+  node /usr/local/bin/cerin-model-proxy.mjs &
+  unset CERIN_MODEL_PROXY_SECRET
+fi
+
 exec cerin agent

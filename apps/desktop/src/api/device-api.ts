@@ -129,5 +129,9 @@ export const deviceApi = {
   boxUsageHistory: (teamId: string, range: '1d' | '7d' | '30d') =>
     window.api.boxUsageHistory(teamId, range),
   boxBillingPage: (teamId: string, vcpus?: number) => window.api.boxBillingPage(teamId, vcpus),
+  boxBillingCreditsPage: (
+    teamId: string,
+    pack: 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500',
+  ) => window.api.boxBillingCreditsPage(teamId, pack),
   boxBillingSummary: (teamId: string) => window.api.boxBillingSummary(teamId),
 }

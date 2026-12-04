@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { effortLabel, modelChoiceLabel } from './configLabels.ts'
+import { cerinModel, effortLabel, modelChoiceLabel } from './configLabels.ts'
 
 test('a bare family name takes the version from its description', () => {
   assert.equal(
@@ -40,4 +40,21 @@ test('known effort values read naturally; unknown ones keep the runtime name', (
   assert.equal(effortLabel({ value: 'max', name: 'Max' }), 'Max')
   assert.equal(effortLabel({ value: 'ultra', name: 'Ultra' }), 'Ultra')
   assert.equal(effortLabel({ value: 'default', name: 'Default' }), 'Default')
+})
+
+test('Cerin models go by Cerin names, never the provider they route to', () => {
+  assert.deepEqual(cerinModel('cerin/auto'), {
+    name: 'Cerin Auto',
+    description: 'Balanced for everyday work',
+  })
+  assert.equal(cerinModel('cerin/fast')?.name, 'Cerin Fast')
+  assert.equal(cerinModel('cerin/pro')?.description, 'Deep reasoning and complex work')
+  assert.equal(cerinModel('cerin/coder')?.description, 'Code and technical tasks')
+  assert.deepEqual(cerinModel('cerin/deep-think'), { name: 'Cerin Deep Think' })
+  assert.equal(cerinModel('openrouter/anthropic/claude'), undefined)
+  assert.equal(cerinModel(undefined), undefined)
+  assert.equal(
+    modelChoiceLabel({ value: 'cerin/pro', name: 'OpenRouter/anthropic/claude-opus' }),
+    'Cerin Pro',
+  )
 })

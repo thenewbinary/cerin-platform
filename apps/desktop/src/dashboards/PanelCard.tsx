@@ -16,6 +16,7 @@ import { t } from '../i18n'
 import { isAgentPanel, isAlertable } from './agentPanel'
 import { AgentPanelEmpty, ProvenanceFooter } from './AgentPanelParts'
 import { NoAgentNotice } from './NoAgentNotice'
+import { PanelDeleteButton } from './PanelDeleteButton'
 import { panelDisplay, panelNotice } from './panelDisplay'
 import { PanelOutputView } from './PanelOutputView'
 import { ScriptErrorModal } from './ScriptErrorModal'
@@ -169,6 +170,7 @@ export const PanelCard = memo(
             {rangeLabel && <div className="text-[11px] text-status-warning">{rangeLabel}</div>}
             {subtitle && <div className="truncate text-[11px] text-tertiary">{subtitle}</div>}
           </div>
+          <PanelDeleteButton panel={panel} onDelete={onDelete} />
           <Menu>
             <MenuTrigger
               render={

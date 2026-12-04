@@ -26,16 +26,19 @@ export function DeviceCode({
       <p className="text-[13px] leading-5 text-secondary">
         {t('Enter this one-time code on the {account} sign-in page.', { account })}
       </p>
-      <div className="flex items-center justify-between gap-4">
-        <code className="flex gap-1.5 font-mono text-lg font-semibold text-main" aria-label={code}>
+      <div className="flex min-w-0 items-center gap-3">
+        <code
+          className="flex min-w-0 flex-1 gap-1 font-mono text-base font-semibold text-main"
+          aria-label={code}
+        >
           {Array.from(code, (char) => char).map((char, index) => (
             <span
               key={index}
               aria-hidden
               className={
                 char === '-'
-                  ? 'flex w-3 items-center justify-center text-tertiary'
-                  : 'flex h-10 w-8 items-center justify-center rounded-md border border-line-control bg-state-selected'
+                  ? 'flex w-2.5 shrink-0 items-center justify-center text-tertiary'
+                  : 'flex h-9 min-w-0 max-w-7 flex-1 items-center justify-center rounded-md border border-line-control bg-state-selected'
               }
             >
               {char === '-' ? '–' : char}
@@ -51,7 +54,7 @@ export function DeviceCode({
               () => toast.error(t('Could not copy code')),
             )
           }}
-          className="flex shrink-0 items-center gap-1.5 text-xs text-secondary hover:text-main"
+          className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line-control px-2 text-xs text-secondary hover:bg-state-hover hover:text-main"
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? t('Copied') : t('Copy')}

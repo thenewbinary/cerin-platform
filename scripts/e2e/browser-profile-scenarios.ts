@@ -60,17 +60,17 @@ export const avatarSteps: ProfileStep[] = [
             `${label}'s artwork to load, got ${src} ${String(width)}`,
           )
         }
-        // The 29 earlier characters stay on offer after the roles.
-        must((await grid.getByRole('radio').count()) === 35, 'all 35 faces in the grid')
+        // All 29 cohesive Cerin role sprites are offered in the grid.
+        must((await grid.getByRole('radio').count()) === 29, 'all 29 faces in the grid')
         for (const [label, file] of [
-          ['Vermeer girl', '01-vermeer-girl'],
-          ['Amelia Earhart', '29-amelia-earhart'],
+          ['Engineering', '36-engineering'],
+          ['Comms', '58-comms'],
         ]) {
           const image = grid.getByRole('radio', { name: label, exact: true }).locator('img').first()
 
           await image.scrollIntoViewIfNeeded()
           await until(
-            `${label}'s earlier artwork to load`,
+            `${label}'s role artwork to load`,
             async () => {
               const [src, width] = await image.evaluate(
                 (img) =>
@@ -78,8 +78,8 @@ export const avatarSteps: ProfileStep[] = [
               )
 
               must(
-                src.endsWith(`/bot-avatars/${file}.svg`) && width > 0,
-                `${label}'s earlier artwork, got ${src} ${String(width)}`,
+                src.endsWith(`/bot-avatars/${file}.png`) && width > 0,
+                `${label}'s role artwork, got ${src} ${String(width)}`,
               )
 
               return true

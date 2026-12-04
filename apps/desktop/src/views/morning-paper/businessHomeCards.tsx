@@ -1,5 +1,6 @@
-import { ArrowUpRight, ChartNoAxesCombined } from 'lucide-react'
+import { ArrowUpRight, ChartNoAxesCombined, Trash2 } from 'lucide-react'
 
+import { Tooltip } from '../../components/ui/tooltip.tsx'
 import { t } from '../../i18n/index.ts'
 
 import { HomeChart } from './businessHomeChart.tsx'
@@ -98,8 +99,29 @@ function panelStamp(item: HomeBusinessPanel) {
   return snapshot?.finishedAt ?? snapshot?.executedAt ?? null
 }
 
+/** Removes a panel from its dashboard, and so from Home. The caller confirms first. */
+function HomeRemove({ name, onRemove }: { name: string; onRemove: () => void }) {
+  return (
+    <Tooltip
+      content={t('Remove panel')}
+      trigger={
+        <button
+          type="button"
+          className="business-home-icon business-home-remove"
+          aria-label={t('Remove {name}', { name })}
+          onClick={onRemove}
+        />
+      }
+    >
+      <Trash2 size={14} />
+    </Tooltip>
+  )
+}
+
+type PanelProps = { item: HomeBusinessPanel; onOpen: () => void; onRemove?: () => void }
+
 /** A saved dashboard chart, read from its snapshot. A failed read never shows the older chart. */
-export function HomePanel({ item, onOpen }: { item: HomeBusinessPanel; onOpen: () => void }) {
+export function HomePanel({ item, onOpen, onRemove }: PanelProps) {
   const { panel, dashboard, reading } = item
   const output = reading.snapshot?.output
   const stamp = panelStamp(item)
@@ -110,6 +132,7 @@ export function HomePanel({ item, onOpen }: { item: HomeBusinessPanel; onOpen: (
       subtitle={reading.state === 'stale' ? t('Last checked over an hour ago') : undefined}
       action={onOpen}
       actionLabel={t('Open {name}', { name: panel.title })}
+      controls={onRemove && <HomeRemove name={panel.title} onRemove={onRemove} />}
       footer={
         <>
           <button type="button" onClick={onOpen}>
@@ -156,18 +179,17 @@ const money = new Intl.NumberFormat(undefined, {
 })
 const count = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 
+function scalarText(output: { value: number; unit?: string }) {
+  if (output.unit === 'usd') return money.format(output.value)
+
+  return output.unit === 'percent' ? `${count.format(output.value)}%` : count.format(output.value)
+}
+
 /** A single-value panel, kept small so charts carry Home. */
-export function HomeValue({ item, onOpen }: { item: HomeBusinessPanel; onOpen: () => void }) {
+export function HomeValue({ item, onOpen, onRemove }: PanelProps) {
   const { panel, reading } = item
   const output = reading.snapshot?.output
-  const value =
-    output?.kind === 'scalar'
-      ? output.unit === 'usd'
-        ? money.format(output.value)
-        : output.unit === 'percent'
-          ? `${count.format(output.value)}%`
-          : count.format(output.value)
-      : '—'
+  const value = output?.kind === 'scalar' ? scalarText(output) : '—'
   const state =
     reading.state === 'failed'
       ? t('Refresh failed')
@@ -180,21 +202,22 @@ export function HomeValue({ item, onOpen }: { item: HomeBusinessPanel; onOpen: (
             : t('Awaiting data')
 
   return (
-    <button
-      type="button"
-      className="business-home-value"
-      data-state={reading.state}
-      onClick={onOpen}
-      aria-label={`${panel.title}: ${value} · ${state}. ${t('Open {name}', { name: item.dashboard.name })}`}
-    >
-      <span>{panel.title}</span>
-      <strong>{value}</strong>
-      <small>
-        {output?.kind === 'scalar' && output.deltaPct !== undefined && reading.state !== 'failed'
-          ? `${output.deltaPct >= 0 ? '↗' : '↘'} ${count.format(Math.abs(output.deltaPct))}% · `
-          : ''}
-        {state}
-      </small>
-    </button>
+    <div className="business-home-value" data-state={reading.state}>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`${panel.title}: ${value} · ${state}. ${t('Open {name}', { name: item.dashboard.name })}`}
+      >
+        <span>{panel.title}</span>
+        <strong>{value}</strong>
+        <small>
+          {output?.kind === 'scalar' && output.deltaPct !== undefined && reading.state !== 'failed'
+            ? `${output.deltaPct >= 0 ? '↗' : '↘'} ${count.format(Math.abs(output.deltaPct))}% · `
+            : ''}
+          {state}
+        </small>
+      </button>
+      {onRemove && <HomeRemove name={panel.title} onRemove={onRemove} />}
+    </div>
   )
 }

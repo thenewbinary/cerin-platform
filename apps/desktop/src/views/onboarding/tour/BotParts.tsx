@@ -107,7 +107,7 @@ export function Face({
   return (
     <span className="relative size-8 shrink-0">
       <img
-        src="/bot-avatars/09-frida.svg"
+        src="/bot-avatars/34-assistant.png"
         alt=""
         className="size-8 rounded-full bg-surface-sunken object-contain"
       />

@@ -30,27 +30,18 @@ export async function pickAgent(page: Page, label: string, provider = 'Claude Co
   await pickInRow(page, label, new RegExp(`^${label}.*${provider}`))
 }
 
-/** Hovers a computer's row, then takes the runtime by key without pressing its action chips. */
+/** Activates a runtime inside `row`'s inline computer group by key without pressing its action chips. */
 export async function pickInRow(page: Page, row: string, item: RegExp) {
-  // Offline rows have no submenu until their computer comes back.
-  const trigger = page
-    .getByRole('menu')
-    .getByRole('menuitem')
-    .filter({ hasText: row })
-    .and(page.locator('[aria-haspopup="menu"]'))
-    .first()
-
-  const runtime = page
-    .locator('[role="menu"][data-nested][data-open]')
+  const group = page.getByRole('menu').getByRole('group', { name: row }).first()
+  const runtime = group
     .getByRole('menuitem', { name: item })
     .last()
     .and(page.locator(':not([data-disabled]):not([aria-disabled="true"])'))
 
-  // The menu opens upward, so a computer that joins while it is open slides another row under
-  // the pointer and opens that row's submenu instead: hover again until the menu takes the key.
-  // Once the key is sent, never replay it: taking the runtime replaces the trigger.
+  // A computer that joins while the menu is open can shift rows, so retry focus until the
+  // runtime item is enabled and takes Enter.
   await until(`${row}'s runtime to take the key`, async () => {
-    await trigger.hover()
+    await runtime.scrollIntoViewIfNeeded({ timeout: 2_000 })
     await runtime.focus({ timeout: 2_000 })
     await page.keyboard.press('Enter')
 

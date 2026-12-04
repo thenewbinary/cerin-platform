@@ -31,7 +31,7 @@ export async function createStarterBot({
   teamId: string
   runtime: StarterRuntime
   name: string
-  /** A face's name, e.g. "14-napoleon". */
+  /** A face's name, e.g. "38-sales". */
   avatar: string
   picks: readonly TourTool[]
   /** The working style picked; absent for a standard Bot. */
@@ -83,7 +83,7 @@ async function importStarterBot(
   return { sessionId: bot.sessionId, privateChatId: bot.privateChatId }
 }
 
-/** "09-frida" is Frida; "22-lady-with-an-ermine" is Lady with an Ermine. */
+/** "38-sales" is Sales; "52-partnerships" is Partnerships. */
 export function defaultBotName(face: string): string {
   const small = new Set(['of', 'the', 'with', 'an', 'a'])
 

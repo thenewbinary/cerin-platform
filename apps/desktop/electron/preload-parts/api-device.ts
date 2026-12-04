@@ -154,5 +154,9 @@ export const deviceApi = {
     ipcRenderer.invoke('box:usageHistory', teamId, range),
   boxBillingPage: (teamId: string, vcpus?: number) =>
     ipcRenderer.invoke('box:billingPage', teamId, vcpus),
+  boxBillingCreditsPage: (
+    teamId: string,
+    pack: 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500',
+  ) => ipcRenderer.invoke('box:billingCreditsPage', teamId, pack),
   boxBillingSummary: (teamId: string) => ipcRenderer.invoke('box:billingSummary', teamId),
 }

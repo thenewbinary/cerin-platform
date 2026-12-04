@@ -376,7 +376,6 @@ test('search results never claim an empty answer while the search is still on it
     return createElement(BusinessResults, {
       teamId: 'team-1',
       results,
-      scope: 'all',
       pending: false,
       hidden: () => false,
       onOpen: () => {},
@@ -389,7 +388,11 @@ test('search results never claim an empty answer while the search is still on it
     release(catalogPage([entry({ toolkit: 'xero', displayName: 'Xero' })], { scope: 'all' })),
   )
   await view.settle()
-  assert.match(view.container.textContent ?? '', /All integrations/)
+  // Results file into the catalog's own sections, never a separate list of their own.
+  assert.deepEqual(
+    [...view.container.querySelectorAll('h2')].map((h) => h.textContent),
+    ['Accounting'],
+  )
   assert.match(view.container.textContent ?? '', /Xero/)
   await view.unmount()
 })
@@ -847,5 +850,68 @@ test('the Tools disclosure keeps focus while it loads, opens and pages', async (
   await act(async () => disclosure.click())
   assert.equal(disclosure.getAttribute('aria-expanded'), 'false')
   assert.equal(dom.document.activeElement, disclosure)
+  await view.unmount()
+})
+
+test('business services share one catalog with Cerin connectors, section by section', async () => {
+  reset()
+  readCatalog = () =>
+    Promise.resolve(
+      catalogPage(
+        [
+          entry({ toolkit: 'todoist', displayName: 'Todoist', group: 'productivity' }),
+          entry({ toolkit: 'dropbox', displayName: 'Dropbox', group: 'files' }),
+          entry({ toolkit: 'stripe', displayName: 'Stripe', group: 'finance' }),
+        ],
+        {
+          groups: [
+            { id: 'productivity', count: 1 },
+            { id: 'files', count: 1 },
+            { id: 'finance', count: 1 },
+          ],
+        },
+      ),
+    )
+  const view = await mount(
+    createElement(IntegrationCatalog, {
+      teamId: 'team-1',
+      rows: [],
+      visibleRows: [],
+      githubInstallations: [],
+      loading: false,
+      filter: '',
+      onFilterChange: () => {},
+      onAdd: () => {},
+      onOpen: () => {},
+      onOpenSettingsSection: () => {},
+    }),
+  )
+
+  await view.settle()
+  const sections = [...view.container.querySelectorAll('section')].map((section) => ({
+    title: section.querySelector('h2')?.textContent,
+    rows: [...section.querySelectorAll('[data-service-row]')].map((row) =>
+      row.getAttribute('data-service-row'),
+    ),
+  }))
+  const titles = sections.map((section) => section.title)
+  const of = (title: string) => sections.find((section) => section.title === title)?.rows ?? []
+
+  // A business group covering a Cerin category joins its heading; no second heading for it.
+  assert.ok(of('Projects & tasks').includes('linear'))
+  assert.ok(of('Projects & tasks').includes('composio:todoist'))
+  assert.ok(of('Docs & knowledge').includes('notion'))
+  assert.ok(of('Docs & knowledge').includes('composio:dropbox'))
+  assert.ok(!titles.includes('Productivity'))
+  assert.ok(!titles.includes('Files & storage'))
+  // One grid per section: Cerin rows first, the business rows beside them.
+  const grid = [...view.container.querySelectorAll('section')]
+    .find((section) => section.querySelector('h2')?.textContent === 'Projects & tasks')
+    ?.querySelectorAll('.grid')
+
+  assert.equal(grid?.length, 1)
+  // Business-only groups sit with the everyday categories, before the engineering ones.
+  assert.ok(titles.indexOf('Finance & payments') > titles.indexOf('Design'))
+  assert.ok(titles.indexOf('Finance & payments') < titles.indexOf('Code'))
   await view.unmount()
 })

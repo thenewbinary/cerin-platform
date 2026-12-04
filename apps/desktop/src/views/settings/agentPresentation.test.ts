@@ -4,6 +4,8 @@ import { test } from 'node:test'
 import {
   agentDisplayName,
   agentName,
+  agentProviderLabel,
+  isCerinAi,
   agentOffline,
   agentRunsOn,
   localRemovalId,
@@ -380,4 +382,45 @@ test('each Claude Code, Codex or OpenCode on this computer, an added one too, ha
   // Another computer's runtime keeps its provider there.
   assert.equal(ownCliProvider(local('local_owner_box', 'box', true), here), undefined)
   assert.equal(ownCliProvider(teamAgent('managed'), here), undefined)
+})
+
+test('OpenCode on a Cerin Box goes by Cerin AI until a person names it', () => {
+  const box = {
+    kind: 'local',
+    provider: 'opencode',
+    label: 'OpenCode in New CPU',
+    local: {
+      ownerUserId: 'u',
+      deviceId: 'box',
+      deviceLabel: 'New CPU',
+      signedIn: true,
+      agentLabel: 'OpenCode',
+      box: { provider: 'fly' },
+    },
+  } as RuntimeInstance
+  const laptop = { ...box, local: { ...box.local, box: undefined } } as RuntimeInstance
+  const named = { ...box, local: { ...box.local, agentLabel: 'Researcher' } } as RuntimeInstance
+
+  assert.equal(isCerinAi(box), true)
+  assert.equal(agentDisplayName(box), 'Cerin AI')
+  assert.equal(agentProviderLabel(box), 'Cerin AI')
+  assert.equal(agentDisplayName(named), 'Researcher')
+  // Two OpenCode accounts on one Box keep the account that tells them apart.
+  const accounts = ['a@example.com', 'b@example.com'].map(
+    (account) =>
+      ({
+        ...box,
+        local: { ...box.local, accountLabel: `OpenCode · ${account}` },
+      }) as RuntimeInstance,
+  )
+
+  assert.deepEqual(accounts.map(agentDisplayName), [
+    'Cerin AI · a@example.com',
+    'Cerin AI · b@example.com',
+  ])
+  // OpenCode on a person's own computer runs their own provider.
+  assert.equal(isCerinAi(laptop), false)
+  assert.equal(agentDisplayName(laptop), 'OpenCode')
+  assert.equal(agentProviderLabel(laptop), 'OpenCode')
+  assert.equal(isCerinAi({ ...box, provider: 'codex' }), false)
 })

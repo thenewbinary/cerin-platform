@@ -70,6 +70,11 @@ test('a paused Box is not offline: the send resumes it, so nothing stops the mes
   assert.equal(selectedAgentReachability(paused), null)
   assert.equal(runtimeControlSendBlock(paused), null)
   assert.equal(shouldSwitchAgent(paused), false)
+  // A Fly Cerin Box resumes on send the same way.
+  const flyPaused = control({ online: false, signedIn: false, box: { provider: 'fly' } })
+
+  assert.equal(selectedAgentReachability(flyPaused), null)
+  assert.equal(runtimeControlSendBlock(flyPaused), null)
   // A managed runtime's pod is a Box the send cannot bring back, so it stays offline.
   const pod = control({ online: false, signedIn: false, box: { provider: 'k8s' } })
 

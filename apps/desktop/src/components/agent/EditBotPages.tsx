@@ -1,19 +1,24 @@
 import { AlarmClock } from 'lucide-react'
 import { useState } from 'react'
 
+import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { t } from '../../i18n'
 import { botAvatarBackgroundColor } from '../../lib/botAvatarBackgrounds'
 import { Field } from '../../views/settings/shared'
 import { inputClasses } from '../../views/settings/styles'
 
 import { AgentAvatarGrid } from './AgentAvatarGrid'
+import { useBotRuntimeControl } from '../channels/useBotRuntimeControl'
+
 import { AvatarBackgroundPicker } from './AvatarBackgroundPicker'
 import { BotAvatarImage } from './BotAvatarImage'
+import { RuntimeSelector } from './panel/RuntimeSelector'
 import { TriggerRow } from './summary/TriggerRow'
 import { useTriggers } from './summary/useTriggers'
 
 import type { BotAvatarBackground } from '../../lib/botAvatarBackgrounds'
 import type { BotAvatarFile } from '../../lib/botAvatars'
+import type { UserInfo } from '../../types'
 import type { ReactNode } from 'react'
 
 /** A Field for a group of controls: a label element would hand its clicks to the first one. */
@@ -27,8 +32,43 @@ function Group({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-/** The Bot's name and face. A Bot wearing a photo has no character picked, so no tint either. */
+const noop = () => {}
+
+/** Where the Bot runs. A pick moves it at once, through the same confirmations as its details. */
+function BotRuntimeField({
+  teamId,
+  sessionId,
+  name,
+  user,
+}: {
+  teamId: string
+  sessionId: string
+  name: string
+  user: UserInfo
+}) {
+  const runtime = useBotRuntimeControl(teamId, sessionId, true, user, noop)
+
+  return (
+    <Group
+      label={t('Runtime')}
+      hint={t('Picking another runtime moves {name} there right away.', { name })}
+    >
+      <div className="rounded-lg border border-line-control p-1">
+        {runtime ? (
+          <RuntimeSelector {...runtime} asRow />
+        ) : (
+          <p className="px-2 py-1.5 text-xs text-tertiary">{t('Loading runtimes…')}</p>
+        )}
+      </div>
+    </Group>
+  )
+}
+
+/** The Bot's name, face and runtime. A Bot wearing a photo has no character picked, so no tint. */
 export function GeneralPage({
+  teamId,
+  sessionId,
+  savedName,
   name,
   onNameChange,
   avatar,
@@ -37,6 +77,10 @@ export function GeneralPage({
   onBackgroundChange,
   photo,
 }: {
+  teamId: string
+  sessionId: string
+  /** The saved name, for the runtime hint: the field may hold an unsaved edit. */
+  savedName: string
   name: string
   onNameChange: (name: string) => void
   avatar?: BotAvatarFile
@@ -45,6 +89,7 @@ export function GeneralPage({
   onBackgroundChange: (background: BotAvatarBackground) => void
   photo?: string
 }) {
+  const user = useCurrentUser()
   const [preview, setPreview] = useState<BotAvatarFile | null>(null)
   const shown = preview ?? avatar
   const tint = botAvatarBackgroundColor(background)
@@ -90,6 +135,9 @@ export function GeneralPage({
         <Group label={t('Background')}>
           <AvatarBackgroundPicker value={background} onChange={onBackgroundChange} start />
         </Group>
+      )}
+      {user && (
+        <BotRuntimeField teamId={teamId} sessionId={sessionId} name={savedName} user={user} />
       )}
     </>
   )

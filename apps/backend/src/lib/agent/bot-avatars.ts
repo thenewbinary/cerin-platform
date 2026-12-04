@@ -36,6 +36,29 @@ export const BOT_AVATARS = [
   '33-product',
   '34-assistant',
   '35-research',
+  '36-engineering',
+  '37-design',
+  '38-sales',
+  '39-support',
+  '40-legal',
+  '41-growth',
+  '42-data',
+  '43-security',
+  '44-people',
+  '45-content',
+  '46-strategy',
+  '47-devops',
+  '48-qa',
+  '49-mobile',
+  '50-founder',
+  '51-accounting',
+  '52-partnerships',
+  '53-community',
+  '54-video',
+  '55-brand',
+  '56-analytics',
+  '57-supply',
+  '58-comms',
 ] as const
 
 export type BotAvatar = (typeof BOT_AVATARS)[number]
@@ -56,8 +79,8 @@ export const BOT_AVATAR_BACKGROUNDS = [
 
 export type BotAvatarBackground = (typeof BOT_AVATAR_BACKGROUNDS)[number]
 
-/** Only the first 28 are derived from an id, so appending a face changes no one's. */
-const DERIVED_COUNT = 28
+/** The 29 current Cerin role sprites, matching `apps/desktop/src/lib/botAvatars.ts`. */
+const DERIVED_AVATARS = BOT_AVATARS.slice(29)
 
 /** The face clients show for a conversation with no `avatar` (FNV-1a of the id). */
 export function derivedAvatar(sessionId: string): BotAvatar {
@@ -65,5 +88,5 @@ export function derivedAvatar(sessionId: string): BotAvatar {
 
   for (const char of sessionId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0
 
-  return BOT_AVATARS[hash % DERIVED_COUNT] ?? BOT_AVATARS[0]
+  return DERIVED_AVATARS[hash % DERIVED_AVATARS.length] ?? '30-ops'
 }

@@ -1,11 +1,14 @@
 import { ArrowUpRight, ChartNoAxesCombined } from 'lucide-react'
+import { useState } from 'react'
 
+import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
+import { toast } from '../../components/ui/toast.ts'
 import { t } from '../../i18n/index.ts'
 
 import { HomePanel, HomeValue } from './businessHomeCards.tsx'
 import { homeBusinessPanels } from './businessHomeModel.ts'
 
-import type { HomePeriod } from './businessHomeModel.ts'
+import type { HomeBusinessPanel, HomePeriod } from './businessHomeModel.ts'
 import type { useBusinessHome } from './useBusinessHome.ts'
 import type { DashboardViewRange } from '../../dashboards/schema.ts'
 
@@ -36,6 +39,17 @@ export function HomeBusiness({
   const open = (dashboard: { id: string; name: string }) => () =>
     onOpenDashboard(dashboard.id, dashboard.name, range)
   const hidden = charts.length - CHARTS
+  const [toRemove, setToRemove] = useState<HomeBusinessPanel | null>(null)
+  const askRemove = (item: HomeBusinessPanel) =>
+    item.canEdit ? () => setToRemove(item) : undefined
+  const remove = async (item: HomeBusinessPanel) => {
+    try {
+      await feed.removePanel.mutateAsync({ dashboardId: item.dashboard.id, panelId: item.panel.id })
+    } catch (err) {
+      toast.apiError(t('Could not delete panel'), err)
+      throw err
+    }
+  }
 
   return (
     <section className="business-home-business" aria-label={t('Business trends')}>
@@ -58,14 +72,24 @@ export function HomeBusiness({
       {charts.length > 0 && (
         <div className="business-home-charts">
           {charts.slice(0, CHARTS).map((item) => (
-            <HomePanel key={item.panel.id} item={item} onOpen={open(item.dashboard)} />
+            <HomePanel
+              key={item.panel.id}
+              item={item}
+              onOpen={open(item.dashboard)}
+              onRemove={askRemove(item)}
+            />
           ))}
         </div>
       )}
       {values.length > 0 && (
         <div className="business-home-values">
           {values.slice(0, VALUES).map((item) => (
-            <HomeValue key={item.panel.id} item={item} onOpen={open(item.dashboard)} />
+            <HomeValue
+              key={item.panel.id}
+              item={item}
+              onOpen={open(item.dashboard)}
+              onRemove={askRemove(item)}
+            />
           ))}
         </div>
       )}
@@ -103,6 +127,21 @@ export function HomeBusiness({
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={toRemove !== null}
+        title={t('Remove panel?')}
+        description={
+          toRemove
+            ? t('"{title}" and its snapshots and alert will be permanently deleted.', {
+                title: toRemove.panel.title,
+              })
+            : ''
+        }
+        confirmLabel={t('Remove panel')}
+        destructive
+        onConfirm={() => (toRemove ? remove(toRemove) : undefined)}
+        onClose={() => setToRemove(null)}
+      />
     </section>
   )
 }
