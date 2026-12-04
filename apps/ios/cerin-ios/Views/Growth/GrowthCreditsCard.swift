@@ -73,6 +73,7 @@ struct GrowthOverviewView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     var onLaunchPrompt: ((String) -> Void)? = nil
+    var onAutoStartPrompt: ((String) -> Void)? = nil
     @State private var awaitingBillingReturn = false
 
     private var hasBilling: Bool {
@@ -168,12 +169,12 @@ struct GrowthOverviewView: View {
             if let onLaunchPrompt {
                 Section("Shortcuts") {
                     NavigationLink {
-                        BrandKitView(onLaunchPrompt: onLaunchPrompt)
+                        BrandKitView(onLaunchPrompt: onLaunchPrompt, onAutoStartPrompt: onAutoStartPrompt)
                     } label: {
                         Label { Text("Brand Kit & Business Context") } icon: { LucideIcon("sparkles") }
                     }
                     NavigationLink {
-                        SocialStudioView(onLaunchPrompt: onLaunchPrompt)
+                        SocialStudioView(onLaunchPrompt: onLaunchPrompt, onAutoStartPrompt: onAutoStartPrompt)
                     } label: {
                         HStack {
                             Label { Text("Social Studio") } icon: { LucideIcon("panels-top-left") }
@@ -381,8 +382,7 @@ struct GrowthOverviewView: View {
                             }
                         }
                         .font(.caption.weight(.semibold))
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.heading)
+                        .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 32))
                         .disabled(growth.openingBilling)
                     }
                 }

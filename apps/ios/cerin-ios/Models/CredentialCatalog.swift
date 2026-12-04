@@ -69,8 +69,8 @@ struct CredentialCatalog: Equatable, Sendable {
         .init(optionsKey: "vantaIntegrations", selectionKey: "vantaIntegrationIds", title: "Vanta", logo: "logo-vanta", idKey: "integrationId", labelKeys: ["label"], detailKeys: []),
         .init(optionsKey: "secureframeIntegrations", selectionKey: "secureframeIntegrationIds", title: "Secureframe", logo: "logo-secureframe", idKey: "integrationId", labelKeys: ["label"], detailKeys: ["region"]),
         .init(optionsKey: "resendIntegrations", selectionKey: "resendIntegrationIds", title: "Resend", logo: "logo-resend", idKey: "integrationId", labelKeys: ["label"], detailKeys: ["permission"]),
-        // The member's own GitHub / Linear, where the team has no binding of it; its id is the provider.
-        .init(optionsKey: "personalCredentials", selectionKey: "personalCredentialIds", title: "Personal Credentials", logo: "logo-github", idKey: "provider", labelKeys: ["login"], detailKeys: ["provider"]),
+        // The member's own personal integrations; its id is the provider.
+        .init(optionsKey: "personalCredentials", selectionKey: "personalCredentialIds", title: "Personal Credentials", logo: "", idKey: "provider", labelKeys: ["login", "name"], detailKeys: ["provider"], symbol: "person.badge.key"),
         .init(optionsKey: "githubInstallations", selectionKey: "githubInstallationIds", title: "GitHub", logo: "logo-github", idKey: "installationId", labelKeys: ["accountLogin"], detailKeys: ["accountType"]),
         .init(optionsKey: "gitlabBindings", selectionKey: "gitlabBindingIds", title: "GitLab", logo: "logo-gitlab", idKey: "bindingId", labelKeys: ["username"], detailKeys: ["hostUrl"]),
         .init(optionsKey: "grafanaInstances", selectionKey: "grafanaInstanceIds", title: "Grafana", logo: "logo-grafana", idKey: "instanceId", labelKeys: ["name"], detailKeys: ["grafanaUrl"]),
@@ -91,6 +91,14 @@ struct CredentialCatalog: Equatable, Sendable {
             let rows = json[provider.optionsKey]?.arrayValue ?? []
             let items = rows.compactMap { row -> Item? in
                 guard let id = row[provider.idKey]?.stringValue else { return nil }
+                if provider.optionsKey == "personalCredentials" {
+                    let login = row["login"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let displayProvider = Self.personalProviderName(provider: id, name: row["name"]?.stringValue)
+                    if let login, !login.isEmpty {
+                        return Item(provider: provider, id: id, label: login, detail: displayProvider)
+                    }
+                    return Item(provider: provider, id: id, label: displayProvider, detail: nil)
+                }
                 let label = provider.labelKeys.lazy.compactMap { row[$0]?.stringValue }.first(where: { !$0.isEmpty }) ?? id
                 let detail = provider.detailKeys.lazy.compactMap { row[$0]?.stringValue }.first(where: { !$0.isEmpty && $0 != label })
                 guard provider.optionsKey == "devices" else { return Item(provider: provider, id: id, label: label, detail: detail) }
@@ -137,6 +145,34 @@ struct CredentialCatalog: Equatable, Sendable {
             }
             return items.isEmpty ? nil : (section.provider, items)
         })
+    }
+
+    static func personalProviderName(provider: String, name: String?) -> String {
+        switch provider.lowercased() {
+        case "github": return "GitHub"
+        case "linear": return "Linear"
+        case "gmail": return "Gmail"
+        case "google-drive": return "Google Drive"
+        case "google-calendar": return "Google Calendar"
+        default: break
+        }
+        if let cleanName = name?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !cleanName.isEmpty,
+           !cleanName.lowercased().contains("composio") {
+            return cleanName
+        }
+        var slug = provider.trimmingCharacters(in: .whitespacesAndNewlines)
+        if slug.lowercased().hasPrefix("composio:") {
+            slug = String(slug.dropFirst("composio:".count))
+        }
+        for suffix in ["_mcp", "-mcp"] where slug.lowercased().hasSuffix(suffix) {
+            slug = String(slug.dropLast(suffix.count))
+        }
+        let words = slug
+            .components(separatedBy: CharacterSet(charactersIn: "_-/ "))
+            .filter { !$0.isEmpty }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }
+        return words.isEmpty ? "Personal account" : words.joined(separator: " ")
     }
 
     static func platformName(_ platform: String) -> String {

@@ -253,7 +253,7 @@ struct DockPanel: View {
             dock = try await session.dock()
             loadError = nil
         } catch {
-            if dock == nil, !Task.isCancelled { loadError = error.localizedDescription }
+            if dock == nil, !Task.isCancelled { loadError = Self.friendlyDockError(error) }
         }
         self.favorites = await favorites ?? self.favorites
         if let connectors, connectors.inventory == nil { await connectors.load(teamId: session.teamId) }
@@ -294,7 +294,7 @@ struct DockPanel: View {
             notice = String(localized: "\(title) isn't on iPhone yet. It's open on your Mac.")
             await load()
         } catch {
-            problem = error.localizedDescription
+            problem = Self.friendlyDockError(error)
         }
     }
 
@@ -304,9 +304,21 @@ struct DockPanel: View {
         do {
             try await session.closeDockTab(tab.id)
         } catch {
-            problem = error.localizedDescription
+            problem = Self.friendlyDockError(error)
             await load()
         }
+    }
+
+    /// Turns raw multi-device UUID errors into a clean prompt naming the connected computers.
+    private static func friendlyDockError(_ error: Error) -> String {
+        let raw = error.localizedDescription
+        guard raw.contains("Multiple devices are available") else { return raw }
+        let names = DockDestination.parseMultiDeviceNames(from: raw)
+        if !names.isEmpty {
+            let list = names.joined(separator: ", ")
+            return String(localized: "Multiple computers are connected (\(list)). Choose a single computer in Computers for this chat to mirror its Dock.")
+        }
+        return String(localized: "Multiple computers are connected. Choose a single computer in Computers for this chat to mirror its Dock.")
     }
 }
 

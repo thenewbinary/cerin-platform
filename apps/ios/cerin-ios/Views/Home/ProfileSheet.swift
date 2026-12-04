@@ -14,6 +14,8 @@ struct ProfileSheet: View {
     var openTwoFactor = false
     /// Opens a prefilled task composer with a Growth Bot or Social Studio handoff prompt.
     var onLaunchPrompt: ((String) -> Void)? = nil
+    /// Starts a hands-off Bot conversation immediately (e.g. Brand Kit 1-URL setup).
+    var onAutoStartPrompt: ((String) -> Void)? = nil
     private var currentUser: CerinUser { session.user ?? user }
     @AppStorage(BotAvatars.enabledKey, store: BotAvatars.defaults) private var botAvatars = true
     @AppStorage(Analytics.sendUsageDataKey, store: Analytics.defaults) private var sendUsageData = true
@@ -43,7 +45,7 @@ struct ProfileSheet: View {
                 if store != nil, let growth {
                     Section("Plans & Billing") {
                         NavigationLink {
-                            GrowthOverviewView(onLaunchPrompt: onLaunchPrompt)
+                            GrowthOverviewView(onLaunchPrompt: onLaunchPrompt, onAutoStartPrompt: onAutoStartPrompt)
                                 .environment(growth)
                         } label: {
                             GrowthCreditsSummaryRow()
@@ -54,7 +56,7 @@ struct ProfileSheet: View {
 
                     Section("Growth & Workspace") {
                         NavigationLink {
-                            BrandKitView(onLaunchPrompt: onLaunchPrompt)
+                            BrandKitView(onLaunchPrompt: onLaunchPrompt, onAutoStartPrompt: onAutoStartPrompt)
                                 .environment(growth)
                         } label: {
                             HStack {
@@ -70,7 +72,10 @@ struct ProfileSheet: View {
                         }
 
                         NavigationLink {
-                            SocialStudioView(onLaunchPrompt: { prompt in onLaunchPrompt?(prompt) })
+                            SocialStudioView(
+                                onLaunchPrompt: { prompt in onLaunchPrompt?(prompt) },
+                                onAutoStartPrompt: onAutoStartPrompt
+                            )
                                 .environment(growth)
                         } label: {
                             HStack {

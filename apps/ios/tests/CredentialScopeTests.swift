@@ -213,5 +213,26 @@ enum CredentialScopeTests {
         let none = CredentialSelection(json: JSONValue.parse(#"{"githubInstallationIds":[]}"#)!)
         precondition(!github.contains(where: none.reaching(team).contains))
         precondition(CredentialSelection().reaching(team) == CredentialSelection())
+        personalCredentialsHideInternalProviderPrefixes()
+    }
+
+    private static func personalCredentialsHideInternalProviderPrefixes() {
+        let catalog = CredentialCatalog(json: JSONValue.parse(#"""
+        {
+          "personalCredentials": [
+            {"provider": "gmail", "login": "labs@cerin.ai"},
+            {"provider": "google-calendar", "login": "labs@cerin.ai"},
+            {"provider": "composio:mercury_mcp", "login": null},
+            {"provider": "composio:quickbooks", "login": "books@acme.com", "name": "QuickBooks"}
+          ]
+        }
+        """#)!)
+        let items = catalog.allItems
+        precondition(items.count == 4)
+        precondition(items[0].label == "labs@cerin.ai" && items[0].detail == "Gmail")
+        precondition(items[1].label == "labs@cerin.ai" && items[1].detail == "Google Calendar")
+        precondition(items[2].id == "composio:mercury_mcp" && items[2].label == "Mercury" && items[2].detail == nil)
+        precondition(!items[2].label.lowercased().contains("composio"))
+        precondition(items[3].id == "composio:quickbooks" && items[3].label == "books@acme.com" && items[3].detail == "QuickBooks")
     }
 }

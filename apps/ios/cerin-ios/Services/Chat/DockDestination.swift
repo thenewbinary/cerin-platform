@@ -126,6 +126,36 @@ enum DockDestination: Equatable, Hashable, Sendable {
         search.queryItems = [URLQueryItem(name: "q", value: text)]
         return search.url
     }
+
+    /// Extracts human computer labels from the backend's `Multiple devices are available; pass device=<id>, one of: ...` message,
+    /// preserving nested parentheses and commas inside device labels (e.g. `MacBook Pro (Work)`).
+    static func parseMultiDeviceNames(from raw: String) -> [String] {
+        guard raw.contains("Multiple devices are available"),
+              let range = raw.range(of: "one of: ") else { return [] }
+        var list = String(raw[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if list.hasSuffix(".") { list.removeLast() }
+        var entries: [String] = []
+        var current = ""
+        var depth = 0
+        for ch in list {
+            if ch == "(" { depth += 1 }
+            else if ch == ")" && depth > 0 { depth -= 1 }
+            if ch == "," && depth == 0 {
+                entries.append(current)
+                current = ""
+            } else {
+                current.append(ch)
+            }
+        }
+        if !current.isEmpty { entries.append(current) }
+        return entries.compactMap { entry in
+            let trimmed = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let open = trimmed.firstIndex(of: "("), trimmed.hasSuffix(")") else { return nil }
+            let label = trimmed[trimmed.index(after: open)..<trimmed.index(before: trimmed.endIndex)]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return label.isEmpty ? nil : label
+        }
+    }
 }
 
 /// The Mac's New Tab "Workspace" group, mirrored: Terminal is two destinations there too.

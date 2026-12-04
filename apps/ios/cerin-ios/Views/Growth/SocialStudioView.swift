@@ -5,6 +5,7 @@ import SwiftUI
 struct SocialStudioView: View {
     @Environment(GrowthStore.self) private var growth
     var onLaunchPrompt: (String) -> Void
+    var onAutoStartPrompt: ((String) -> Void)? = nil
     /// When presented as the top-level Studio tab, show quick links to Brand Kit & Credits.
     var embeddedInTab = false
 
@@ -21,6 +22,7 @@ struct SocialStudioView: View {
     @State private var showBrandKit = false
     @State private var showCredits = false
     @State private var pendingPrompt: String?
+    @State private var pendingAutoStart = false
     @State private var feedbackBanner: String?
 
     var body: some View {
@@ -102,10 +104,18 @@ struct SocialStudioView: View {
         }
         .sheet(isPresented: $showBrandKit, onDismiss: flushPendingPrompt) {
             NavigationStack {
-                BrandKitView(onLaunchPrompt: { prompt in
-                    pendingPrompt = prompt
-                    showBrandKit = false
-                })
+                BrandKitView(
+                    onLaunchPrompt: { prompt in
+                        pendingPrompt = prompt
+                        pendingAutoStart = false
+                        showBrandKit = false
+                    },
+                    onAutoStartPrompt: { prompt in
+                        pendingPrompt = prompt
+                        pendingAutoStart = true
+                        showBrandKit = false
+                    }
+                )
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button { showBrandKit = false } label: { LucideIcon("x") }
@@ -117,10 +127,18 @@ struct SocialStudioView: View {
         }
         .sheet(isPresented: $showCredits, onDismiss: flushPendingPrompt) {
             NavigationStack {
-                GrowthOverviewView(onLaunchPrompt: { prompt in
-                    pendingPrompt = prompt
-                    showCredits = false
-                })
+                GrowthOverviewView(
+                    onLaunchPrompt: { prompt in
+                        pendingPrompt = prompt
+                        pendingAutoStart = false
+                        showCredits = false
+                    },
+                    onAutoStartPrompt: { prompt in
+                        pendingPrompt = prompt
+                        pendingAutoStart = true
+                        showCredits = false
+                    }
+                )
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button { showCredits = false } label: { LucideIcon("x") }
@@ -254,8 +272,7 @@ struct SocialStudioView: View {
             Spacer()
             Button("Set up") { showBrandKit = true }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.heading)
+                .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 32))
         }
         .padding(14)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
@@ -337,12 +354,12 @@ struct SocialStudioView: View {
                 .multilineTextAlignment(.center)
             HStack(spacing: 10) {
                 Button("New post") { showNewPost = true }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.heading)
+                    .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 40))
                 Button("Launch Growth Bot") {
                     onLaunchPrompt(GrowthPromptBuilder.defaultGrowthBotMissionPrompt(context: growth.businessContext))
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.regular)
             }
         }
         .padding(.vertical, 36)
@@ -448,8 +465,7 @@ struct SocialStudioView: View {
                     Text(growth.creatingSocialDashboard ? "Creating…" : "Create Social Command Center")
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.heading)
+            .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 42))
             .disabled(growth.creatingSocialDashboard)
         }
         .padding(.vertical, 36)
@@ -466,8 +482,14 @@ struct SocialStudioView: View {
 
     private func flushPendingPrompt() {
         guard let prompt = pendingPrompt else { return }
+        let autoStart = pendingAutoStart
         pendingPrompt = nil
-        onLaunchPrompt(prompt)
+        pendingAutoStart = false
+        if autoStart, let onAutoStartPrompt {
+            onAutoStartPrompt(prompt)
+        } else {
+            onLaunchPrompt(prompt)
+        }
     }
 
     private func quickApprove(_ post: SocialPost) {
@@ -629,8 +651,7 @@ private struct SocialPostCard: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 34)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.heading)
+                        .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 34))
                         .disabled(busy)
                     }
 
@@ -800,8 +821,7 @@ private struct SocialPostDetailSheet: View {
                                 }
                                 .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Theme.heading)
+                            .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 42))
                             .disabled(busy)
                         }
 

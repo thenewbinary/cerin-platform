@@ -1282,6 +1282,34 @@ enum GrowthPromptBuilder {
         Read our workspace Business Context and Brand Kit first, research top-performing hooks and competitor formats in our niche, and draft 5 on-brand social posts into our Social Studio content queue for human sign-off. Never publish anything without explicit human approval.
         """
     }
+
+    /// Deep, hands-off Brand Kit scan prompt: instructs a Cerin Bot to open the live website
+    /// in its browser, inspect rendered typography/colors/logo/copy/pricing/competitors (like
+    /// Open Design), and save the complete Brand Kit via PATCH /business-context.
+    static func brandKitDeepScanPrompt(url: String, companyName: String? = nil, dashboardId: String? = nil) -> String {
+        let target = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let brand = companyName?.trimmedNilIfEmpty ?? target
+        let dashboardStep = dashboardId.map {
+            "4. Keep our Social Command Center (\($0)) updated once the Brand Kit is saved."
+        } ?? "4. Confirm everything you captured in a concise summary so I don't have to fill out any forms."
+        return """
+        Set up our Brand Kit and Business Context hands-off from \(target) for \(brand).
+        Do NOT stop at link-preview metadata: open \(target) in your browser and visually inspect the live rendered site (homepage plus key product, pricing, and about pages) the same way a design audit works.
+        1. Extract the real rendered color palette (exact hex values for primary, secondary, accent, background, and text), actual web fonts (heading and body), clean logo URLs, and visual style direction.
+        2. Capture our positioning, tagline, business overview, ideal customer profile (audience, pain points, buying triggers), products/pricing, tone of voice (do say / never say), social handles, and key competitors directly from the rendered pages.
+        3. Save the full result back to our team's shared Brand Kit via PATCH /teams/$TEAM_ID/business-context (merging cleanly without losing any founder-authored fields).
+        \(dashboardStep)
+        """
+    }
+
+    /// Strips internal vendor/tool names from server-generated prompts before displaying or sending.
+    static func sanitizeInternalToolNames(_ text: String) -> String {
+        var cleaned = text
+        for token in [" (ScrapeCreators)", " (Composio)", " (Treg)", " (Phonic)"] {
+            cleaned = cleaned.replacingOccurrences(of: token, with: "", options: .caseInsensitive)
+        }
+        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 // MARK: - Helpers

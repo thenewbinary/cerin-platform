@@ -2561,6 +2561,7 @@
       }
     },
     "1-URL Quick Bootstrap" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7661,6 +7662,7 @@
       }
     },
     "Bootstrap complete." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7707,6 +7709,7 @@
       }
     },
     "Bootstrapping…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8120,6 +8123,52 @@
         }
       }
     },
+    "Brand Board" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tablero de marca"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papan Merek"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブランドボード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜드 보드"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บอร์ดแบรนด์"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌看板"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌看板"
+          }
+        }
+      }
+    },
     "Brand Kit" : {
       "localizations" : {
         "es" : {
@@ -8259,6 +8308,7 @@
       }
     },
     "Brand Kit ready" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8300,6 +8350,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "品牌套件已就緒"
+          }
+        }
+      }
+    },
+    "Brand Kit ready." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit de marca listo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit Merek siap."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブランドキットの準備ができました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜드 키트가 준비되었습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ชุดแบรนด์พร้อมแล้ว"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌套件已就绪。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌套件已就緒。"
+          }
+        }
+      }
+    },
+    "Brand Kit seeded" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit de marca iniciado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit Merek telah diisi awal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブランドキットを初期設定しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜드 키트 초기 설정됨"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ตั้งค่าเริ่มต้นชุดแบรนด์แล้ว"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌套件已初始化"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌套件已初始化"
           }
         }
       }
@@ -8351,6 +8493,7 @@
       }
     },
     "Brand board" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8438,6 +8581,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "把你的 AI 訂閱帶到同一張桌子上，\n和 Bot 一起工作。"
+          }
+        }
+      }
+    },
+    "Business context" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contexto de negocio"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konteks bisnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビジネスコンテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비즈니스 컨텍스트"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บริบทธุรกิจ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "业务上下文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "業務內容"
           }
         }
       }
@@ -17954,6 +18143,52 @@
         }
       }
     },
+    "Created your Social Command Center and saved initial website metadata." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se creó tu Centro de control social y se guardaron los metadatos iniciales del sitio."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pusat Komando Sosial dibuat dan metadata awal situs web disimpan."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソーシャルコマンドセンターを作成し、サイトの初期メタデータを保存しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "소셜 커맨드 센터를 만들고 초기 웹사이트 메타데이터를 저장했습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "สร้างศูนย์ควบคุมโซเชียลและบันทึกข้อมูลเมตาเริ่มต้นของเว็บไซต์แล้ว"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已创建社交指挥中心并保存初始网站元数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已建立社交指揮中心並儲存初始網站中繼資料。"
+          }
+        }
+      }
+    },
     "Creating your Box…" : {
       "localizations" : {
         "es" : {
@@ -18456,6 +18691,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "深度推理和複雜工作"
+          }
+        }
+      }
+    },
+    "Deep-scan site with Cerin Bot" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analizar sitio a fondo con Cerin Bot"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindai mendalam situs dengan Cerin Bot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerin Bot でサイトを詳しく分析"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerin Bot으로 사이트 정밀 분석"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "สแกนเว็บไซต์เชิงลึกด้วย Cerin Bot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Cerin Bot 深度扫描网站"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Cerin Bot 深度掃描網站"
           }
         }
       }
@@ -19167,6 +19448,52 @@
         }
       }
     },
+    "Do say" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué decir"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gunakan"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使う表現"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권장 표현"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "คำที่ควรใช้"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建议使用"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建議使用"
+          }
+        }
+      }
+    },
     "Do say (one per line)" : {
       "localizations" : {
         "es" : {
@@ -19715,6 +20042,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "編輯"
+          }
+        }
+      }
+    },
+    "Edit Brand Kit" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar kit de marca"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Kit Merek"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブランドキットを編集"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜드 키트 편집"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แก้ไขชุดแบรนด์"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑品牌套件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯品牌套件"
           }
         }
       }
@@ -20456,7 +20829,54 @@
         }
       }
     },
+    "Enter your website URL above and let Cerin Bot read your live pages and fill in your brand tokens automatically. You can fine-tune any field later from Edit." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce la URL de tu sitio web arriba y deja que Cerin Bot lea tus páginas en vivo y complete los detalles de tu marca automáticamente. Podrás ajustar cualquier campo después desde Editar."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masukkan URL situs web Anda di atas dan biarkan Cerin Bot membaca halaman langsung Anda serta mengisi elemen merek secara otomatis. Anda dapat menyesuaikan kolom kapan saja dari Edit."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上にウェブサイトの URL を入力すると、Cerin Bot が公開ページを読み取り、ブランド要素を自動で入力します。後から「編集」で細かく調整できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "위에 웹사이트 URL을 입력하면 Cerin Bot이 실제 페이지를 읽고 브랜드 요소를 자동으로 채워줍니다. 나중에 편집에서 언제든 미세 조정할 수 있습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "กรอก URL เว็บไซต์ด้านบน แล้วให้ Cerin Bot อ่านหน้าเว็บจริงและกรอกรายละเอียดแบรนด์ให้อัตโนมัติ คุณสามารถปรับแก้ภายหลังได้จากปุ่มแก้ไข"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在上方输入网站 URL，Cerin Bot 会读取实时页面并自动填充品牌元素。您随时可以在“编辑”中微调任何字段。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在上方輸入網站 URL，Cerin Bot 會讀取即時頁面並自動填入品牌元素。您隨時可以在「編輯」中微調任何欄位。"
+          }
+        }
+      }
+    },
     "Enter your website URL to extract brand colors, logo, voice, and set up your Social Command Center in one step." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -20825,6 +21245,7 @@
       }
     },
     "Extract only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -20871,6 +21292,7 @@
       }
     },
     "Extracted details into draft. Tap Save to persist." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -20917,6 +21339,7 @@
       }
     },
     "Extracted your brand kit and created your Social Command Center." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -22821,6 +23244,52 @@
         }
       }
     },
+    "Hands-Off Brand Setup" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuración automática de marca"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pengaturan Merek Otomatis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おまかせブランド設定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 브랜드 설정"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ตั้งค่าแบรนด์แบบอัตโนมัติ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全自动品牌设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全自動品牌設定"
+          }
+        }
+      }
+    },
     "Heading font" : {
       "localizations" : {
         "es" : {
@@ -23703,6 +24172,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "圖片"
+          }
+        }
+      }
+    },
+    "Import link preview only" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar solo vista previa del enlace"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impor pratinjau tautan saja"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクプレビューのみ取り込む"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "링크 미리보기만 가져오기"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "นำเข้าเฉพาะตัวอย่างลิงก์"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅导入链接预览"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅匯入連結預覽"
+          }
+        }
+      }
+    },
+    "Imported website metadata." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metadatos del sitio importados."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metadata situs web berhasil diimpor."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイトのメタデータを取り込みました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "웹사이트 메타데이터를 가져왔습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "นำเข้าข้อมูลเมตาของเว็บไซต์แล้ว"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导入网站元数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已匯入網站中繼資料。"
           }
         }
       }
@@ -24864,6 +25425,7 @@
       }
     },
     "Launch Growth Bot with this context" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -27544,6 +28106,98 @@
         }
       }
     },
+    "Multiple computers are connected (%@). Choose a single computer in Computers for this chat to mirror its Dock." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay varios ordenadores conectados (%@). Elige un solo ordenador en Ordenadores para este chat y reflejar su Dock."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beberapa komputer terhubung (%@). Pilih satu komputer di Komputer untuk obrolan ini agar Dock-nya ditampilkan."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "複数のコンピューターが接続されています（%@）。このチャットの「コンピューター」で 1 台を選ぶと Dock を表示できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여러 컴퓨터가 연결되어 있습니다(%@). 이 채팅의 컴퓨터에서 하나를 선택하면 해당 Dock을 표시할 수 있습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เชื่อมต่อคอมพิวเตอร์หลายเครื่อง (%@) เลือกคอมพิวเตอร์เครื่องเดียวในคอมพิวเตอร์สำหรับแชทนี้เพื่อแสดง Dock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接多台电脑（%@）。请在此聊天的“电脑”中选择一台以镜像其 Dock。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已連線多台電腦（%@）。請在此聊天的「電腦」中選擇一台以鏡像其 Dock。"
+          }
+        }
+      }
+    },
+    "Multiple computers are connected. Choose a single computer in Computers for this chat to mirror its Dock." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay varios ordenadores conectados. Elige un solo ordenador en Ordenadores para este chat y reflejar su Dock."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beberapa komputer terhubung. Pilih satu komputer di Komputer untuk obrolan ini agar Dock-nya ditampilkan."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "複数のコンピューターが接続されています。このチャットの「コンピューター」で 1 台を選ぶと Dock を表示できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여러 컴퓨터가 연결되어 있습니다. 이 채팅의 컴퓨터에서 하나를 선택하면 해당 Dock을 표시할 수 있습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เชื่อมต่อคอมพิวเตอร์หลายเครื่อง เลือกคอมพิวเตอร์เครื่องเดียวในคอมพิวเตอร์สำหรับแชทนี้เพื่อแสดง Dock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接多台电脑。请在此聊天的“电脑”中选择一台以镜像其 Dock。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已連線多台電腦。請在此聊天的「電腦」中選擇一台以鏡像其 Dock。"
+          }
+        }
+      }
+    },
     "My computers" : {
       "localizations" : {
         "es" : {
@@ -28047,6 +28701,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中性"
+          }
+        }
+      }
+    },
+    "Never say" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca decir"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jangan pernah katakan"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使わない言葉"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "절대 쓰지 않을 말"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "คำที่ห้ามใช้"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "禁用词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "禁用詞"
           }
         }
       }
@@ -29106,6 +29806,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚未連接憑證"
+          }
+        }
+      }
+    },
+    "No forms required" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin formularios"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanpa mengisi formulir"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォーム入力は不要"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "양식 입력 불필요"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ไม่ต้องกรอกแบบฟอร์ม"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需填写表单"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無需填寫表單"
           }
         }
       }
@@ -32856,7 +33602,54 @@
         }
       }
     },
+    "Palette & typography" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleta y tipografía"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Palet & tipografi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パレットとタイポグラフィ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "팔레트 및 타이포그래피"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ชุดสีและตัวอักษร"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配色与字体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配色與字體"
+          }
+        }
+      }
+    },
     "Palette (tap to copy hex)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -33174,6 +33967,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "貼上值"
+          }
+        }
+      }
+    },
+    "Paste your website URL. Cerin Bot visits the live site, inspects your design, colors, fonts, voice, and offer, and builds your Brand Kit for you." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pega la URL de tu sitio web. Cerin Bot visita la página en vivo, analiza tu diseño, colores, fuentes, tono y oferta, y crea tu Kit de marca por ti."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempel URL situs web Anda. Cerin Bot mengunjungi situs langsung, memeriksa desain, warna, font, gaya bahasa, dan penawaran, lalu menyusun Kit Merek untuk Anda."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウェブサイトの URL を貼り付けると、Cerin Bot が公開サイトを開いてデザイン・色・フォント・トーン・サービス内容を確認し、ブランドキットを自動で作成します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "웹사이트 URL을 붙여넣으세요. Cerin Bot이 실제 사이트를 방문해 디자인, 색상, 글꼴, 톤, 제품을 분석하고 브랜드 키트를 자동으로 구성합니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "วาง URL เว็บไซต์ของคุณ Cerin Bot จะเปิดดูหน้าเว็บจริง วิเคราะห์ดีไซน์ สี ฟอนต์ โทนเสียง และสินค้า แล้วสร้างชุดแบรนด์ให้คุณอัตโนมัติ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴您的网站 URL。Cerin Bot 会访问实时页面，分析设计、配色、字体、语气与产品，自动为您构建品牌套件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "貼上您的網站 URL。Cerin Bot 會造訪即時頁面，分析設計、配色、字體、語氣與產品，自動為您建立品牌套件。"
           }
         }
       }
@@ -39368,6 +40207,7 @@
       }
     },
     "Saved Brand Kit & Business Context." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -39409,6 +40249,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已儲存品牌套件與業務背景。"
+          }
+        }
+      }
+    },
+    "Saved Brand Kit." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit de marca guardado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit Merek disimpan."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブランドキットを保存しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜드 키트를 저장했습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บันทึกชุดแบรนด์แล้ว"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌套件已保存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "品牌套件已儲存。"
           }
         }
       }
@@ -39639,6 +40525,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟 %@ 打個招呼"
+          }
+        }
+      }
+    },
+    "Scan website URL" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analizar URL del sitio"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindai URL situs web"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイト URL をスキャン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "웹사이트 URL 스캔"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "สแกน URL เว็บไซต์"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫描网站 URL"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "掃描網站 URL"
           }
         }
       }
@@ -41532,6 +42464,52 @@
         }
       }
     },
+    "Set up with Cerin Bot" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar con Cerin Bot"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atur dengan Cerin Bot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerin Bot で設定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerin Bot으로 설정"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ตั้งค่าด้วย Cerin Bot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Cerin Bot 设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Cerin Bot 設定"
+          }
+        }
+      }
+    },
     "Set up your Box" : {
       "localizations" : {
         "es" : {
@@ -41666,6 +42644,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在設定你的 Bot…"
+          }
+        }
+      }
+    },
+    "Setting up…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurando…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menyiapkan…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 중…"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "กำลังตั้งค่า…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在设置…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在設定…"
           }
         }
       }
@@ -45950,6 +46974,52 @@
         }
       }
     },
+    "Tap a swatch to copy hex" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca una muestra para copiar el código hex"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ketuk warna untuk menyalin kode hex"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スウォッチをタップして HEX をコピー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "색상을 탭하여 HEX 복사"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แตะแถบสีเพื่อคัดลอกรหัสสี"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点色块复制色值"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輕點色塊複製色碼"
+          }
+        }
+      }
+    },
     "Target audience" : {
       "localizations" : {
         "es" : {
@@ -49589,6 +50659,52 @@
         }
       }
     },
+    "Tone" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tono"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada bicara"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トーン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어조"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "โทนเสียง"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语气"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "語氣"
+          }
+        }
+      }
+    },
     "Tone of voice (comma-separated)" : {
       "localizations" : {
         "es" : {
@@ -50465,6 +51581,7 @@
       }
     },
     "Typography" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -51477,6 +52594,7 @@
       }
     },
     "Updated your shared brand kit and workspace context." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -51518,6 +52636,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已更新共享品牌套件與工作區背景。"
+          }
+        }
+      }
+    },
+    "Updated your workspace Brand Kit from website metadata." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se actualizó el Kit de marca de tu espacio con los metadatos del sitio."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kit Merek ruang kerja diperbarui dari metadata situs web."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイトのメタデータからワークスペースのブランドキットを更新しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "웹사이트 메타데이터로 워크스페이스 브랜드 키트를 업데이트했습니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "อัปเดตชุดแบรนด์ของเวิร์กสเปซจากข้อมูลเมตาของเว็บไซต์แล้ว"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已根据网站元数据更新工作区品牌套件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已根據網站中繼資料更新工作區品牌套件。"
           }
         }
       }
@@ -53059,6 +54223,52 @@
         }
       }
     },
+    "Visual style" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estilo visual"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gaya visual"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビジュアルスタイル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비주얼 스타일"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "สไตล์ภาพ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视觉风格"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "視覺風格"
+          }
+        }
+      }
+    },
     "Visual style (comma-separated)" : {
       "localizations" : {
         "es" : {
@@ -53101,6 +54311,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "視覺風格（以逗號分隔）"
+          }
+        }
+      }
+    },
+    "Voice & audience" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voz y audiencia"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suara & audiens"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トーンとターゲット層"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보이스 및 타깃 고객"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "น้ำเสียงและกลุ่มเป้าหมาย"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语气与受众"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "語氣與受眾"
           }
         }
       }

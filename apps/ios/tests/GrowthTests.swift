@@ -358,6 +358,11 @@ do {
     check(cerinBoxOpenCode.local?.box?.provider == "fly", "local.box object decoded")
     check(cerinBoxOpenCode.isCerinAI && cerinBoxOpenCode.providerName == "Cerin AI", "Cerin Box OpenCode branded Cerin AI")
     check(SelectorBox.agentName(cerinBoxOpenCode) == "Cerin AI", "SelectorBox names Cerin Box OpenCode Cerin AI")
+
+    let deepScan = GrowthPromptBuilder.brandKitDeepScanPrompt(url: "https://cerin.ai", companyName: "Cerin", dashboardId: "dash_1")
+    check(deepScan.contains("https://cerin.ai") && deepScan.contains("PATCH /teams/$TEAM_ID/business-context") && deepScan.contains("dash_1"), "deep scan prompt instructs live browser audit")
+    let sanitized = GrowthPromptBuilder.sanitizeInternalToolNames("1. Run research (ScrapeCreators) and sync (Composio).")
+    check(!sanitized.lowercased().contains("scrapecreators") && !sanitized.lowercased().contains("composio"), "internal tool names stripped from prompts")
 }
 
 print("GrowthTests passed")

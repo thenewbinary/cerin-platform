@@ -39,6 +39,7 @@ struct HomeView: View {
     @State private var showNewBot = false
     @State private var showNewTask = false
     @State private var draftTaskPrompt: String?
+    @State private var autoStartPendingPrompt = false
     @State private var submittedTask: AgentPage.OpenChat?
     @State private var workspacePage: HomePage? = Self.initialWorkspacePage
     @State private var titleCollapsed = false
@@ -195,14 +196,31 @@ struct HomeView: View {
             .onAppear { if TwoFactorView.takeResume() { resumeTwoFactor = true; showProfile = true } }
             .sheet(isPresented: $showProfile, onDismiss: {
                 resumeTwoFactor = false
-                if draftTaskPrompt != nil {
-                    showNewTask = true
+                if let prompt = draftTaskPrompt {
+                    let autoStart = autoStartPendingPrompt
+                    autoStartPendingPrompt = false
+                    if autoStart {
+                        draftTaskPrompt = nil
+                        autoStartGrowthPrompt(prompt)
+                    } else {
+                        showNewTask = true
+                    }
                 }
             }) {
-                ProfileSheet(user: user, openTwoFactor: resumeTwoFactor, onLaunchPrompt: { prompt in
-                    draftTaskPrompt = prompt
-                    showProfile = false
-                })
+                ProfileSheet(
+                    user: user,
+                    openTwoFactor: resumeTwoFactor,
+                    onLaunchPrompt: { prompt in
+                        draftTaskPrompt = prompt
+                        autoStartPendingPrompt = false
+                        showProfile = false
+                    },
+                    onAutoStartPrompt: { prompt in
+                        draftTaskPrompt = prompt
+                        autoStartPendingPrompt = true
+                        showProfile = false
+                    }
+                )
                 .environment(store)
                 .environment(growth)
             }
@@ -556,7 +574,22 @@ struct HomeView: View {
 
     private func launchGrowthPrompt(_ prompt: String) {
         draftTaskPrompt = prompt
+        autoStartPendingPrompt = false
         showNewTask = true
+    }
+
+    /// Starts a hands-off Bot conversation right away when the workspace runtime & credentials are ready,
+    /// falling back to the prefilled New Task sheet if the user needs to choose a runtime first.
+    private func autoStartGrowthPrompt(_ prompt: String) {
+        if let store,
+           store.credentialsReady,
+           !store.selectedRuntimeUnavailable,
+           !store.newModelSaving,
+           let session = store.newSession() {
+            openChat = AgentPage.OpenChat(session: session, prompt: ComposerSubmission(text: prompt, attachments: []))
+            return
+        }
+        launchGrowthPrompt(prompt)
     }
 
     private var pageContent: some View {
@@ -574,7 +607,11 @@ struct HomeView: View {
             }
             .badge(inbox?.waiting.count ?? 0)
             Tab("Studio", systemImage: "rectangle.stack", value: HomePage.studio) {
-                withCoverHeader(SocialStudioView(onLaunchPrompt: launchGrowthPrompt, embeddedInTab: true))
+                withCoverHeader(SocialStudioView(
+                    onLaunchPrompt: launchGrowthPrompt,
+                    onAutoStartPrompt: autoStartGrowthPrompt,
+                    embeddedInTab: true
+                ))
             }
             .badge(growth?.pendingApprovalCount ?? 0)
         }

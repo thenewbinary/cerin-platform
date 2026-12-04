@@ -871,8 +871,7 @@ struct HintRow: View {
                     if let ask, !ask.asked {
                         DesignButton(ask.label, image: "lucide-hand", action: ask.action)
                             .font(Theme.Text.label.weight(.medium))
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 32))
                     }
                     if let onSwitchRuntime {
                         SwitchRuntimeButton(action: onSwitchRuntime)
