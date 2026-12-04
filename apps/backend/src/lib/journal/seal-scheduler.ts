@@ -76,8 +76,9 @@ function buildDeps(): SealerDeps {
         Key: key,
         Body: body,
         ContentType: key.endsWith('.jsonl') ? 'application/x-ndjson' : 'application/json',
-        ObjectLockMode: 'GOVERNANCE',
-        ObjectLockRetainUntilDate: retainUntil,
+        ...(config.journal.objectLock
+          ? { ObjectLockMode: 'GOVERNANCE' as const, ObjectLockRetainUntilDate: retainUntil }
+          : {}),
       }),
     )
   }

@@ -12,6 +12,7 @@ import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 import { teams } from '@/lib/identity/shared'
 
+import { FLY_BOX_SIZES, flyBoxSize, listFlyMachines, mapFlyState } from './box-fly-client'
 import { assertFreeAllowance } from './box-free'
 import { accountSizes, boxConnection } from './box-instabox-account'
 import { QUICK_TIMEOUT_MS, connection, unavailable } from './box-instabox-client'
@@ -168,16 +169,46 @@ export async function startWithinLimit<T>(
   }
 }
 
+async function flyTeamBoxUsage(teamId: string, fetchFn?: typeof fetch) {
+  const fly = config.box.fly
+
+  if (!fly) return null
+  const [raw, ordering] = await Promise.all([
+    listFlyMachines(fly, teamId, fetchFn),
+    teamOrderingVcpus(teamId),
+  ])
+  const machines = raw.map((machine) => ({
+    sandboxId: machine.id,
+    state: mapFlyState(machine.state),
+    vcpus: machine.config?.guest?.cpus ?? 2,
+  }))
+
+  return { machines, usedVcpus: runningVcpus(machines) + ordering }
+}
+
 /** What the Boxes section shows: use against the limit, the sizes to choose from, and where to upgrade. */
-export async function boxUsageView(teamId: string) {
-  const { limit, own } = await teamVcpuLimit(teamId)
-  // An instabox outage leaves usage and sizes unknown rather than failing the read.
-  const [usage, sizes] = config.box.instabox
-    ? await Promise.all([
-        limit !== undefined ? teamBoxUsage(teamId).catch(() => null) : null,
-        boxSizes().catch(() => []),
-      ])
-    : [null, []]
+export async function boxUsageView(
+  teamId: string,
+  deps: {
+    teamLimit?: typeof teamVcpuLimit
+    flyUsage?: (id: string) => Promise<{
+      machines: { sandboxId: string; state: string; vcpus: number }[]
+      usedVcpus: number
+    } | null>
+  } = {},
+) {
+  const { limit, own } = await (deps.teamLimit ?? teamVcpuLimit)(teamId)
+  const useFly =
+    Boolean(config.box.fly) && (config.box.defaultProvider === 'fly' || !config.box.instabox)
+  // A provider outage leaves usage and sizes unknown rather than failing the read.
+  const [usage, sizes] = useFly
+    ? [await (deps.flyUsage ?? flyTeamBoxUsage)(teamId).catch(() => null), [...FLY_BOX_SIZES]]
+    : config.box.instabox
+      ? await Promise.all([
+          limit !== undefined ? teamBoxUsage(teamId).catch(() => null) : null,
+          boxSizes().catch(() => []),
+        ])
+      : [null, []]
 
   return {
     /** Null when unlimited. */
@@ -185,14 +216,18 @@ export async function boxUsageView(teamId: string) {
     /** Whether the limit comes from the team's own subscription. */
     subscribed: own,
     usedVcpus: usage?.usedVcpus ?? null,
-    /** A new Box's default size: the smallest. Kept for Desktops that predate `sizes`. */
-    boxVcpus: sizes[0]?.vcpus ?? null,
+    /** A new Box's default size. Aligned with `flyBoxSize()` when Fly is active. */
+    boxVcpus: useFly ? flyBoxSize().vcpus : (sizes[0]?.vcpus ?? null),
     /** The sizes a new Box can have, smallest first. */
     sizes,
     /** Every Box of the team with its own size; `running` ones count against the limit. */
     boxes: (usage?.machines ?? [])
-      .filter((machine) => machine.state !== 'deleted')
-      .map(({ sandboxId, state, vcpus }) => ({ sandboxId, vcpus, running: isRunning(state) })),
+      .filter((machine) => machine.state !== 'deleted' && machine.state !== 'gone')
+      .map(({ sandboxId, state, vcpus }) => ({
+        sandboxId,
+        vcpus,
+        running: state === 'running' || isRunning(state),
+      })),
     billingUrl: config.box.billingUrl ?? null,
   }
 }

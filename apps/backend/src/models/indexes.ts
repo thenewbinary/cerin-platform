@@ -24,6 +24,7 @@ import { setupTodoIndexes } from '@/lib/agent/todos'
 import { setupTokenUsageIndexes } from '@/lib/agent/token-usage'
 import { setupTriggerIndexes } from '@/lib/agent/trigger-db'
 import { setupTriggerHistoryIndexes } from '@/lib/agent/trigger-history'
+import { setupBillingIndexes } from '@/lib/billing/indexes'
 import { setupRuntimeAuthRefusalIndexes } from '@/lib/claude-code-preview/runtime-auth-refusal'
 import { setupRuntimeImageAuditIndexes } from '@/lib/claude-code-preview/runtime-image-audit'
 import { setupRuntimeLoginIndexes } from '@/lib/claude-code-preview/runtime-login-store'
@@ -151,6 +152,7 @@ export async function setupIndexes(): Promise<void> {
     ['agent-instructions', setupAgentInstructionIndexes],
     ['team-mcp-servers', setupTeamMcpServerIndexes],
     ['team-webhooks', setupWebhookIndexes],
+    ['billing', setupBillingIndexes],
     // Idempotent cleanup, not an index; remove once every deployment ran it.
     ['slack-external-chats-unwatched', unwatchExternalChats],
   ]

@@ -2359,6 +2359,7 @@
   "GKE Clusters": "Kluster GKE",
   "GKE, Compute, Cloud Run, IAM. Firebase project and app inventory through the same service account.": "GKE, Compute, Cloud Run, IAM. Inventaris proyek dan aplikasi Firebase melalui akun layanan yang sama.",
   "Game-changer, synergy, delve…": "Pengubah permainan, sinergi, menyelami…",
+  "Gemini CLI signs in with your Google account and uses your Gemini plan. Approve access on Google’s page, then paste the authorization code it shows you.": "Gemini CLI login dengan akun Google Anda dan memakai paket Gemini Anda. Setujui akses di halaman Google, lalu tempel kode otorisasi yang ditampilkannya.",
   "General": "Umum",
   "Generate": "Buat",
   "Generate a client secret on the same app (starts with vcs_). It is encrypted before storage; access tokens are minted on demand.": "Buat client secret di aplikasi yang sama (diawali vcs_). Secret dienkripsi sebelum disimpan; token akses dibuat sesuai kebutuhan.",

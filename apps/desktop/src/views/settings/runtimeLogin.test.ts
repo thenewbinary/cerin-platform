@@ -12,6 +12,8 @@ test('each agent opens only its own sign-in page', () => {
     'https://claude.ai/oauth/authorize?x=1',
   )
   assert.equal(authorizeUrl('antigravity', GOOGLE), GOOGLE)
+  assert.equal(authorizeUrl('gemini', GOOGLE), GOOGLE)
+  assert.equal(authorizeUrl('gemini', 'https://accounts.google.com/elsewhere'), undefined)
   assert.equal(authorizeUrl('claude-code', GOOGLE), undefined)
   assert.equal(authorizeUrl('antigravity', 'https://claude.ai/oauth/authorize'), undefined)
   assert.equal(authorizeUrl('antigravity', 'https://accounts.google.com/elsewhere'), undefined)

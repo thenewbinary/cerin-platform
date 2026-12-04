@@ -603,6 +603,7 @@ test('a host run by the `cerin` CLI reports that CLI, which a Box updates by', a
   const agents = {
     'claude-code': { runtime: null },
     codex: { runtime: null },
+    gemini: { runtime: null },
     grok: { runtime: null },
     antigravity: { runtime: null },
     opencode: { runtime: null },
@@ -638,6 +639,7 @@ test('a running agent reports which account it spends beside its usage, not in i
     [
       'claude-code',
       'codex',
+      'gemini',
       'grok',
       'antigravity',
       'opencode',

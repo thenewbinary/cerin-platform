@@ -33,10 +33,26 @@ describe('inviteLandingPage', () => {
     }
   })
 
+  test('uses the monochrome Cerin tokens and mark, with no brand purple', () => {
+    const html = inviteLandingPage('Acme')
+
+    for (const purple of ['#7d36ec', '#5621aa', '#8b46f2']) {
+      expect(html.toLowerCase()).not.toContain(purple)
+    }
+    expect(html).toContain('color-scheme:dark light')
+    expect(html).toContain('--action:#F7F7F8;--action-ink:#0E0E10')
+    expect(html).toContain('@media (prefers-color-scheme:light)')
+    expect(html).toContain('<path fill="currentColor"')
+    expect(html).not.toContain('\u2014')
+  })
+
   test('escapes HTML in the team name', () => {
     const html = inviteLandingPage('<script>alert(1)</script>')
 
     expect(html).not.toContain('<script>alert(1)</script>')
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(inviteLandingPage(`"Tom" & Jerry's`)).toContain(
+      'Join <b>&quot;Tom&quot; &amp; Jerry&#39;s</b> on Cerin',
+    )
   })
 })

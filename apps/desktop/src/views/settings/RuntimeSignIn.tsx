@@ -124,6 +124,13 @@ export function RuntimeSignIn(props: Parameters<typeof RuntimeSignInContent>[0])
           )}
         </p>
       )}
+      {props.instance.provider === 'gemini' && (
+        <p className="px-4 pt-4 text-xs leading-relaxed text-tertiary">
+          {t(
+            'Gemini CLI signs in with your Google account and uses your Gemini plan. Approve access on Google’s page, then paste the authorization code it shows you.',
+          )}
+        </p>
+      )}
       <RuntimeSignInContent {...props} />
     </div>
   )

@@ -13,6 +13,7 @@ import {
 } from './box-fly'
 import { flyBoxSize, mapFlyState } from './box-fly-client'
 import { defaultBoxProvider } from './box-dispatch'
+import { boxUsageView } from './box-instabox-limit'
 
 import type { FlyFetch } from './box-fly-client'
 import type { AgentDevice } from './store'
@@ -232,5 +233,29 @@ describe('Fly Machines BoxProvider', () => {
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/suspend'))).toBe(true)
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/start'))).toBe(true)
     expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('force=true'))).toBe(true)
+  })
+
+  test('boxUsageView returns Fly box sizes and running vCPUs when Fly is active', async () => {
+    const view = await boxUsageView('team-1', {
+      teamLimit: async () => ({ limit: 12, own: true }),
+      flyUsage: async () => ({
+        usedVcpus: 4,
+        machines: [
+          { sandboxId: 'fly-1', state: 'running', vcpus: 4 },
+          { sandboxId: 'fly-2', state: 'paused', vcpus: 2 },
+          { sandboxId: 'fly-3', state: 'gone', vcpus: 2 },
+        ],
+      }),
+    })
+
+    expect(view.limitVcpus).toBe(12)
+    expect(view.subscribed).toBe(true)
+    expect(view.usedVcpus).toBe(4)
+    expect(view.boxVcpus).toBe(2)
+    expect(view.sizes.map((s) => s.vcpus)).toEqual([1, 2, 4, 8])
+    expect(view.boxes).toEqual([
+      { sandboxId: 'fly-1', vcpus: 4, running: true },
+      { sandboxId: 'fly-2', vcpus: 2, running: false },
+    ])
   })
 })

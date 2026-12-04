@@ -59,6 +59,7 @@ export const ADAPTERS = {
   },
   // Agents that speak ACP themselves run behind the image's ACP shim, on the
   // computer's own CLI.
+  gemini: { shim: true, entry: 'index.mjs', version: 'gemini@acp-shim' },
   grok: { shim: true, entry: 'index.mjs', version: 'grok@acp-shim' },
   antigravity: { shim: true, entry: 'index.mjs', version: 'antigravity-cli@acp-shim' },
   opencode: { shim: true, entry: 'index.mjs', version: 'opencode@acp-shim' },
@@ -360,6 +361,7 @@ export async function prepare({ targets, openab, skipOpenab, require }) {
     cpSync(join(RUNTIME_DIR, 'cmd-shell.mjs'), join(out, 'cmd-shell.mjs'))
     cpSync(join(RUNTIME_DIR, 'cursor-login.mjs'), join(out, 'cursor-login.mjs'))
     cpSync(join(RUNTIME_DIR, 'codebuddy-login.mjs'), join(out, 'codebuddy-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'gemini-login.mjs'), join(out, 'gemini-login.mjs'))
     // The `panel` job a machine Cerin made offers, the one the runtime image runs.
     cpSync(join(RUNTIME_DIR, 'panel-job.mjs'), join(out, 'panel-job.mjs'))
     // A desktop per session on a Linux Box: the MCP wrapper Claude runs there.

@@ -28,6 +28,6 @@ export function extractBusinessContext(
     'POST',
     `${path(teamId)}/extract`,
     { url, apply },
-    { retry: false },
+    { retry: false, timeoutMs: 45_000 },
   )
 }

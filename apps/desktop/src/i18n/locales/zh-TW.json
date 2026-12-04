@@ -2359,6 +2359,7 @@
   "GKE Clusters": "GKE 叢集",
   "GKE, Compute, Cloud Run, IAM. Firebase project and app inventory through the same service account.": "GKE、Compute、Cloud Run、IAM。使用同一個服務帳戶查詢 Firebase 專案與應用程式清單。",
   "Game-changer, synergy, delve…": "顛覆性、綜效、深入探討…",
+  "Gemini CLI signs in with your Google account and uses your Gemini plan. Approve access on Google’s page, then paste the authorization code it shows you.": "Gemini CLI 使用你的 Google 帳號登入，並使用你的 Gemini 方案。在 Google 頁面上核准存取，然後貼上其顯示的授權碼。",
   "General": "一般",
   "Generate": "產生",
   "Generate a client secret on the same app (starts with vcs_). It is encrypted before storage; access tokens are minted on demand.": "在同一個 App 上產生用戶端密鑰（以 vcs_ 開頭）。密鑰會在儲存前加密，存取權杖則在需要時即時產生。",

@@ -47,7 +47,7 @@ export function bootstrapBusiness(
     'POST',
     `${team(teamId)}/business-context/bootstrap`,
     input,
-    { retry: false },
+    { retry: false, timeoutMs: 45_000 },
   )
 }
 

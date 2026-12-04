@@ -2359,6 +2359,7 @@
   "GKE Clusters": "GKE 클러스터",
   "GKE, Compute, Cloud Run, IAM. Firebase project and app inventory through the same service account.": "GKE, Compute, Cloud Run, IAM. 동일한 서비스 계정으로 Firebase 프로젝트와 앱 목록을 조회합니다.",
   "Game-changer, synergy, delve…": "게임 체인저, 시너지, 파고들다…",
+  "Gemini CLI signs in with your Google account and uses your Gemini plan. Approve access on Google’s page, then paste the authorization code it shows you.": "Gemini CLI는 Google 계정으로 로그인하고 Gemini 요금제를 사용합니다. Google 페이지에서 액세스를 승인한 다음 표시되는 인증 코드를 붙여넣으세요.",
   "General": "일반",
   "Generate": "생성",
   "Generate a client secret on the same app (starts with vcs_). It is encrypted before storage; access tokens are minted on demand.": "같은 앱에서 클라이언트 시크릿(vcs_로 시작)을 생성하세요. 저장 전에 암호화되며, 액세스 토큰은 필요할 때 발급됩니다.",

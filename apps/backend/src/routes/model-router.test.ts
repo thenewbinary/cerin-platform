@@ -86,7 +86,8 @@ describe('model-router routes', () => {
 
     expect(forbiddenGrant.status).toBe(403)
 
-    const adminApp = buildApp('ADMINISTRATOR', {
+    const nonOperatorAdminApp = buildApp('ADMINISTRATOR', {
+      isOperator: () => Promise.resolve(false),
       grantCredits: (_teamId, addUsd) =>
         Promise.resolve({
           enabled: true,
@@ -95,7 +96,25 @@ describe('model-router routes', () => {
           remainingUsd: addUsd,
         }),
     })
-    const okGrant = await adminApp.request('/credits', {
+    const deniedNonOperator = await nonOperatorAdminApp.request('/credits', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ addUsd: 25 }),
+    })
+
+    expect(deniedNonOperator.status).toBe(403)
+
+    const operatorAdminApp = buildApp('ADMINISTRATOR', {
+      isOperator: () => Promise.resolve(true),
+      grantCredits: (_teamId, addUsd) =>
+        Promise.resolve({
+          enabled: true,
+          grantedUsd: addUsd,
+          usedUsd: 0,
+          remainingUsd: addUsd,
+        }),
+    })
+    const okGrant = await operatorAdminApp.request('/credits', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ addUsd: 25 }),

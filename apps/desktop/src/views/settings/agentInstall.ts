@@ -29,6 +29,7 @@ export const AGENT_INSTALL: Partial<
       'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive',
   },
   cursor: { maker: 'cursor.com', install: 'curl -fsSL https://cursor.com/install | bash' },
+  gemini: { maker: 'npmjs.com', install: 'npm install -g @google/gemini-cli' },
   opencode: { maker: 'npmjs.com', install: 'npm install -g opencode-ai' },
   pi: { maker: 'npmjs.com', install: 'npm install -g @earendil-works/pi-coding-agent' },
   codebuddy: { maker: 'npmjs.com', install: 'npm install -g @tencent-ai/codebuddy-code' },

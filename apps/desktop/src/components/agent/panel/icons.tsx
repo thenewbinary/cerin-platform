@@ -27,6 +27,14 @@ export function CodexIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+export function GeminiIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" {...props}>
+      <path d="M8 0C8.4 4.3 11.7 7.6 16 8C11.7 8.4 8.4 11.7 8 16C7.6 11.7 4.3 8.4 0 8C4.3 7.6 7.6 4.3 8 0Z" />
+    </svg>
+  )
+}
+
 export function GrokIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" {...props}>
@@ -99,6 +107,7 @@ export function PiIcon(props: SVGProps<SVGSVGElement>) {
 const PROVIDER_ICON: Record<AgentProvider, (props: SVGProps<SVGSVGElement>) => ReactElement> = {
   'claude-code': ClaudeIcon,
   codex: CodexIcon,
+  gemini: GeminiIcon,
   grok: GrokIcon,
   antigravity: AntigravityIcon,
   opencode: OpenCodeIcon,

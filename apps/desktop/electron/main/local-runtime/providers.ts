@@ -10,6 +10,7 @@ export type { LocalAgentProvider } from '../../../src/api/local-agent-providers.
 export const LOCAL_AGENT_NAMES: Record<LocalAgentProvider, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  gemini: 'Gemini CLI',
   grok: 'Grok Build',
   antigravity: 'Antigravity',
   opencode: 'OpenCode',
@@ -53,6 +54,7 @@ export const agentHomeName = (provider: LocalAgentProvider) =>
 /** Grok Build, DeepSeek Harness, Hermes Agent, Pi, Cursor and CodeBuddy are asked for no status:
  *  their login is this file, as in the cloud runtime. */
 export const LOGIN_FILE: Partial<Record<LocalAgentProvider, string>> = {
+  gemini: '.gemini/oauth_creds.json',
   grok: '.grok/auth.json',
   dsh: '.dsh/.credentials.yaml',
   hermes: '.hermes/auth.json',
@@ -80,6 +82,7 @@ export async function homeLogin(
 export const AGENT_HOME_UNAVAILABLE: Record<LocalAgentProvider, string> = {
   'claude-code': 'Cerin could not prepare a separate Claude Code home on this computer.',
   codex: 'Sign in to Codex on this computer with `codex login`, then check again.',
+  gemini: 'Cerin could not prepare a separate Gemini CLI home on this computer.',
   grok: 'Cerin could not prepare a separate Grok Build home on this computer.',
   antigravity: 'Cerin could not prepare a separate Antigravity home on this computer.',
   opencode: 'Cerin could not prepare a separate OpenCode home on this computer.',
@@ -93,6 +96,8 @@ export const AGENT_HOME_UNAVAILABLE: Record<LocalAgentProvider, string> = {
 export const INSTALL_HINT: Record<LocalAgentProvider, string> = {
   'claude-code': 'Install Claude Code on this computer to run it as a local runtime.',
   codex: 'Install Codex on this computer to run it as a local runtime.',
+  gemini:
+    'Install Gemini CLI with `npm install -g @google/gemini-cli` to run it as a local runtime.',
   grok: 'Install Grok Build on this computer to run it as a local runtime.',
   antigravity:
     'Install Antigravity CLI 1.5.0 or newer on this computer to run it as a local runtime.',

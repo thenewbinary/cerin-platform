@@ -68,7 +68,10 @@ test('Box IPC channels add every agent a Box offers', async () => {
     calls.map(([, , body]) => (body as { provider: string }).provider),
     ['claude-code', 'codex', 'grok', 'antigravity', 'opencode'],
   )
-  assert.throws(() => boxChannels['box:createAgent'](null, 'dev/1', 'team-1', 'gemini'), TypeError)
+  assert.throws(
+    () => boxChannels['box:createAgent'](null, 'dev/1', 'team-1', 'not-an-agent'),
+    TypeError,
+  )
 })
 
 test('Box IPC channels reject arguments that are not strings', () => {

@@ -1,3 +1,5 @@
+import { extractLogoCandidate } from './extract-crawl'
+
 import type { BusinessContextInput } from '@/models/business-context'
 
 const SOCIAL_HOSTS: [string, string[]][] = [
@@ -38,10 +40,15 @@ const asString = (v: unknown) =>
 
 function matchMeta(html: string, key: string): string | undefined {
   const esc = key.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
-  const hit = new RegExp(
-    `<meta[^>]+(?:name|property)=["']${esc}["'][^>]+content=["']([^"']+)["']|<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["']${esc}["']`,
-    'iu',
-  ).exec(html)
+  // Match double- and single-quoted attribute values separately so an apostrophe
+  // inside content="Generic AI doesn't..." never truncates the value.
+  const quoted = `(?:"([^"]*)"|'([^']*)')`
+  const attrKey = `(?:name|property)=["']${esc}["']`
+  const forward = new RegExp(`<meta[^>]+${attrKey}[^>]+content=${quoted}`, 'iu').exec(html)
+  const backward = forward
+    ? null
+    : new RegExp(`<meta[^>]+content=${quoted}[^>]+${attrKey}`, 'iu').exec(html)
+  const hit = forward ?? backward
   const val = hit?.[1] ?? hit?.[2]
 
   return val ? decodeEntities(val) : undefined
@@ -213,12 +220,11 @@ function extractProducts(jsonLd: Record<string, unknown>[], baseUrl: string) {
 function buildBrandKit(html: string, pageUrl: string, org: Record<string, unknown> | undefined) {
   const palette = extractPalette(html, matchMeta(html, 'theme-color'))
   const fonts = extractFonts(html)
-  const iconHref = /<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']+)["']/iu.exec(
+  const logoUrl = extractLogoCandidate(
     html,
-  )?.[1]
-  const logoUrl = resolveUrl(
-    asString(org?.logo) ?? matchMeta(html, 'og:image') ?? iconHref,
     pageUrl,
+    asString(org?.logo),
+    matchMeta(html, 'og:image'),
   )
 
   return {
@@ -241,6 +247,7 @@ function buildBrandKit(html: string, pageUrl: string, org: Record<string, unknow
   }
 }
 
+/** Strips scripts, styles, SVGs and tags to produce bounded readable copy for LLM discovery. */
 /** Pure HTML parser turning a public website snapshot into a structured Business Context draft. */
 export function parseBusinessContextHtml(html: string, pageUrl: string): BusinessContextInput {
   const jsonLd = extractJsonLd(html)

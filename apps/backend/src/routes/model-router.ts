@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 import { readBoundedText } from '@/lib/growth-tools/proxy'
+import { getTeamMembership } from '@/lib/identity'
 import {
   listPublicCerinModels,
   resolveUpstreamModel,
@@ -35,6 +36,15 @@ export type ModelRouterDeps = {
   readBalance?: typeof readTeamCreditBalance
   grantCredits?: typeof grantTeamCredits
   upstreamBase?: () => string
+  isOperator?: (userId: string) => Promise<boolean>
+}
+
+async function defaultIsOperator(userId: string): Promise<boolean> {
+  const adminTeamId = config.admin.teamId
+
+  if (!adminTeamId) return false
+
+  return (await getTeamMembership(userId, adminTeamId)) !== null
 }
 
 const defaultDeps = {
@@ -43,6 +53,7 @@ const defaultDeps = {
   readBalance: readTeamCreditBalance,
   grantCredits: grantTeamCredits,
   upstreamBase: () => config.modelRouter.upstreamUrl,
+  isOperator: defaultIsOperator,
 }
 
 const STRIPPED_HEADER_PREFIXES = ['x-openrouter-', 'cf-', 'x-ratelimit-']
@@ -150,6 +161,13 @@ export function createModelRouterRoutes(overrides: ModelRouterDeps = {}) {
     requireTeamRole('ADMINISTRATOR'),
     zv('json', grantCreditsSchema),
     async (c) => {
+      if (!(await deps.isOperator(c.get('userId')))) {
+        throw new AppError(
+          403,
+          'forbidden',
+          'Manual credit grants require platform operator access. Use Billing to purchase Cerin Credits.',
+        )
+      }
       const { addUsd } = c.req.valid('json')
       const balance = await deps.grantCredits(c.get('teamId'), addUsd)
 

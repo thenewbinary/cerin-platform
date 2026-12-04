@@ -5,6 +5,7 @@
 export const LOCAL_AGENT_PROVIDERS = [
   'claude-code',
   'codex',
+  'gemini',
   'grok',
   'antigravity',
   'opencode',

@@ -11,6 +11,7 @@ function sampler(read: () => Promise<unknown>, readTookMs = 0) {
   const agents: Record<LocalAgentProvider, Agent> = {
     'claude-code': freshAgent(),
     codex: freshAgent(),
+    gemini: freshAgent(),
     grok: freshAgent(),
     antigravity: freshAgent(),
     opencode: freshAgent(),

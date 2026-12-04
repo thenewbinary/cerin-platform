@@ -59,6 +59,10 @@ export type CerinTeamDoc = {
     deletedAt?: Date
   }[]
   billing?: TeamBilling
+  /** Stripe customer ID durably bound via CAS on first billing checkout. */
+  stripeCustomerId?: string
+  /** Monotonic revision counter preventing stale subscription reconciliations from overwriting newer writes. */
+  billingSyncSeq?: number
   /** vCPUs the team's running Boxes may use; written only by the billing service. */
   boxVcpuLimit?: number
   /** Held while a Box starts in this team, so two starts cannot both pass its limit. */

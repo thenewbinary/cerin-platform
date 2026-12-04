@@ -2,6 +2,7 @@
 export const OPENAB_PROVIDERS = [
   'claude-code',
   'codex',
+  'gemini',
   'grok',
   'antigravity',
   'opencode',
@@ -14,9 +15,9 @@ export const OPENAB_PROVIDERS = [
 
 export type OpenAbProvider = (typeof OPENAB_PROVIDERS)[number]
 
-/** The agents a runtime image is published for: Pi, Cursor and CodeBuddy run only on a computer so far. */
+/** The agents a runtime image is published for: Gemini CLI, Pi, Cursor and CodeBuddy run on a computer or Box. */
 export const IMAGE_PROVIDERS = OPENAB_PROVIDERS.filter(
-  (provider) => !['pi', 'cursor', 'codebuddy'].includes(provider),
+  (provider) => !['gemini', 'pi', 'cursor', 'codebuddy'].includes(provider),
 )
 
 // `shim`: the agent speaks ACP itself and the image's ACP shim adds the Cerin layer
@@ -27,6 +28,7 @@ const PROVIDERS: Record<
 > = {
   'claude-code': { label: 'Claude Code', errorPrefix: 'claude_code', short: 'claude', shim: false },
   codex: { label: 'Codex', errorPrefix: 'codex', short: 'codex', shim: false },
+  gemini: { label: 'Gemini CLI', errorPrefix: 'gemini', short: 'gemini', shim: true },
   grok: { label: 'Grok Build', errorPrefix: 'grok', short: 'grok', shim: true },
   antigravity: {
     label: 'Antigravity',

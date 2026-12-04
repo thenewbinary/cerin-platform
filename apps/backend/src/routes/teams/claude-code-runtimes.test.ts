@@ -80,6 +80,13 @@ describe('provider-agnostic external registration', () => {
         authKey: LONG,
         provider: 'gemini',
       }).success,
+    ).toBe(true)
+    expect(
+      registerExternalRuntimeSchema.safeParse({
+        url: 'wss://openab.example/acp',
+        authKey: LONG,
+        provider: 'not-a-provider',
+      }).success,
     ).toBe(false)
   })
 
