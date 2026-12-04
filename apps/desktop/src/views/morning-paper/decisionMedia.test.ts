@@ -6,6 +6,7 @@ import {
   extractDecisionMedia,
   previewDecisionBody,
   quickDecisionChoices,
+  typedDecision,
 } from './decisionMedia.ts'
 
 import type { AgentInputRequest } from '../../api/agent-input-request.ts'
@@ -89,6 +90,10 @@ test('quick choices are the question’s own options, up to three', () => {
     ['Approve', 'Edit', 'Skip'],
   )
   assert.deepEqual(quickDecisionChoices(request({ category: 'preference' })), [])
+  // An open question, or options beside words, take a typed answer; a credential's value never does.
+  assert.equal(typedDecision(request({ category: 'question' })), true)
+  assert.equal(typedDecision(request({ options: ['Approve', 'Edit'] })), true)
+  assert.equal(typedDecision(request({ category: 'credential' })), false)
 })
 
 test('categories carry their badge', () => {

@@ -274,14 +274,20 @@ test('two decisions from the same bot stay distinguishable by their questions', 
       onSources: () => {},
     }),
     async (container) => {
-      const buttons = [...container.querySelectorAll('.business-home-decision')]
+      const top = () =>
+        container.querySelector('.business-home-decision')?.getAttribute('aria-label')
+      const press = (label: string) =>
+        (
+          [...container.querySelectorAll('button')].find(
+            (b) => b.getAttribute('aria-label') === label || b.textContent === label,
+          ) as HTMLButtonElement
+        ).click()
 
-      assert.deepEqual(
-        buttons.map((b) => b.getAttribute('aria-label')),
-        ['Ops: Delete old backups?', 'Ops: Resize the storage volume?'],
-      )
-      assert.match(buttons[1].textContent, /Resize the storage volume\?/)
-      await act(() => (buttons[1] as HTMLButtonElement).click())
+      assert.equal(top(), 'Ops: Delete old backups?')
+      await act(() => press('Next'))
+      assert.equal(top(), 'Ops: Resize the storage volume?')
+      assert.match(container.textContent, /Resize the storage volume\?/)
+      await act(() => press('Open chat'))
       assert.equal(opened, 'task-2')
     },
   )
@@ -295,7 +301,7 @@ test('two decisions from the same bot stay distinguishable by their questions', 
       onSources: () => {},
     }),
     async (container) => {
-      assert.match(container.textContent, /No decisions waiting on you\. Checked/)
+      assert.match(container.textContent, /All caught up · Checked/)
     },
   )
 })

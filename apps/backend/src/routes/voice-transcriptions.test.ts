@@ -67,6 +67,7 @@ describe('POST /teams/:teamId/voice-transcriptions', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ text: '你好', language: 'chinese' })
     expect(sent?.get('model')).toBe('whisper-1')
+    expect(sent?.get('response_format')).toBe('verbose_json')
     expect(sent?.get('prompt')).toBe('Cerin')
     expect(sent?.get('file')).toBeInstanceOf(File)
     expect(sentTo).toBe('https://api.openai.com/v1/audio/transcriptions')
@@ -95,6 +96,18 @@ describe('POST /teams/:teamId/voice-transcriptions', () => {
     config.box.billingUrl = undefined
 
     expect((await transcribe({ file: audio })).status).toBe(200)
+  })
+
+  test('routes to Parakeet TDT when VOICE_STT_BASE_URL is configured without requiring an OpenAI key', async () => {
+    config.voice = {
+      openaiBaseUrl: 'https://api.openai.com/v1',
+      sttBaseUrl: 'http://parakeet:8130/v1',
+    }
+
+    expect((await transcribe({ file: audio })).status).toBe(200)
+    expect(sentTo).toBe('http://parakeet:8130/v1/audio/transcriptions')
+    expect(sent?.get('model')).toBe('parakeet-tdt-0.6b-v3')
+    expect(sent?.get('response_format')).toBe('json')
   })
 
   test('is unavailable without a server key', async () => {

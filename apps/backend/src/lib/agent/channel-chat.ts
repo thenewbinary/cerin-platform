@@ -5,6 +5,7 @@ import { logError } from '@/lib/observability'
 
 import { agentMessages, appendConversationMessages, getConversationBySessionId } from './db'
 import { channelNotice } from './db/channel-notes'
+import { resolveChannelWakeRecipients } from './channel-routing'
 import { channelNoticeSender, steerQueuedNotice, steerRunningTurn } from './channel-wake'
 import { noteReplyFailed } from './reply-failed'
 import { replyQuote } from './channel-reply'
@@ -42,6 +43,14 @@ export async function postChannelMessage(
     )
   )
     return false
+  const explicitMentionIds = post.metadata.mentions?.map((mention) => mention.id) ?? []
+  const route = await resolveChannelWakeRecipients(
+    { ...channel, teamId },
+    post.text,
+    authorSessionId,
+    explicitMentionIds,
+  )
+
   await appendConversationMessages({
     sessionId: channel.sessionId,
     userId: channel.userId,
@@ -51,49 +60,66 @@ export async function postChannelMessage(
         id: post.id,
         role: 'user',
         parts: [...(post.text ? [{ type: 'text', text: post.text }] : []), ...(post.files ?? [])],
-        metadata: post.metadata,
+        metadata: { ...post.metadata, wakeRecipients: route.recipientIds },
       },
     ],
   })
   await bumpConversationActivity(channel.sessionId, channel.userId)
   await notePost({ ...channel, teamId }, post, authorSessionId !== undefined)
+
   if (authorSessionId) {
     // It replied: its couldn't-reply record no longer says how it is.
     await clearReplyFailed(channel.sessionId, authorSessionId)
-    await agentConversations().updateOne(
-      { sessionId: authorSessionId },
-      { $addToSet: { channelWakes: channel.sessionId } },
-    )
-  } else await wakeChannelAgents({ ...channel, teamId }, undefined)
+    for (const targetId of route.recipientIds) {
+      await agentConversations().updateOne(
+        { sessionId: authorSessionId },
+        {
+          $addToSet: {
+            channelWakes: channel.sessionId,
+            channelWakeTargets: `${channel.sessionId}::${targetId}`,
+          },
+        },
+      )
+    }
+  } else if (route.recipientIds.length > 0) {
+    await wakeChannelAgents({ ...channel, teamId }, undefined, route.recipientIds)
+  }
 
   return true
 }
 
 /**
- * An agent's turn ended: each channel it posted in wakes its other agents once,
- * with everything it said. No count stops agents waking each other: the channel
- * guidance has them post only when it has to do with them (#5454).
+ * An agent's turn ended: each channel where it explicitly @mentioned other
+ * agents wakes only those targeted agents once, with everything it said.
  */
 export async function wakeAfterTurn(agentSessionId: string): Promise<void> {
   const agent = await agentConversations().findOneAndUpdate(
     { sessionId: agentSessionId, channelWakes: { $exists: true } },
-    { $unset: { channelWakes: '' } },
+    { $unset: { channelWakes: '', channelWakeTargets: '' } },
     { returnDocument: 'before' },
   )
 
   for (const channelId of agent?.channelWakes ?? []) {
     const channel = await getConversationBySessionId(channelId)
+    const prefix = `${channelId}::`
+    const targetIds = (agent?.channelWakeTargets ?? [])
+      .filter((entry) => entry.startsWith(prefix))
+      .map((entry) => entry.slice(prefix.length))
 
-    if (channel?.teamId && isChannel(channel))
-      await wakeChannelAgents({ ...channel, teamId: channel.teamId }, agentSessionId)
+    if (channel?.teamId && isChannel(channel) && targetIds.length > 0)
+      await wakeChannelAgents({ ...channel, teamId: channel.teamId }, agentSessionId, targetIds)
   }
 }
 
 export async function wakeChannelAgents(
   channel: AgentConversation & { teamId: string },
   authorSessionId: string | undefined,
+  targetSessionIds?: readonly string[],
 ): Promise<void> {
-  const recipients = (channel.agentSessionIds ?? []).filter((id) => id !== authorSessionId)
+  const allowed = targetSessionIds ? new Set(targetSessionIds) : null
+  const recipients = (channel.agentSessionIds ?? []).filter(
+    (id) => id !== authorSessionId && (!allowed || allowed.has(id)),
+  )
 
   if (recipients.length === 0) return
   await Promise.all(

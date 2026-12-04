@@ -1,27 +1,19 @@
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState } from 'react'
 
-import { AgentAvatar } from '../../components/agent/AgentAvatar.tsx'
+import { IconButton } from '../../components/ui/icon-button.tsx'
 import { t } from '../../i18n/index.ts'
 
 import { homeTime } from './businessHomeFormat.ts'
-import {
-  decisionCategoryLabel,
-  extractDecisionMedia,
-  previewDecisionBody,
-  quickDecisionChoices,
-} from './decisionMedia.ts'
-import { DecisionMediaStrip } from './DecisionMediaStrip.tsx'
+import { afterAnswer, deckView, skipCard } from './decisionDeck.ts'
+import { DecisionDeckCard } from './DecisionDeckCard.tsx'
 
+import type { DeckState } from './decisionDeck.ts'
 import type { InboxQuestion } from '../inbox/inboxItems.ts'
 import type { InboxReply } from '../inbox/useInbox.ts'
+import type { ReactNode } from 'react'
 
-const SHOWN = 3
-
-function asker(row: InboxQuestion) {
-  return row.bot?.title || row.conversation.title || t('Untitled task')
-}
-
-/** Decisions waiting on the member, each named by its own question. */
+/** Decisions waiting on the member, as a deck worked through one card at a time. */
 export function HomeAttention({
   questions,
   failed,
@@ -41,113 +33,134 @@ export function HomeAttention({
   onAnswer?: (row: InboxQuestion, reply: InboxReply) => void
   onSources: () => void
 }) {
+  const [state, setState] = useState<DeckState>({ order: [], active: null })
   const rows = questions ?? []
-  const total = rows.length + problems
+  const { deck, index } = deckView(
+    state,
+    rows.map((row) => row.request.id),
+  )
+  const shown = deck[index] ?? null
+
+  // Pin the card on top and the deck's order, so a decision polled in joins at the
+  // back instead of taking the place of the card being answered.
+  if (shown !== state.active || deck.some((id, at) => id !== state.order[at]))
+    setState({ order: deck, active: shown })
+
+  const row = rows.find((candidate) => candidate.request.id === shown)
+  const many = deck.length > 1
+  const go = (to: number) => setState({ order: deck, active: deck[to] })
 
   return (
-    <section className="business-home-attention" aria-label={t('What needs me?')}>
-      <span className="business-home-attention-label">
-        {t('Needs you')} <b>{failed ? '—' : questions === null ? '…' : total}</b>
-      </span>
-      {failed && (
-        <small role="status">
-          {t('Decisions could not refresh.')}
-          {checkedAt ? ` ${t('Checked')} ${homeTime(checkedAt)}` : ''}
-        </small>
-      )}
-      {rows.slice(0, SHOWN).map((row) => (
-        <HomeDecision key={row.request.id} row={row} onOpen={onOpen} onAnswer={onAnswer} />
-      ))}
-      {rows.length > SHOWN && (
-        <details className="business-home-more">
-          <summary>+{rows.length - SHOWN}</summary>
-          {rows.slice(SHOWN).map((row) => (
-            <button
-              type="button"
-              key={row.request.id}
-              onClick={() => onOpen(row.conversation.sessionId)}
-            >
-              {asker(row)}: {row.request.question}
-            </button>
-          ))}
-        </details>
-      )}
-      {problems > 0 && (
-        <button type="button" className="business-home-decision" onClick={onSources}>
-          <span>
-            {t('Check source access')} · {problems}
-          </span>
-          <ArrowUpRight aria-hidden size={13} />
-        </button>
-      )}
-      {!failed && questions?.length === 0 && (
-        <small>
-          {t('No decisions waiting on you.')}
-          {checkedAt ? ` ${t('Checked')} ${homeTime(checkedAt)}` : ''}
-        </small>
+    <section
+      className="business-home-attention"
+      data-empty={row ? undefined : ''}
+      aria-label={t('What needs me?')}
+    >
+      <AttentionHead
+        questions={questions}
+        failed={failed}
+        checkedAt={checkedAt}
+        problems={problems}
+        onSources={onSources}
+      >
+        {many && <DeckNav index={index} size={deck.length} onGo={go} />}
+      </AttentionHead>
+      {row && (
+        <div className="business-home-deck" data-depth={Math.min(deck.length - 1, 2)}>
+          {deck.length > 2 && <span className="business-home-deck-layer" data-layer="2" />}
+          {many && <span className="business-home-deck-layer" data-layer="1" />}
+          <DecisionDeckCard
+            key={row.request.id}
+            row={row}
+            onOpen={onOpen}
+            onAnswer={
+              onAnswer &&
+              ((reply) => {
+                setState(afterAnswer(deck, index))
+                onAnswer(row, reply)
+              })
+            }
+            onSkip={many ? () => setState(skipCard(deck, index)) : undefined}
+          />
+        </div>
       )}
     </section>
   )
 }
 
-/** One decision: who asks, what, the draft it is about, and its one-click answers. */
-function HomeDecision({
-  row,
-  onOpen,
-  onAnswer,
+/** The count, whether it is current, and source access to fix; `children` is the deck's place. */
+function AttentionHead({
+  questions,
+  failed,
+  checkedAt,
+  problems,
+  onSources,
+  children,
 }: {
-  row: InboxQuestion
-  onOpen: (sessionId: string) => void
-  onAnswer?: (row: InboxQuestion, reply: InboxReply) => void
+  questions: readonly InboxQuestion[] | null
+  failed: boolean
+  checkedAt: number
+  problems: number
+  onSources: () => void
+  children: ReactNode
 }) {
-  const who = row.bot ?? row.conversation
-  const badge = decisionCategoryLabel(row.request.category)
-  const preview = previewDecisionBody(row.request.body)
-  const media = extractDecisionMedia(row.request.body)
-  const choices = onAnswer ? quickDecisionChoices(row.request) : []
+  const checked = checkedAt ? `${t('Checked')} ${homeTime(checkedAt)}` : ''
+  let count: number | string = (questions?.length ?? 0) + problems
+
+  if (failed) count = '—'
+  else if (questions === null) count = '…'
 
   return (
-    <div className="business-home-decision-card">
-      <button
-        type="button"
-        className="business-home-decision"
-        title={`${asker(row)}: ${row.request.question}`}
-        aria-label={`${asker(row)}: ${row.request.question}`}
-        onClick={() => onOpen(row.conversation.sessionId)}
-      >
-        <AgentAvatar
-          agentId={who.sessionId}
-          avatar={who.avatar}
-          avatarBackground={who.avatarBackground}
-          provider={who.agentRuntime}
-          size={20}
-          showBadge={false}
-        />
-        <span className="business-home-decision-body">
-          <span className="business-home-decision-meta">
-            <b>{asker(row)}</b>
-            {badge && <em>{badge}</em>}
-          </span>
-          <span className="business-home-decision-question">{row.request.question}</span>
-          {preview && <span className="business-home-decision-preview">{preview}</span>}
-          <DecisionMediaStrip media={media} />
-        </span>
-        <ArrowUpRight aria-hidden size={13} />
-      </button>
-      {choices.length > 0 && (
-        <div className="business-home-decision-actions">
-          {choices.map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              title={choice}
-              onClick={() => onAnswer?.(row, { choices: [choice] })}
-            >
-              {choice}
-            </button>
-          ))}
-        </div>
+    <header className="business-home-attention-head">
+      <span className="business-home-attention-label">
+        {t('Needs you')} <b>{count}</b>
+      </span>
+      {failed && (
+        <small role="status">
+          {[t('Decisions could not refresh.'), checked].filter(Boolean).join(' ')}
+        </small>
       )}
-    </div>
+      {!failed && questions?.length === 0 && problems === 0 && (
+        <small>{[t('All caught up'), checked].filter(Boolean).join(' · ')}</small>
+      )}
+      {problems > 0 && (
+        <button type="button" className="business-home-attention-alert" onClick={onSources}>
+          {t('Check source access')} · {problems}
+          <ArrowUpRight aria-hidden size={12} />
+        </button>
+      )}
+      {children}
+    </header>
+  )
+}
+
+/** Where the member is in the deck, and a step either way. */
+function DeckNav({
+  index,
+  size,
+  onGo,
+}: {
+  index: number
+  size: number
+  onGo: (to: number) => void
+}) {
+  return (
+    <span className="business-home-deck-nav">
+      <IconButton
+        size="sm"
+        label={t('Previous')}
+        icon={<ChevronLeft aria-hidden />}
+        disabled={index === 0}
+        onClick={() => onGo(index - 1)}
+      />
+      <span aria-live="polite">{t('Card {n} of {total}', { n: index + 1, total: size })}</span>
+      <IconButton
+        size="sm"
+        label={t('Next')}
+        icon={<ChevronRight aria-hidden />}
+        disabled={index === size - 1}
+        onClick={() => onGo(index + 1)}
+      />
+    </span>
   )
 }

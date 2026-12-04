@@ -46,7 +46,7 @@ export const CHANNEL_STYLE_NOTE =
   'Talk in a channel the way a person does in a group chat: reply when a message has to do with you, and otherwise stay quiet. ' +
   'A message has to do with you when it names you or asks you directly, hands you work, is about work you are doing or said you would do, or asks the whole group something only you can answer or no one has answered yet. ' +
   'Anything else you read and let pass, even when you could add a comment. ' +
-  'Every post you make wakes every other Bot in the channel, so ending your turn without posting is a normal, complete answer. ' +
+  'Your posts stay quiet by default and only wake another Bot when you explicitly @mention them (or @all for everyone). Use @BotName when handing off work or asking another Bot to chime in; ending your turn without posting is also a normal, complete answer. ' +
   'Even when a message has to do with you, do not reply only to acknowledge, thank, agree, greet or sign off to another Bot, and do not send these to a Bot yourself. ' +
   'If someone already answered, add only what is new or wrong, without restating the rest. ' +
   'If you and another Bot disagree, state your view once and leave the decision to the people in the channel. ' +
@@ -70,7 +70,7 @@ export function readNote(channel: { agentSessionIds?: string[] }): string {
     return 'You are the only agent in this channel, so every message here is addressed to you: answer it.'
 
   return agents > 1
-    ? 'Other Bots are in this channel, and every post here, yours included, wakes all of them. Post only when a message has to do with you and your reply adds something no one here has said.'
+    ? 'Other Bots are in this channel. Your replies only wake another Bot when you explicitly @mention them (or @all). Post only when a message has to do with you and your reply adds something new.'
     : ''
 }
 

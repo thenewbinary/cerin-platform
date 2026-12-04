@@ -342,13 +342,15 @@ describe('waking a channel’s agents', () => {
     expect(wokenSessions()).toEqual(['agent-a'])
   })
 
-  test('an agent’s post wakes the others, not itself', async () => {
+  test('an agent’s unmentioned post wakes nobody, while an explicit @mention wakes only the mentioned agent', async () => {
     await say('done', agentSpeaker('agent-a'), 'agent-a')
+    expect(wokenSessions()).toEqual([])
+    await say('@agent-b title please review', agentSpeaker('agent-a'), 'agent-a')
     expect(wokenSessions()).toEqual(['agent-b'])
   })
 
-  test('an agent’s posts in one turn wake each other agent once, when the turn ends', async () => {
-    for (const text of ['On it.', 'Found it.', 'Fixed.'])
+  test('an agent’s posts in one turn wake each mentioned agent once, when the turn ends', async () => {
+    for (const text of ['On it @agent-b title.', 'Found it.', 'Fixed @agent-b title.'])
       await postChannelMessage(
         await channel(),
         { id: text, text, metadata: agentSpeaker('agent-a') },
@@ -365,9 +367,9 @@ describe('waking a channel’s agents', () => {
     expect(wokenSessions()).toEqual(['agent-b'])
   })
 
-  test('agents keep waking each other past ten turns, and the channel never says they paused', async () => {
+  test('agents explicitly @mentioning each other keep waking past ten turns with no loop pause', async () => {
     for (let turn = 0; turn < 13; turn++) {
-      await say('again', agentSpeaker('agent-a'), 'agent-a')
+      await say('@agent-b title again', agentSpeaker('agent-a'), 'agent-a')
       await catchUp()
     }
     expect(wokenSessions()).toHaveLength(13)
@@ -376,18 +378,18 @@ describe('waking a channel’s agents', () => {
     expect(paused ?? []).toEqual([])
   })
 
-  test('each agent post wakes every other agent, however long agents talk', async () => {
+  test('an agent post with @all wakes every other agent, while a targeted @mention wakes only that agent', async () => {
     await seed('agent-c')
     await agentConversations().updateOne(
       { sessionId: 'channel' },
       { $set: { agentSessionIds: ['agent-a', 'agent-b', 'agent-c'] } },
     )
-    for (let turn = 0; turn < 12; turn++) {
-      await say('again', agentSpeaker('agent-a'), 'agent-a')
-      await catchUp()
-    }
-    expect(wokenSessions()).toHaveLength(24)
-    expect(wokenSessions().filter((id) => id === 'agent-c')).toHaveLength(12)
+    await say('@agent-c title check this', agentSpeaker('agent-a'), 'agent-a')
+    expect(wokenSessions()).toEqual(['agent-c'])
+    wakes = []
+    await catchUp()
+    await say('@all status update', agentSpeaker('agent-a'), 'agent-a')
+    expect(wokenSessions()).toEqual(['agent-b', 'agent-c'])
   })
 
   test('a busy agent gets one notice however much is said', async () => {
@@ -607,7 +609,7 @@ describe('a person’s post a turn ended without answering', () => {
         .slice(2)
         .map((turn) => turn.sessionId)
         .sort((a, b) => a.localeCompare(b)),
-    ).toEqual(['agent-a', 'agent-b', 'agent-b'])
+    ).toEqual(['agent-b', 'agent-b'])
   })
 })
 
@@ -676,9 +678,9 @@ describe('a person posting while an agent’s turn runs', () => {
     expect(wokenSessions()).toEqual(['agent-a', 'agent-b'])
   })
 
-  test('an agent’s post never steers: it wakes the others once, at its turn’s end', async () => {
+  test('an agent’s mentioned post never steers: it wakes the mentioned agent once, at its turn’s end', async () => {
     running.set('agent-b', 'agent-b-owner')
-    await say('done', agentSpeaker('agent-a'), 'agent-a')
+    await say('@agent-b title done', agentSpeaker('agent-a'), 'agent-a')
     expect(steers).toEqual([])
     expect(wokenSessions()).toEqual(['agent-b'])
   })
@@ -810,11 +812,11 @@ describe('reading a channel', () => {
     expect(read.note).toContain('You are the only agent in this channel')
   })
 
-  test('tells an agent with other agents in the channel that its posts wake them all', async () => {
+  test('tells an agent with other agents in the channel that replies only wake explicitly @mentioned bots', async () => {
     await say('hi')
     const read = await readChannelMessages(await channel(), 'agent-a', 'agent-a-owner')
 
-    expect(read.note).toContain('every post here, yours included, wakes all of them')
+    expect(read.note).toContain('only wake another Bot when you explicitly @mention them')
   })
 
   test('a reply quotes a capped snapshot of its original, which agents read', async () => {
@@ -853,8 +855,8 @@ describe('reading a channel', () => {
       sender: { type: 'user', id: 'owner', name: 'Owner' },
     })
     expect(first.more).toBe(false)
-    // Two agents read it, so the note says each post wakes the other.
-    expect(first.note).toContain('wakes all of them')
+    // Two agents read it, so the note explains explicit @mention wake behavior.
+    expect(first.note).toContain('explicitly @mention them')
     expect(
       (await readChannelMessages(await channel(), 'agent-a', 'agent-a-owner')).messages,
     ).toEqual([])
@@ -1318,9 +1320,15 @@ describe('an agent whose computer is offline', () => {
     expect(wakes).toEqual([])
   })
 
-  // Every post wakes the other agents online (#5454), so one it missed while away does too.
-  test('is woken for another agent’s post it missed when its computer is back, and only once', async () => {
-    await say('from b', agentSpeaker('agent-b'))
+  // Reconnect recovery honors each post's resolved wakeRecipients: unmentioned bot replies stay quiet.
+  test('is woken on reconnect for a targeted bot post it missed (only once), and ignores unmentioned bot replies', async () => {
+    await say('unmentioned from b', agentSpeaker('agent-b'), 'agent-b')
+    await catchUp()
+    wakes = []
+    await wakeMissedPosts({ runtimeId: 'local_agent-a-owner_mac' })
+    expect(wokenSessions()).toEqual([])
+
+    await say('@agent-a title from b', agentSpeaker('agent-b'), 'agent-b')
     await catchUp()
     wakes = []
     await wakeMissedPosts({ runtimeId: 'local_agent-a-owner_mac' })
@@ -1331,8 +1339,8 @@ describe('an agent whose computer is offline', () => {
     expect(wokenSessions()).toEqual(['agent-a'])
   })
 
-  test('an agent’s missed post waits for its running turn to end, as online; a person’s steers it', async () => {
-    await say('from b', agentSpeaker('agent-b'))
+  test('an agent’s missed targeted post waits for its running turn to end, as online; a person’s steers it', async () => {
+    await say('@agent-a title from b', agentSpeaker('agent-b'), 'agent-b')
     await catchUp()
     // Back, and already in a turn its owner started.
     running.set('agent-a', 'agent-a-owner')

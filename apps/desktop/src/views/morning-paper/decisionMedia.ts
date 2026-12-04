@@ -137,6 +137,14 @@ export function quickDecisionChoices(request: AgentInputRequest): string[] {
   return (clickOptions(questions) ?? []).slice(0, 3)
 }
 
+/** Whether words typed here answer it, as the Inbox's answer field sends them: one single-answer question that takes words. */
+export function typedDecision(request: AgentInputRequest): boolean {
+  const { part, typed } = botChatQuestion(request)
+  const choice = parseChoiceRequest(part.input)
+
+  return typed && choice !== null && clickOptions(formQuestions(choice)) !== undefined
+}
+
 export function decisionCategoryLabel(category: string): string | null {
   if (category === 'approval') return t('Approval')
   if (category === 'integration') return t('Connect')
