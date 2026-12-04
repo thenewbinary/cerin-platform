@@ -9,6 +9,7 @@ import {
   MAX_RECORDING_MS,
   VOICE_PROMPT,
   appendLevel,
+  decodeAudioToPcm16k,
   dictationText,
   levelFromSamples,
   openMicrophone,
@@ -137,11 +138,20 @@ export function useVoiceDictation({
     opening.current = true
     discard.current = false
     // Refused before: ask the plan again, since a teammate may have subscribed since.
-    if (needsVoiceSubscription(teamId) && !(await planAllowsVoice(teamId))) {
-      opening.current = false
-      voiceSubscriptionToast(teamId, canSubscribe.current)
+    // On-device Parakeet is free for every team, so where Desktop runs it the take goes
+    // ahead: a refused take is transcribed on device, after the model's first download.
+    if (needsVoiceSubscription(teamId)) {
+      const localEnabled = await api
+        .voiceStatus?.()
+        .then((s) => s.enabled)
+        .catch(() => false)
 
-      return
+      if (!localEnabled && !(await planAllowsVoice(teamId))) {
+        opening.current = false
+        voiceSubscriptionToast(teamId, canSubscribe.current)
+
+        return
+      }
     }
     let stream: MediaStream | null
 
@@ -158,6 +168,10 @@ export function useVoiceDictation({
       opening.current = false
     }
     if (!stream) return
+    // Loading (or first downloading) the on-device model overlaps with the speech.
+    void api.voicePrewarm?.().catch(() => {
+      // Transcription falls back to the backend while the model is not ready.
+    })
     const mimeType = recordingMimeType((type) => MediaRecorder.isTypeSupported(type))
     let media: MediaRecorder
 
@@ -202,13 +216,20 @@ export function useVoiceDictation({
       setPhase({ kind: 'transcribing' })
       void new Blob(chunks, { type })
         .arrayBuffer()
-        .then((buffer) =>
-          api.voiceTranscribe(
+        .then(async (buffer) => {
+          const pcm16k = await decodeAudioToPcm16k(buffer)
+
+          return api.voiceTranscribe(
             teamId,
-            { filename: recordingFilename(type), bytes: new Uint8Array(buffer), contentType: type },
+            {
+              filename: recordingFilename(type),
+              bytes: new Uint8Array(buffer),
+              contentType: type,
+              ...(pcm16k ? { pcm16k } : {}),
+            },
             VOICE_PROMPT,
-          ),
-        )
+          )
+        })
         .then((reply) => dictationText(reply, locale))
         .then((text) => {
           const landing = takes.land(id, text)

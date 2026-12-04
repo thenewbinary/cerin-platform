@@ -6,7 +6,8 @@ import UIKit
 #endif
 
 /// One voice-input take in the composer: record from the microphone while
-/// sampling its level for the waveform, then hand the audio to Whisper.
+/// sampling its level for the waveform, then transcribe the audio on the
+/// device or with Whisper (`VoiceTranscriptionRouter`).
 @Observable
 final class VoiceDictation {
     enum Phase { case starting, recording, transcribing }
@@ -28,9 +29,16 @@ final class VoiceDictation {
     @ObservationIgnored private var meter: Task<Void, Never>?
     @ObservationIgnored private let file = FileManager.default.temporaryDirectory
         .appendingPathComponent("dictation-\(UUID().uuidString).m4a")
+    #if canImport(FluidAudio) && !CERIN_SHARE_EXTENSION
+    @ObservationIgnored private let onDevice = OnDeviceSpeech.parakeet
+    #else
+    @ObservationIgnored private let onDevice: OnDeviceSpeech? = nil
+    #endif
 
     func start() async throws {
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
+        // The model loads, or downloads the first time, while the user speaks.
+        onDevice?.prewarm()
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
@@ -68,7 +76,8 @@ final class VoiceDictation {
         stopRecording()
         phase = .transcribing
         defer { try? FileManager.default.removeItem(at: file) }
-        return try await Whisper.transcribe(file, token: token, teamId: teamId)
+        let router = VoiceTranscriptionRouter(onDevice: onDevice) { try await Whisper.transcribe($0, token: token, teamId: teamId) }
+        return try await router.transcribe(file)
     }
 
     func cancel() {

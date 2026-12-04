@@ -82,6 +82,7 @@ export default defineConfig({
                 'archiver',
                 'electron-chrome-extensions',
                 'undici',
+                'transcribe-cpp',
               ],
             },
           },

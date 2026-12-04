@@ -217,9 +217,16 @@ export const appApi = {
   teamSkillsListLocal: () => window.api.teamSkillsListLocal(),
   voiceTranscribe: (
     teamId: string,
-    file: { filename: string; bytes: Uint8Array; contentType?: string },
+    file: {
+      filename: string
+      bytes: Uint8Array
+      contentType?: string
+      pcm16k?: Float32Array | Uint8Array
+    },
     prompt?: string,
   ) => window.api.voiceTranscribe(teamId, file, prompt),
+  voicePrewarm: () => window.api.voicePrewarm(),
+  voiceStatus: () => window.api.voiceStatus(),
   localSetupStatus: (teamId: string) => window.api.localSetupStatus(teamId),
   localSetupSync: (teamId: string) => window.api.localSetupSync(teamId),
   localSetupApproveLinks: (
