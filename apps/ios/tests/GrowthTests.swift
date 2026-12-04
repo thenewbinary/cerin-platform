@@ -172,17 +172,23 @@ do {
     let appPrompt = GrowthPromptBuilder.approvePrompt(post: post, scheduledAt: customSlot)
     check(appPrompt.contains("I approve") && appPrompt.contains(post.title) && appPrompt.contains(GrowthDateParser.format(customSlot)), "approve prompt uses picked schedule")
 
-    // Draft sanitization omits invalid/blank mediaUrl on create, and encodes explicit null on patch clear
-    var draft = SocialPostDraft()
-    draft.title = "Launch reel"
+    // Draft sanitization omits an invalid mediaUrl on edit, and encodes explicit null on patch clear
+    var draft = SocialPostDraft(post: post)
     draft.channel = "Instagram"
     draft.mediaUrl = "not-a-url"
     draft.tagsText = "launch, demo,  "
-    let payload = draft.createPayload()
+    let payload = draft.patchPayload(preservingStatus: .pendingApproval, hadMediaUrl: false)
     check(payload.channel == "instagram", "channel lowercased")
-    check(payload.mediaUrl == nil, "invalid media URL omitted")
+    check(payload.mediaUrl == nil && !payload.clearMediaUrl, "invalid media URL omitted")
     check(payload.tags == ["launch", "demo"], "tags parsed")
-    check(payload.status == "pending_approval", "default status pending_approval")
+    check(payload.status == "pending_approval", "pending_approval kept")
+
+    // New posts come from a Growth Bot mission, never a blank form
+    let autoPrompt = GrowthPromptBuilder.draftPostPrompt(idea: "  ", angle: "Hot take", platforms: [], context: nil)
+    check(autoPrompt.contains("Angle: Hot take.") && !autoPrompt.contains("Idea:") && autoPrompt.contains("Pick the channels"), "draft prompt from an angle alone lets the Bot pick channels")
+    let scopedPrompt = GrowthPromptBuilder.draftPostPrompt(idea: "Announce Pro", angle: nil, platforms: ["x", "linkedin"], context: nil)
+    check(scopedPrompt.contains("Idea: Announce Pro") && scopedPrompt.contains("for X, LinkedIn"), "draft prompt names picked channels")
+    check(scopedPrompt.contains("Brand Kit") && scopedPrompt.contains("pending approval") && scopedPrompt.contains("Never publish"), "draft prompt queues for human sign-off")
 
     var clearDraft = SocialPostDraft(post: post)
     clearDraft.mediaUrl = ""

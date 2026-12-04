@@ -761,8 +761,6 @@ struct SocialPostDraft: Equatable, Sendable {
     var hasSchedule: Bool = false
     var scheduledAt: Date = Date().addingTimeInterval(3600)
 
-    init() {}
-
     init(post: SocialPost) {
         channel = post.channel
         format = post.format
@@ -809,18 +807,6 @@ struct SocialPostDraft: Equatable, Sendable {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !normalizedChannel.isEmpty
     }
 
-    struct CreatePayload: Encodable, Equatable, Sendable {
-        var channel: String
-        var format: String
-        var aspectRatio: String?
-        var title: String
-        var body: String?
-        var mediaUrl: String?
-        var tags: [String]?
-        var status: String
-        var scheduledAt: String?
-    }
-
     struct PatchPayload: Encodable, Equatable, Sendable {
         var channel: String
         var format: String
@@ -858,20 +844,6 @@ struct SocialPostDraft: Equatable, Sendable {
                 try c.encodeNil(forKey: .scheduledAt)
             }
         }
-    }
-
-    func createPayload() -> CreatePayload {
-        CreatePayload(
-            channel: normalizedChannel,
-            format: normalizedFormat,
-            aspectRatio: aspectRatio.trimmedNilIfEmpty,
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            body: body.trimmedNilIfEmpty,
-            mediaUrl: validMediaURL,
-            tags: parsedTags.isEmpty ? nil : parsedTags,
-            status: submitForApproval ? "pending_approval" : "draft",
-            scheduledAt: hasSchedule ? GrowthDateParser.format(scheduledAt) : nil
-        )
     }
 
     func patchPayload(preservingStatus current: SocialPostStatus, hadMediaUrl: Bool = true, hadScheduledAt: Bool = true) -> PatchPayload {
@@ -1280,6 +1252,28 @@ enum GrowthPromptBuilder {
         return """
         You are the Growth Bot for \(name)\(site).
         Read our workspace Business Context and Brand Kit first, research top-performing hooks and competitor formats in our niche, and draft 5 on-brand social posts into our Social Studio content queue for human sign-off. Never publish anything without explicit human approval.
+        """
+    }
+
+    /// One post, end to end: the Bot turns a plain-language idea into on-brand drafts queued for sign-off.
+    static func draftPostPrompt(idea: String, angle: String?, platforms: [String], context: BusinessContext?) -> String {
+        let name = context?.companyName?.trimmedNilIfEmpty ?? "our business"
+        let site = context?.websiteUrl?.trimmedNilIfEmpty.map { " (\($0))" } ?? ""
+        let brief = [angle.map { "Angle: \($0)." }, idea.trimmedNilIfEmpty.map { "Idea: \($0)" }]
+            .compactMap { $0 }
+            .joined(separator: "\n")
+        let channels = platforms.isEmpty
+            ? "Pick the channels and formats where this will perform best for our audience."
+            : "Create it for \(platforms.map(platformLabel).joined(separator: ", ")), adapting format and length to each."
+        return """
+        You are the Growth Bot for \(name)\(site). Create a social post for us.
+        \(brief)
+        1. Read our Brand Kit and Business Context first so the voice, visuals, and audience are on-brand.
+        2. \(channels)
+        3. Write a scroll-stopping hook and the full caption, with tags.
+        4. Generate or attach visuals when the post calls for them, sized for each channel.
+        5. Pick the best posting time for each channel.
+        6. Add each draft to our Social Studio content queue as pending approval. Never publish anything without explicit human approval.
         """
     }
 

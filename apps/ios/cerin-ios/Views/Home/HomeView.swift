@@ -37,7 +37,8 @@ struct HomeView: View {
     @State private var showProfile = false
     @State private var resumeTwoFactor = false
     @State private var showNewBot = false
-    @State private var showNewTask = false
+    /// The New Task sheet and the prompt it opens with.
+    @State private var newTask: NewTask?
     @State private var draftTaskPrompt: String?
     @State private var autoStartPendingPrompt = false
     @State private var submittedTask: AgentPage.OpenChat?
@@ -156,13 +157,12 @@ struct HomeView: View {
             #if DEBUG
             .onAppear { if ProcessInfo.processInfo.arguments.contains("-show-app-icons") { showProfile = true } }
             #endif
-            .sheet(isPresented: $showNewTask, onDismiss: {
-                draftTaskPrompt = nil
+            .sheet(item: $newTask, onDismiss: {
                 if let submittedTask {
                     openChat = submittedTask
                     self.submittedTask = nil
                 }
-            }) {
+            }) { newTask in
                 NavigationStack {
                     VStack(spacing: 0) {
                         ScrollView {
@@ -175,9 +175,9 @@ struct HomeView: View {
                             openChat: Binding(get: { nil }, set: { chat in
                                 guard let chat else { return }
                                 submittedTask = chat
-                                showNewTask = false
+                                self.newTask = nil
                             }),
-                            initialContent: draftTaskPrompt.map { ComposerSubmission(text: $0, attachments: []) }
+                            initialContent: newTask.prompt.map { ComposerSubmission(text: $0, attachments: []) }
                         )
                         .readableWidth()
                     }
@@ -186,7 +186,7 @@ struct HomeView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { showNewTask = false }
+                            Button("Cancel") { self.newTask = nil }
                         }
                     }
                 }
@@ -199,11 +199,11 @@ struct HomeView: View {
                 if let prompt = draftTaskPrompt {
                     let autoStart = autoStartPendingPrompt
                     autoStartPendingPrompt = false
+                    draftTaskPrompt = nil
                     if autoStart {
-                        draftTaskPrompt = nil
                         autoStartGrowthPrompt(prompt)
                     } else {
-                        showNewTask = true
+                        newTask = NewTask(prompt: prompt)
                     }
                 }
             }) {
@@ -365,7 +365,7 @@ struct HomeView: View {
         }
         .focusedSceneValue(\.newChat) {
             show(.agent)
-            showNewTask = true
+            newTask = NewTask()
         }
         // Tasks lists no chat (#2708), and compact opens one by selecting its row, so a chat
         // opened from Tasks, as "Make this a Bot" opens one, opens on Bots instead.
@@ -445,7 +445,7 @@ struct HomeView: View {
     private var newAgentItem: some ToolbarContent {
         if sizeClass == .regular {
             ToolbarItem(placement: usesConversationDrawer ? .topBarTrailing : .topBarLeading) {
-                DesignButton("New task", image: "lucide-square-pen") { showNewTask = true }
+                DesignButton("New task", image: "lucide-square-pen") { newTask = NewTask() }
             }
         }
     }
@@ -546,7 +546,7 @@ struct HomeView: View {
                 Button { show(.chats); showNewBot = true } label: {
                     Label("New Bot", image: "home-tab-bots")
                 }
-                Button { showNewTask = true } label: {
+                Button { newTask = NewTask() } label: {
                     Label("New Task", image: "home-tab-tasks")
                 }
             } label: {
@@ -573,9 +573,8 @@ struct HomeView: View {
     }
 
     private func launchGrowthPrompt(_ prompt: String) {
-        draftTaskPrompt = prompt
         autoStartPendingPrompt = false
-        showNewTask = true
+        newTask = NewTask(prompt: prompt)
     }
 
     /// Starts a hands-off Bot conversation right away when the workspace runtime & credentials are ready,
@@ -649,6 +648,10 @@ struct HomeView: View {
         return nil
     }
 
+    private struct NewTask: Identifiable {
+        let id = UUID()
+        var prompt: String?
+    }
 }
 
 /// Splits trailing controls into separate glass groups. Before iOS 26

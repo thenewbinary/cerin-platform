@@ -258,22 +258,6 @@ final class GrowthStore {
     }
 
     @discardableResult
-    func createPost(_ draft: SocialPostDraft) async -> SocialPost? {
-        guard let teamId, draft.canSubmit else { return nil }
-        postsError = nil
-        do {
-            let post = try await GrowthAPI.createSocialPost(token: token, teamId: teamId, payload: draft.createPayload())
-            guard self.teamId == teamId else { return nil }
-            upsertLocalPost(post)
-            return post
-        } catch {
-            guard self.teamId == teamId else { return nil }
-            postsError = error.localizedDescription
-            return nil
-        }
-    }
-
-    @discardableResult
     func updatePost(_ existing: SocialPost, draft: SocialPostDraft) async -> SocialPost? {
         guard let teamId, draft.canSubmit, !busyPostIds.contains(existing.id) else { return nil }
         busyPostIds.insert(existing.id)

@@ -159,20 +159,6 @@ enum GrowthAPI {
         return try decoder.decode(SocialPostsResponse.self, from: data)
     }
 
-    static func createSocialPost(
-        token: String,
-        teamId: String,
-        payload: SocialPostDraft.CreatePayload
-    ) async throws -> SocialPost {
-        let data = try await AgentChatAPI.send(
-            "POST",
-            "teams/\(encoded(teamId))/social/posts",
-            token: token,
-            body: payload
-        )
-        return try decoder.decode(SocialPostActionResult.self, from: data).post
-    }
-
     static func updateSocialPost(
         token: String,
         teamId: String,

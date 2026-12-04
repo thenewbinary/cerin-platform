@@ -18,7 +18,7 @@ struct SocialStudioView: View {
     @State private var statusFilter: SocialPostStatus? = nil
     @State private var channelFilter: String? = nil
     @State private var selectedPost: SocialPost?
-    @State private var showNewPost = false
+    @State private var showDraftPost = false
     @State private var showBrandKit = false
     @State private var showCredits = false
     @State private var pendingPrompt: String?
@@ -59,10 +59,10 @@ struct SocialStudioView: View {
         .toolbar {
             if !embeddedInTab {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showNewPost = true } label: {
+                    Button { showDraftPost = true } label: {
                         LucideIcon("plus", size: 17)
                     }
-                    .accessibilityLabel("New social post")
+                    .accessibilityLabel("Draft a post")
                 }
             }
         }
@@ -96,11 +96,17 @@ struct SocialStudioView: View {
             )
             .environment(growth)
         }
-        .sheet(isPresented: $showNewPost) {
-            SocialPostEditorSheet(existing: nil) { saved in
-                showFeedback(String(localized: "Saved \"\(saved.title)\"."))
+        .sheet(isPresented: $showDraftPost, onDismiss: flushPendingPrompt) {
+            DraftPostWithBotSheet { idea, angle, platforms in
+                pendingPrompt = GrowthPromptBuilder.draftPostPrompt(
+                    idea: idea,
+                    angle: angle,
+                    platforms: platforms,
+                    context: growth.businessContext
+                )
+                pendingAutoStart = true
+                showDraftPost = false
             }
-            .environment(growth)
         }
         .sheet(isPresented: $showBrandKit, onDismiss: flushPendingPrompt) {
             NavigationStack {
@@ -181,14 +187,14 @@ struct SocialStudioView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Growth credits")
 
-                    Button { showNewPost = true } label: {
+                    Button { showDraftPost = true } label: {
                         LucideIcon("plus", size: 16)
                             .foregroundStyle(Theme.canvas)
                             .frame(width: 32, height: 32)
                             .background(Theme.heading, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("New social post")
+                    .accessibilityLabel("Draft a post")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
@@ -348,12 +354,12 @@ struct SocialStudioView: View {
             Text(statusFilter == nil ? "No social posts yet" : "No matching posts")
                 .font(.headline)
                 .foregroundStyle(Theme.heading)
-            Text("Create a post directly or launch a Growth Bot to draft posts for your human sign-off.")
+            Text("Tell your Growth Bot what to create. It writes, designs, and queues drafts here for your sign-off.")
                 .font(.callout)
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
             HStack(spacing: 10) {
-                Button("New post") { showNewPost = true }
+                Button("Draft a post") { showDraftPost = true }
                     .buttonStyle(DesignPrimaryButtonStyle(minimumHeight: 40))
                 Button("Launch Growth Bot") {
                     onLaunchPrompt(GrowthPromptBuilder.defaultGrowthBotMissionPrompt(context: growth.businessContext))
@@ -1021,23 +1027,24 @@ private struct SocialPostDetailSheet: View {
     }
 }
 
-// MARK: - Create / Edit Post Sheet
+// MARK: - Edit Post Sheet
 
+/// Edits a post a Bot already drafted. New posts start from `DraftPostWithBotSheet`, never a blank form.
 private struct SocialPostEditorSheet: View {
     @Environment(GrowthStore.self) private var growth
     @Environment(\.dismiss) private var dismiss
 
-    let existing: SocialPost?
+    let existing: SocialPost
     let onSaved: (SocialPost) -> Void
 
     @State private var draft: SocialPostDraft
     @State private var saving = false
     @State private var errorMessage: String?
 
-    init(existing: SocialPost?, onSaved: @escaping (SocialPost) -> Void) {
+    init(existing: SocialPost, onSaved: @escaping (SocialPost) -> Void) {
         self.existing = existing
         self.onSaved = onSaved
-        _draft = State(initialValue: existing.map(SocialPostDraft.init(post:)) ?? SocialPostDraft())
+        _draft = State(initialValue: SocialPostDraft(post: existing))
     }
 
     var body: some View {
@@ -1076,7 +1083,7 @@ private struct SocialPostEditorSheet: View {
                 }
 
                 Section("Schedule & queue") {
-                    if existing == nil || existing?.status == .draft || existing?.status == .pendingApproval {
+                    if existing.status == .draft || existing.status == .pendingApproval {
                         Toggle("Submit for human sign-off", isOn: $draft.submitForApproval)
                     }
                     Toggle("Target publish time", isOn: $draft.hasSchedule)
@@ -1091,7 +1098,7 @@ private struct SocialPostEditorSheet: View {
                     }
                 }
             }
-            .navigationTitle(existing == nil ? "New social post" : "Edit post")
+            .navigationTitle("Edit post")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -1107,12 +1114,7 @@ private struct SocialPostEditorSheet: View {
         saving = true
         errorMessage = nil
         Task {
-            let saved: SocialPost?
-            if let existing {
-                saved = await growth.updatePost(existing, draft: draft)
-            } else {
-                saved = await growth.createPost(draft)
-            }
+            let saved = await growth.updatePost(existing, draft: draft)
             saving = false
             if let saved {
                 onSaved(saved)
@@ -1121,6 +1123,131 @@ private struct SocialPostEditorSheet: View {
                 errorMessage = growth.postsError ?? String(localized: "Couldn't save post.")
             }
         }
+    }
+}
+
+// MARK: - Draft With Bot Sheet
+
+/// Starts a new post the Bot way: say what to make, and a Growth Bot writes, designs and queues it.
+private struct DraftPostWithBotSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    /// The idea, the chosen angle and the picked channels (none lets the Bot choose).
+    let onDraft: (String, String?, [String]) -> Void
+
+    @State private var idea = ""
+    @State private var angle: Angle?
+    @State private var platforms: Set<String> = []
+    @FocusState private var ideaFocused: Bool
+
+    private static let platformChoices = ["x", "linkedin", "instagram", "tiktok"]
+
+    /// The raw value is the angle as the Bot reads it; `label` is what people see.
+    private enum Angle: String, CaseIterable, Identifiable {
+        case productUpdate = "Product update"
+        case customerStory = "Customer story"
+        case hotTake = "Hot take"
+        case behindTheScenes = "Behind the scenes"
+
+        var id: Self { self }
+
+        var label: LocalizedStringKey {
+            switch self {
+            case .productUpdate: "Product update"
+            case .customerStory: "Customer story"
+            case .hotTake: "Hot take"
+            case .behindTheScenes: "Behind the scenes"
+            }
+        }
+    }
+
+    private var canDraft: Bool {
+        angle != nil || idea.trimmedNilIfEmpty != nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("What should your Growth Bot create?")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.heading)
+
+                    TextField("Announce our new Pro plan on X and LinkedIn with a punchy hook", text: $idea, axis: .vertical)
+                        .lineLimit(3...6)
+                        .focused($ideaFocused)
+                        .padding(12)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+
+                    chipRow {
+                        ForEach(Angle.allCases) { option in
+                            chip(Text(option.label), active: angle == option) {
+                                angle = angle == option ? nil : option
+                            }
+                        }
+                    }
+
+                    chipRow {
+                        chip(Text("Auto (Bot picks)"), active: platforms.isEmpty) { platforms = [] }
+                        ForEach(Self.platformChoices, id: \.self) { slug in
+                            chip(Text(GrowthPromptBuilder.platformLabel(slug)), active: platforms.contains(slug)) {
+                                if platforms.remove(slug) == nil { platforms.insert(slug) }
+                            }
+                        }
+                    }
+
+                    Text("Your Growth Bot uses your Brand Kit, writes the hook and caption, adds visuals, picks the best time, and queues the draft here for your sign-off.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                }
+                .padding(20)
+            }
+            .background(Theme.canvas)
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    onDraft(idea, angle?.rawValue, Self.platformChoices.filter(platforms.contains))
+                } label: {
+                    HStack(spacing: 6) {
+                        LucideIcon("sparkles", size: 15)
+                        Text("Draft with Bot")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(DesignPrimaryButtonStyle())
+                .disabled(!canDraft)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+                .background(Theme.canvas)
+            }
+            .navigationTitle("Draft with Bot")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { LucideIcon("x") }
+                        .accessibilityLabel("Close")
+                }
+            }
+            .onAppear { ideaFocused = true }
+        }
+        .presentationDetents([.height(560), .large])
+    }
+
+    private func chipRow(@ViewBuilder content: () -> some View) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { content() }
+        }
+    }
+
+    private func chip(_ label: Text, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(active ? Theme.canvas : Theme.heading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(active ? Theme.heading : Theme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 

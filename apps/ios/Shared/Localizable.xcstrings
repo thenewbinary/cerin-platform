@@ -5202,6 +5202,52 @@
         }
       }
     },
+    "Announce our new Pro plan on X and LinkedIn with a punchy hook" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anuncia nuestro nuevo plan Pro en X y LinkedIn con un gancho contundente"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umumkan paket Pro baru kami di X dan LinkedIn dengan hook yang menggigit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい Pro プランを、インパクトのあるフックで X と LinkedIn で告知して"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 Pro 플랜을 강렬한 훅과 함께 X와 LinkedIn에 알려 줘"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ประกาศแพ็กเกจ Pro ใหม่ของเราบน X และ LinkedIn ด้วยฮุกที่โดนใจ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用一句抓人的开头，在 X 和 LinkedIn 上宣布我们的新 Pro 方案"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用一句抓人的開頭，在 X 和 LinkedIn 上宣布我們的新 Pro 方案"
+          }
+        }
+      }
+    },
     "Another runtime on this computer already has this name." : {
       "localizations" : {
         "es" : {
@@ -6906,6 +6952,52 @@
         }
       }
     },
+    "Auto (Bot picks)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto (elige el Bot)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otomatis (Bot memilih)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動（Bot が選択）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 (Bot이 선택)"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "อัตโนมัติ (Bot เลือกให้)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动（由 Bot 选择）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動（由 Bot 選擇）"
+          }
+        }
+      }
+    },
     "Auto-authorized by rule: %@" : {
       "localizations" : {
         "es" : {
@@ -7473,6 +7565,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用 AI Agent 之前"
+          }
+        }
+      }
+    },
+    "Behind the scenes" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detrás de cámaras"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di balik layar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "舞台裏"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비하인드 스토리"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เบื้องหลัง"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幕后花絮"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幕後花絮"
           }
         }
       }
@@ -17776,6 +17914,7 @@
       }
     },
     "Create a post directly or launch a Growth Bot to draft posts for your human sign-off." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -18507,6 +18646,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目前的團隊"
+          }
+        }
+      }
+    },
+    "Customer story" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historia de cliente"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerita pelanggan"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顧客事例"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고객 사례"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เรื่องราวลูกค้า"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "客户故事"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "客戶故事"
           }
         }
       }
@@ -19904,6 +20089,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "草稿"
+          }
+        }
+      }
+    },
+    "Draft a post" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redactar una publicación"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buat draf postingan"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を下書き"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "게시물 초안 작성"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ร่างโพสต์"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起草帖子"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草擬貼文"
+          }
+        }
+      }
+    },
+    "Draft with Bot" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redactar con el Bot"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buat draf dengan Bot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot で下書き"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot으로 초안 작성"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ร่างด้วย Bot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Bot 起草"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Bot 草擬"
           }
         }
       }
@@ -23666,6 +23943,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開頭或標題"
+          }
+        }
+      }
+    },
+    "Hot take" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opinión polémica"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opini berani"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大胆な意見"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "과감한 의견"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ความเห็นแรง ๆ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "犀利观点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "犀利觀點"
           }
         }
       }
@@ -29028,6 +29351,7 @@
       }
     },
     "New post" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -29166,6 +29490,7 @@
       }
     },
     "New social post" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -35721,6 +36046,52 @@
         }
       }
     },
+    "Product update" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novedad del producto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pembaruan produk"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "製品アップデート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "제품 업데이트"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "อัปเดตผลิตภัณฑ์"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "产品更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "產品更新"
+          }
+        }
+      }
+    },
     "Products & offers" : {
       "localizations" : {
         "es" : {
@@ -40161,6 +40532,7 @@
       }
     },
     "Saved \"%@\"." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -47620,6 +47992,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "團隊名稱"
+          }
+        }
+      }
+    },
+    "Tell your Growth Bot what to create. It writes, designs, and queues drafts here for your sign-off." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dile a tu Growth Bot qué crear: escribe, diseña y deja aquí los borradores para que los apruebes."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beri tahu Growth Bot apa yang harus dibuat. Bot menulis, mendesain, dan mengantrekan draf di sini untuk Anda setujui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot に作りたいものを伝えましょう。文章とデザインを作成し、承認待ちの下書きとしてここに追加します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot에게 무엇을 만들지 알려 주세요. 글과 디자인을 만들어 승인할 초안을 여기에 올려 둡니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บอก Growth Bot ว่าต้องการสร้างอะไร แล้ว Bot จะเขียน ออกแบบ และจัดคิวร่างไว้ที่นี่ให้คุณอนุมัติ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "告诉你的 Growth Bot 要创作什么。它会撰写、设计，并把草稿排在这里等你审批。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "告訴你的 Growth Bot 要創作什麼。它會撰寫、設計，並把草稿排在這裡等你核准。"
           }
         }
       }
@@ -55666,6 +56084,52 @@
         }
       }
     },
+    "What should your Growth Bot create?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué debe crear tu Growth Bot?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apa yang harus dibuat Growth Bot Anda?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot に何を作らせますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot이 무엇을 만들까요?"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot ควรสร้างอะไร"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Growth Bot 要创作什么？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Growth Bot 要創作什麼？"
+          }
+        }
+      }
+    },
     "What's up next, %@?" : {
       "localizations" : {
         "es" : {
@@ -57199,6 +57663,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的 Cerin 電腦"
+          }
+        }
+      }
+    },
+    "Your Growth Bot uses your Brand Kit, writes the hook and caption, adds visuals, picks the best time, and queues the draft here for your sign-off." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu Growth Bot usa tu Kit de marca, escribe el gancho y el texto, añade imágenes, elige el mejor momento y deja aquí el borrador para que lo apruebes."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot memakai Kit Merek Anda, menulis hook dan caption, menambahkan visual, memilih waktu terbaik, lalu mengantrekan draf di sini untuk Anda setujui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot がブランドキットを使ってフックとキャプションを書き、ビジュアルを追加し、最適な投稿時間を選んで、承認待ちの下書きとしてここに追加します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot이 브랜드 키트를 바탕으로 훅과 캡션을 쓰고, 비주얼을 더하고, 가장 좋은 시간을 골라 승인할 초안을 여기에 올려 둡니다."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth Bot จะใช้ชุดแบรนด์ของคุณ เขียนฮุกและแคปชัน เพิ่มภาพ เลือกเวลาที่ดีที่สุด และจัดคิวร่างไว้ที่นี่ให้คุณอนุมัติ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Growth Bot 会使用品牌套件撰写开头和文案、添加视觉素材、挑选最佳发布时间，并把草稿排在这里等你审批。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Growth Bot 會使用品牌套件撰寫開頭和文案、加入視覺素材、挑選最佳發佈時間，並把草稿排在這裡等你核准。"
           }
         }
       }
