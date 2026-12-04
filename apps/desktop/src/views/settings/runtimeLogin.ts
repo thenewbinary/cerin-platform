@@ -1,11 +1,17 @@
 import type { AgentProvider, RuntimeLoginStep } from '../../types/runtime.ts'
 
+function googleAuthorizePage(url: URL): boolean {
+  return (
+    url.hostname === 'accounts.google.com' &&
+    ['/o/oauth2/auth', '/o/oauth2/v2/auth'].includes(url.pathname)
+  )
+}
+
 /** The pages each agent's sign-in may send the user to, and nothing a runtime could substitute. */
 const AUTHORIZE_PAGES: Partial<Record<AgentProvider, (url: URL) => boolean>> = {
   'claude-code': (url) => ['claude.com', 'claude.ai'].includes(url.hostname),
-  antigravity: (url) =>
-    url.hostname === 'accounts.google.com' &&
-    ['/o/oauth2/auth', '/o/oauth2/v2/auth'].includes(url.pathname),
+  gemini: googleAuthorizePage,
+  antigravity: googleAuthorizePage,
 }
 
 const DEVICE_PAGES: Partial<Record<AgentProvider, string>> = {

@@ -2359,6 +2359,7 @@
   "GKE Clusters": "GKE クラスター",
   "GKE, Compute, Cloud Run, IAM. Firebase project and app inventory through the same service account.": "GKE、Compute、Cloud Run、IAM。同じサービス アカウントで Firebase のプロジェクトとアプリの一覧を取得します。",
   "Game-changer, synergy, delve…": "ゲームチェンジャー、シナジー、掘り下げる…",
+  "Gemini CLI signs in with your Google account and uses your Gemini plan. Approve access on Google’s page, then paste the authorization code it shows you.": "Gemini CLI は Google アカウントでログインし、お使いの Gemini プランを利用します。Google のページでアクセスを承認し、表示された認証コードを貼り付けてください。",
   "General": "一般",
   "Generate": "生成",
   "Generate a client secret on the same app (starts with vcs_). It is encrypted before storage; access tokens are minted on demand.": "同じアプリでクライアントシークレット（vcs_ で始まる）を生成します。保存前に暗号化され、アクセストークンは必要に応じて発行されます。",

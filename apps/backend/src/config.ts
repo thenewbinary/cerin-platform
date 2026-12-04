@@ -6,6 +6,7 @@
 // that and .env.example staying in sync with the sections).
 
 import { agentConfig } from './config/agent'
+import { billingConfig } from './config/billing'
 import { boxConfig } from './config/box'
 import { byosCloudConfig } from './config/byos-cloud'
 import { byosIntegrationsConfig } from './config/byos-integrations'
@@ -22,8 +23,16 @@ import { platformConfig } from './config/platform'
 import { storageConfig } from './config/storage'
 import { voiceConfig } from './config/voice'
 
+const core = coreConfig()
+const billing = billingConfig()
+const rawBox = boxConfig()
+const box =
+  !rawBox.billingUrl && billing.stripe
+    ? { ...rawBox, billingUrl: `${core.auth.publicBaseUrl}/billing` }
+    : rawBox
+
 export const config = {
-  ...coreConfig(),
+  ...core,
   ...platformConfig(),
   ...messagingConfig(),
   // Split across two modules purely for size: the cloud half is the federated
@@ -35,10 +44,11 @@ export const config = {
   otel: otelConfig(),
   ...storageConfig(),
   agent: agentConfig(),
+  billing,
   claudeCodePreview: claudeCodePreviewConfig(),
   cli: cliConfig(),
   dashboards: dashboardsConfig(),
-  box: boxConfig(),
+  box,
   growthTools: growthToolsConfig(),
   modelRouter: modelRouterConfig(),
   voice: voiceConfig(),

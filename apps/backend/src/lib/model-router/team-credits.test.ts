@@ -43,7 +43,13 @@ function makeFakeStore() {
       const current = records.get(filter.teamId)
 
       if (current) {
-        records.set(current.teamId, { ...current, ...update.$set })
+        records.set(current.teamId, {
+          ...current,
+          ...update.$set,
+          ...(update.$inc?.grantedUsd
+            ? { grantedUsd: current.grantedUsd + update.$inc.grantedUsd }
+            : {}),
+        })
       }
 
       return Promise.resolve({ acknowledged: true })

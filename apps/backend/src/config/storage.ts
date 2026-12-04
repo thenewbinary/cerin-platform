@@ -67,6 +67,7 @@ export function storageConfig() {
       awsAccessKeyId: optional('JOURNAL_AWS_ACCESS_KEY_ID'),
       awsSecretAccessKey: optional('JOURNAL_AWS_SECRET_ACCESS_KEY'),
       s3Endpoint: optional('JOURNAL_S3_ENDPOINT'),
+      objectLock: optional('JOURNAL_S3_OBJECT_LOCK') !== 'false',
       kmsSigningKeyId: optional('JOURNAL_KMS_SIGNING_KEY_ID'),
       retentionDays: boundedInt('JOURNAL_RETENTION_DAYS', 400, { min: 1, max: 3650 }),
       sealMaxEvents: 1000,

@@ -20,6 +20,7 @@ import { agentTriggersRoutes } from '@/routes/agent-triggers'
 import { asanaAppRoutes } from '@/routes/asana-app'
 import { auth } from '@/routes/auth'
 import { avatarsRoutes } from '@/routes/avatars'
+import { billingRoutes } from '@/routes/billing'
 import { connectorLogosRoutes } from '@/routes/connector-logos'
 import { claudeCodeRuntimeSkills } from '@/routes/claude-code-runtime-skills'
 import { cliRoutes } from '@/routes/cli'
@@ -106,6 +107,7 @@ app.route('/internal/.well-known', internalWellKnownRoutes)
 app.route('/auth', cliAuthRoutes)
 app.route('/auth', auth)
 app.route('/avatars', avatarsRoutes)
+app.route('/billing', billingRoutes)
 app.route('/connector-logos', connectorLogosRoutes)
 // Server-to-server abuse fence for platform.cerin.ai's public email handoff. The route
 // authenticates its caller and fails closed when shared Redis is unavailable.

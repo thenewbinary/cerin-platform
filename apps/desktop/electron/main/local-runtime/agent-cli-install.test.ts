@@ -37,6 +37,11 @@ test(
         '-g',
         '@tencent-ai/codebuddy-code',
       ])
+      assert.deepEqual(installCommand('gemini', { PATH: dir })?.args, [
+        'install',
+        '-g',
+        '@google/gemini-cli',
+      ])
       // Without Node.js there is nothing to install Pi with.
       assert.equal(installCommand('pi', { PATH: path.join(dir, 'none') }), null)
     } finally {

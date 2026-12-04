@@ -23,6 +23,8 @@ const CLAUDE_LOGIN_FAILED =
 const LOGIN_FAILED: Record<OpenAbProvider, string> = {
   'claude-code': CLAUDE_LOGIN_FAILED,
   codex: CODEX_LOGIN_FAILED,
+  gemini:
+    'Sign-in did not complete. Start again and paste the authorization code Google shows you.',
   grok: 'Sign-in did not complete. Start again and confirm the code on the xAI page.',
   antigravity:
     'Sign-in did not complete. Start again and paste the code or full callback address Google shows you.',

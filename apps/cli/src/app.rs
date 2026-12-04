@@ -44,6 +44,7 @@ const TIPS: [&str; 4] = [
 const PROVIDERS: &[(&str, &str)] = &[
     ("claude-code", "Claude Code"),
     ("codex", "Codex"),
+    ("gemini", "Gemini CLI"),
     ("grok", "Grok Build"),
     ("antigravity", "Antigravity"),
     ("opencode", "OpenCode"),

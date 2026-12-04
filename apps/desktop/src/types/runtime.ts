@@ -2,6 +2,7 @@
 export const AGENT_PROVIDERS = [
   'claude-code',
   'codex',
+  'gemini',
   'grok',
   'antigravity',
   'opencode',
@@ -21,6 +22,7 @@ export const AGENT_PROVIDER: Record<
 > = {
   'claude-code': { label: 'Claude Code', account: 'Claude' },
   codex: { label: 'Codex', account: 'ChatGPT' },
+  gemini: { label: 'Gemini CLI', account: 'Google' },
   grok: { label: 'Grok Build', account: 'xAI' },
   antigravity: { label: 'Antigravity', account: 'Google' },
   opencode: { label: 'OpenCode', account: 'a model provider' },

@@ -21,6 +21,7 @@ type Command = { file: string; args: string[]; shell?: boolean }
 export const INSTALLABLE = [
   'claude-code',
   'codex',
+  'gemini',
   'pi',
   'grok',
   'hermes',
@@ -35,6 +36,7 @@ type Installable = (typeof INSTALLABLE)[number]
 /** The npm package each vendor installs its CLI as. */
 const NPM_PACKAGE = {
   codex: '@openai/codex',
+  gemini: '@google/gemini-cli',
   pi: '@earendil-works/pi-coding-agent',
   opencode: 'opencode-ai',
   // Every release so far is a prerelease, which a bare name never matches.

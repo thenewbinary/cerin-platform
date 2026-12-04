@@ -35,7 +35,7 @@ export type BoxConfig = {
   openRouterManagementKey?: string
 }
 
-const DEFAULT_FLY_IMAGE = 'ghcr.io/thenewbinary/cerin-runtime:latest'
+const DEFAULT_FLY_IMAGE = 'ghcr.io/thenewbinary/cerin-fly-box:latest'
 const DEFAULT_FLY_API_URL = 'https://api.machines.dev'
 
 function trimTrailingSlashes(url: string): string {

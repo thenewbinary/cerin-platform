@@ -154,6 +154,21 @@ export const PROVIDERS = {
     instruct: null,
     serialPrompts: true,
   },
+  gemini: {
+    name: 'Gemini CLI',
+    command: ['gemini', '--acp'],
+    // Force file storage under the agent's isolated home so Google OAuth credentials stay
+    // separate from the host OS keychain and can be shared across sessions for this agent.
+    home: (runtimeHome) => ({
+      CERIN_AGENT_HOME: runtimeHome,
+      GEMINI_CLI_HOME: runtimeHome,
+      GEMINI_FORCE_FILE_STORAGE: 'true',
+      NO_BROWSER: 'true',
+    }),
+    shared: ['.gemini'],
+    instruct: null,
+    serialPrompts: true,
+  },
   pi: {
     name: 'Pi',
     // Pi speaks its own RPC, not ACP: pi-acp, installed beside this file, runs the CLI.
