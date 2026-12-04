@@ -1,4 +1,3 @@
-import { config } from '@/config'
 import { logError } from '@/lib/observability'
 
 import {
@@ -9,6 +8,7 @@ import {
   pauseFlyBox,
   resumeFlyBox,
 } from './box-fly'
+import { isFlyDefaultProvider } from './box-fly-client'
 import {
   boxPausedBy,
   boxState,
@@ -29,10 +29,7 @@ const lastHeal = new Map<string, number>()
 
 /** Which provider handles new deployment-hosted Boxes (team-bound instabox accounts stay on instabox). */
 export function defaultBoxProvider(): 'fly' | 'instabox' {
-  if (config.box.defaultProvider === 'fly' && config.box.fly) return 'fly'
-  if (config.box.defaultProvider === 'instabox' && config.box.instabox) return 'instabox'
-
-  return config.box.fly ? 'fly' : 'instabox'
+  return isFlyDefaultProvider() ? 'fly' : 'instabox'
 }
 
 export function anyBoxesAvailable(): boolean {

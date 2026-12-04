@@ -12,7 +12,13 @@ import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 import { teams } from '@/lib/identity/shared'
 
-import { FLY_BOX_SIZES, flyBoxSize, listFlyMachines, mapFlyState } from './box-fly-client'
+import {
+  FLY_BOX_SIZES,
+  flyBoxSize,
+  isFlyDefaultProvider,
+  listFlyMachines,
+  mapFlyState,
+} from './box-fly-client'
 import { assertFreeAllowance } from './box-free'
 import { accountSizes, boxConnection } from './box-instabox-account'
 import { QUICK_TIMEOUT_MS, connection, unavailable } from './box-instabox-client'
@@ -217,8 +223,7 @@ export async function boxUsageView(
   } = {},
 ) {
   const { limit, own } = await (deps.teamLimit ?? teamVcpuLimit)(teamId)
-  const useFly =
-    Boolean(config.box.fly) && (config.box.defaultProvider === 'fly' || !config.box.instabox)
+  const useFly = isFlyDefaultProvider()
   // A provider outage leaves usage and sizes unknown rather than failing the read.
   const [usage, sizes] = useFly
     ? [await (deps.flyUsage ?? flyTeamBoxUsage)(teamId).catch(() => null), [...FLY_BOX_SIZES]]

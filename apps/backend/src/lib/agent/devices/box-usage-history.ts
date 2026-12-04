@@ -7,6 +7,7 @@ import { QUOTA_HISTORY_RANGES } from '@/lib/claude-code-preview/runtime-quota-hi
 import { db } from '@/lib/db'
 import { logError } from '@/lib/observability'
 
+import { isFlyDefaultProvider } from './box-fly-client'
 import { flyTeamBoxUsage, teamBoxUsage, teamVcpuLimit } from './box-instabox-limit'
 
 import type { AgentDevice } from './store'
@@ -41,10 +42,8 @@ export function sampleId(teamId: string, at: Date): string {
 }
 
 async function readBoxUsage(teamId: string): Promise<BoxUsageReading> {
-  const useFly =
-    Boolean(config.box.fly) && (config.box.defaultProvider === 'fly' || !config.box.instabox)
   const [usage, { limit }] = await Promise.all([
-    useFly ? flyTeamBoxUsage(teamId) : teamBoxUsage(teamId),
+    isFlyDefaultProvider() ? flyTeamBoxUsage(teamId) : teamBoxUsage(teamId),
     teamVcpuLimit(teamId),
   ])
 

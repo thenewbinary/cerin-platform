@@ -30,6 +30,12 @@ export type FlyMachine = {
 
 export type FlyFetch = typeof fetch
 
+export function isFlyDefaultProvider(): boolean {
+  if (config.box.defaultProvider === 'instabox' && config.box.instabox) return false
+
+  return Boolean(config.box.fly)
+}
+
 export function requireFlyBoxConfig(): FlyBoxConfig {
   const fly = config.box.fly
 
