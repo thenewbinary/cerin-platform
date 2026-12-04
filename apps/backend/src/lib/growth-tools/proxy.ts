@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/errors'
+import { logEvent } from '@/lib/observability'
 
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { Context } from 'hono'
@@ -112,18 +113,38 @@ export function resolveProxyUrl(baseUrl: string, reqUrl: string, prefix: RailPro
   return upstreamUrl.toString()
 }
 
+const PASSTHROUGH_HEADERS = [
+  'content-type',
+  'content-range',
+  'x-treg-call-id',
+  'x-treg-cost-usd',
+  'x-treg-error',
+  'x-treg-served-via',
+] as const
+
 function buildPassThroughResponse(response: Response, payloadBytes: ArrayBuffer): Response {
   const headers = new Headers()
-  const contentType = response.headers.get('content-type')
-  const contentRange = response.headers.get('content-range')
 
-  if (contentType) headers.set('content-type', contentType)
-  if (contentRange) headers.set('content-range', contentRange)
+  for (const name of PASSTHROUGH_HEADERS) {
+    const value = response.headers.get(name)
+
+    if (value) headers.set(name, value)
+  }
   if (response.status === 204 || response.status === 205 || response.status === 304) {
     return new Response(null, { status: response.status, headers })
   }
 
   return new Response(payloadBytes, { status: response.status, headers })
+}
+
+type ProxyAuthMode = 'both' | 'bearer' | 'api-key' | 'treg'
+
+function buildProxyAuthHeaders(authMode: ProxyAuthMode, apiKey: string): Record<string, string> {
+  if (authMode === 'treg') return { 'x-treg-token': apiKey }
+  if (authMode === 'api-key') return { 'x-api-key': apiKey }
+  if (authMode === 'bearer') return { authorization: `Bearer ${apiKey}` }
+
+  return { authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey }
 }
 
 export async function forwardRailProxy(
@@ -132,7 +153,7 @@ export async function forwardRailProxy(
     railName: string
     errorPrefix: string
     prefix: RailProxyPrefix
-    authMode?: 'both' | 'bearer' | 'api-key'
+    authMode?: ProxyAuthMode
     cfg: { apiKey: string; apiUrl: string } | null
     fetchFn: typeof fetch
   },
@@ -147,10 +168,8 @@ export async function forwardRailProxy(
 
   const targetUrl = resolveProxyUrl(opts.cfg.apiUrl, c.req.url, opts.prefix)
   const method = c.req.method.toUpperCase()
-  const authMode = opts.authMode ?? 'both'
   const headers: Record<string, string> = {
-    ...(authMode !== 'api-key' ? { authorization: `Bearer ${opts.cfg.apiKey}` } : {}),
-    ...(authMode !== 'bearer' ? { 'x-api-key': opts.cfg.apiKey } : {}),
+    ...buildProxyAuthHeaders(opts.authMode ?? 'both', opts.cfg.apiKey),
     accept: c.req.header('accept') ?? 'application/json',
   }
   let body: string | undefined
@@ -174,7 +193,13 @@ export async function forwardRailProxy(
       ...(body !== undefined ? { body } : {}),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
-  } catch {
+  } catch (err) {
+    logEvent('warn', 'growth_tools.proxy.upstream_error', {
+      rail: opts.errorPrefix,
+      method,
+      target_host: new URL(targetUrl).host,
+      error: err instanceof Error ? err.message : String(err),
+    })
     throw new AppError(
       502,
       `${opts.errorPrefix}_failed`,

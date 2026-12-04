@@ -11,7 +11,12 @@ Never draft social media posts in a vacuum. Run this skill before planning a con
 
 Call `GET /teams/$TEAM_ID/growth-tools/overview` (or `/status`):
 - **`socialIntel: true`** -> Use the full ScrapeCreators pass-through proxy at `/teams/$TEAM_ID/growth-tools/social-intel/<endpoint>` (`GET`/`POST`, e.g. `/v2/instagram/user/posts?handle=...`) or the query alias `GET /teams/$TEAM_ID/growth-tools/social-intel?path=<endpoint>&<params>` (keys stay server-side).
-- **`treg: true`** -> All Treg endpoints and tools are available through the server-side proxy at `/teams/$TEAM_ID/growth-tools/treg/<endpoint>` (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`; auth and billing are managed server-side) or via connected Treg MCP tools.
+- **`treg: true`** -> All Treg endpoints and tools (4,300+ tools across 140+ providers for lead/contact enrichment, brand/company lookup, SEO/SERP, ads, social, and web scraping) are available through the server-side proxy at `/teams/$TEAM_ID/growth-tools/treg/<endpoint>` (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`; auth and billing are managed server-side) or via connected Treg MCP tools.
+  - Search catalog by job: `GET /teams/$TEAM_ID/growth-tools/treg/catalog/search?q=<job>&limit=10`
+  - Inspect parameters & pricing for a catalog tool: `GET /teams/$TEAM_ID/growth-tools/treg/catalog/endpoints/<endpoint_id>`
+  - Run a catalog tool: `POST /teams/$TEAM_ID/growth-tools/treg/call/<endpoint_id>` with JSON arguments
+  - Retrieve stored call result: `GET /teams/$TEAM_ID/growth-tools/treg/calls/<call_id>/result`
+  - List team-registered tools: `GET /teams/$TEAM_ID/growth-tools/treg/tools`
 
 Key `social-intel` endpoints:
 - X/Twitter posts: `path=/v1/twitter/user/tweets&handle=<handle>`

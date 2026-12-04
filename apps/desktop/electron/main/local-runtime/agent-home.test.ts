@@ -75,6 +75,24 @@ test('Codex’s home loads the App’s Computer Use plugin, so its turn-end hook
   assert.equal(relaunched.split('unified-computer-use@openai-bundled').length, 2)
 })
 
+test('Codex’s home links the owner’s references directory when present without importing personal config', (t) => {
+  const f = codexFixture(t)
+  const refs = path.join(f.owner, 'references')
+
+  mkdirSync(refs, { recursive: true })
+  writeFileSync(path.join(refs, 'copy-messaging-voice.md'), '# Copy Gate\n')
+  writeFileSync(path.join(f.owner, 'config.toml'), '[mcp_servers.private]\n')
+  const home = prepareCodexHome(f.dir, f.env)
+
+  assert.ok(home)
+  assert.equal(readlinkSync(path.join(home, 'references')), refs)
+  assert.equal(
+    readFileSync(path.join(home, 'references', 'copy-messaging-voice.md'), 'utf8'),
+    '# Copy Gate\n',
+  )
+  assert.doesNotMatch(readFileSync(path.join(home, 'config.toml'), 'utf8'), /private/u)
+})
+
 test('Codex’s home keeps its own login and runs signed out without the owner’s', (t) => {
   const f = codexFixture(t)
   const home = path.join(f.dir, 'codex-home')

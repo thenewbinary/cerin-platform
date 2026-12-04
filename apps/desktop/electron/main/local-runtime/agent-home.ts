@@ -88,6 +88,8 @@ export function prepareCodexHome(
     // Without the owner's login Codex still runs, signed out, so it can be signed in from Cerin.
     if (process.platform === 'win32') linkOwnerFile(ownerHome, home, 'auth.json')
     else linkFrom(ownerHome, home, 'auth.json')
+    // Share the owner's references directory (e.g. voice/copy-gate docs) without importing config.toml or AGENTS.md.
+    if (existsSync(path.join(ownerHome, 'references'))) linkFrom(ownerHome, home, 'references')
     // Codex skips an enabled plugin that is not installed, so users without the App are unaffected.
     if (
       linkFrom(ownerHome, home, CUA_PLUGIN_CACHE) &&
