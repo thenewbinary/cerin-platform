@@ -108,11 +108,7 @@ export function PanelEditorModal({ teamId, panel, saving, onCancel, onSave }: Pr
     total: countTotalCredentials(credentials.control.options),
   }
 
-  const canSave =
-    title.trim().length > 0 &&
-    code.trim().length > 0 &&
-    (editing || !Object.values(STARTERS).includes(code)) &&
-    !saving
+  const canSave = title.trim().length > 0 && code.trim().length > 0 && !saving
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onCancel()}>

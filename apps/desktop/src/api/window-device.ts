@@ -159,6 +159,10 @@ export type WindowDeviceApi = {
     teamId: string,
     pack: 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500',
   ): Promise<{ url: string }>
+  boxBillingExtraBoxPage(
+    teamId: string,
+    plan: 'cerin_box_addon_2vcpu_monthly' | 'cerin_box_standalone_2vcpu_monthly',
+  ): Promise<{ url: string }>
   boxBillingSummary(teamId: string): Promise<BillingSummary>
   boxJoinToken(): Promise<{ token: string; expiresAt: string; apiUrl: string | null }>
   sshHosts(): Promise<SshHost[]>

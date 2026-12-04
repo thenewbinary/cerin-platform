@@ -225,30 +225,39 @@ export const BOX_PLANS = [
   {
     name: 'Starter',
     vcpus: 2,
-    usdPerMonth: 20,
+    usdPerMonth: 29,
+    monthlyCreditsUsd: 10,
     example: t('e.g. one 2 vCPU Cerin Box'),
     perks: [
-      t('Your Bots and tasks keep working while your laptop sleeps'),
-      t('A full desktop in every computer'),
+      t('$10/month in Cerin AI credits included'),
+      t('2 vCPU Cerin Box running 24/7'),
+      t('Discounted extra boxes ($15/mo per +2 vCPU)'),
     ],
   },
   {
     name: 'Pro',
     vcpus: 4,
-    usdPerMonth: 50,
+    usdPerMonth: 79,
+    monthlyCreditsUsd: 30,
     recommended: true,
     example: t('e.g. a 4 vCPU box or two 2 vCPU Cerin Boxes'),
     perks: [
-      t('Room for a build computer beside everyday ones'),
-      t('Share computers with your teammates'),
+      t('$30/month in Cerin AI credits included'),
+      t('4 vCPU Cerin Box capacity (e.g. 1 Medium or 2 Small)'),
+      t('Share computers with teammates · $15/mo extra +2 vCPU boxes'),
     ],
   },
   {
     name: 'Scale',
     vcpus: 8,
-    usdPerMonth: 100,
+    usdPerMonth: 199,
+    monthlyCreditsUsd: 85,
     example: t('e.g. an 8 vCPU build box or four 2 vCPU Cerin Boxes'),
-    perks: [t('Many tasks working in parallel'), t('Computers for the whole team at once')],
+    perks: [
+      t('$85/month in Cerin AI credits included'),
+      t('8 vCPU Cerin Box capacity for parallel workloads'),
+      t('Team-wide capacity · $15/mo extra +2 vCPU boxes'),
+    ],
   },
 ]
 
@@ -263,8 +272,9 @@ export function boxSessions(memMiB: number): number {
 
 // By vCPU, so a name says what the size is whatever sizes the provider offers.
 const SIZE_TIERS = [
+  { upTo: 1, name: t('Nano'), use: t('Quick tasks') },
   { upTo: 2, name: t('Small'), use: t('Light tasks') },
-  { upTo: 6, name: t('Medium'), use: t('Everyday work') },
+  { upTo: 4, name: t('Medium'), use: t('Everyday work') },
   { upTo: 8, name: t('Large'), use: t('Heavy builds') },
   { upTo: Infinity, name: t('Extra large'), use: t('Parallel builds') },
 ]
@@ -272,7 +282,7 @@ const SIZE_TIERS = [
 const sessionCount = (n: number) =>
   n === 1 ? t('Up to 1 task at once') : t('Up to {n} tasks at once', { n })
 
-/** The sizes instabox offers, named by vCPU: up to 2 Small, up to 6 Medium, up to 8 Large, more Extra large. */
+/** The sizes instabox offers, named by vCPU: up to 1 Nano, up to 2 Small, up to 4 Medium, up to 8 Large, more Extra large. */
 export function boxSizeChoices(sizes: { vcpus: number; memMiB: number }[]) {
   return sizes.map(({ vcpus, memMiB }) => {
     const tier = SIZE_TIERS.findIndex((size) => vcpus <= size.upTo)

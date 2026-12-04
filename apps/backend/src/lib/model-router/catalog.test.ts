@@ -19,30 +19,86 @@ describe('model-router catalog', () => {
     }
   })
 
-  test('resolveUpstreamModel maps cerin/* aliases and pass-through slugs while blocking openrouter/*', () => {
+  test('resolveUpstreamModel maps cerin/* aliases, multimodal fast switching, and pass-through slugs while blocking openrouter/*', () => {
     expect(resolveUpstreamModel('cerin/auto')).toEqual({
       publicId: 'cerin/auto',
-      upstreamModel: 'anthropic/claude-sonnet-4.5',
+      upstreamModel: 'openai/gpt-6.2-sol',
+      tier: 'auto',
+      routedTier: 'coder',
     })
     expect(resolveUpstreamModel('auto')).toEqual({
       publicId: 'cerin/auto',
-      upstreamModel: 'anthropic/claude-sonnet-4.5',
+      upstreamModel: 'openai/gpt-6.2-sol',
+      tier: 'auto',
+      routedTier: 'coder',
     })
     expect(resolveUpstreamModel('coder')).toEqual({
       publicId: 'cerin/coder',
-      upstreamModel: 'openai/gpt-5.2-codex',
+      upstreamModel: 'google/gemini-4-hydrogen',
+      tier: 'coder',
+      routedTier: 'coder',
+    })
+    expect(resolveUpstreamModel('pro')).toEqual({
+      publicId: 'cerin/pro',
+      upstreamModel: 'google/gemini-4-neon',
+      tier: 'pro',
+      routedTier: 'pro',
     })
     expect(resolveUpstreamModel('cerin/fast')).toEqual({
       publicId: 'cerin/fast',
-      upstreamModel: 'deepseek/deepseek-v3.2',
+      upstreamModel: 'deepseek/deepseek-v4.1-flash-1017',
+      tier: 'fast',
+      routedTier: 'fast',
     })
-    expect(resolveUpstreamModel('cerin/anthropic/claude-sonnet-4.5')).toEqual({
-      publicId: 'cerin/anthropic/claude-sonnet-4.5',
-      upstreamModel: 'anthropic/claude-sonnet-4.5',
+    expect(
+      resolveUpstreamModel('cerin/fast', {
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Describe this screenshot' },
+              { type: 'image_url', image_url: { url: 'data:image/png;base64,abc' } },
+            ],
+          },
+        ],
+      }),
+    ).toEqual({
+      publicId: 'cerin/fast',
+      upstreamModel: 'meta/muse-ember',
+      tier: 'fast',
+      routedTier: 'fast-multimodal',
     })
-    expect(resolveUpstreamModel('openai/gpt-5.2')).toEqual({
-      publicId: 'openai/gpt-5.2',
-      upstreamModel: 'openai/gpt-5.2',
+    expect(
+      resolveUpstreamModel('cerin/fast', {
+        input: [
+          {
+            type: 'function_call_output',
+            call_id: 'c1',
+            output: [{ type: 'input_image', image_url: 'data:image/png;base64,abc' }],
+          },
+        ],
+      }).upstreamModel,
+    ).toBe('meta/muse-ember')
+    expect(
+      resolveUpstreamModel('cerin/fast', {
+        input: [
+          {
+            type: 'computer_call_output',
+            call_id: 'c2',
+            output: { type: 'computer_screenshot', image_url: 'data:image/png;base64,xyz' },
+          },
+        ],
+      }).upstreamModel,
+    ).toBe('meta/muse-ember')
+    expect(resolveUpstreamModel('cerin/anthropic/claude-sonnet-5.5')).toEqual({
+      publicId: 'cerin/anthropic/claude-sonnet-5.5',
+      upstreamModel: 'anthropic/claude-sonnet-5.5',
+      routedTier: 'custom',
+    })
+    expect(resolveUpstreamModel('openai/gpt-6.2-sol')).toEqual({
+      publicId: 'openai/gpt-6.2-sol',
+      upstreamModel: 'openai/gpt-6.2-sol',
+      routedTier: 'custom',
     })
 
     expect(() => resolveUpstreamModel('openrouter/auto')).toThrow(/Unsupported model/u)

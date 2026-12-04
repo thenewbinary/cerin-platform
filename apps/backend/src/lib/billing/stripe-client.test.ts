@@ -167,6 +167,8 @@ describe('Stripe checkout, portal, and billing summary', () => {
     expect(summary).toEqual({
       plan: {
         vcpus: 4,
+        baseVcpus: 4,
+        hasBasePlan: true,
         status: 'active',
         currentPeriodEnd: new Date(1_702_592_000 * 1000).toISOString(),
         cancelAt: null,
@@ -262,5 +264,67 @@ describe('Billing routes flat error contract and return page', () => {
     expect(recovered).toEqual({ url: 'https://checkout.stripe.test/recovered' })
     expect(keys).toHaveLength(2)
     expect(keys[0]).toBe(keys[1])
+  })
+
+  test('gates discounted add-on boxes behind an active base plan while allowing standalone boxes without one', async () => {
+    const env = makeMemoryBillingEnv()
+
+    env.team().stripeCustomerId = 'cus_dual'
+    let liveSubs: unknown[] = []
+    const fetchFn = ((input: FetchInput) => {
+      const url = fetchUrl(input)
+
+      if (url.includes('/v1/subscriptions')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: liveSubs }), { status: 200 }))
+      }
+      if (url.endsWith('/v1/checkout/sessions')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ id: 'cs_box_1', url: 'https://checkout.stripe.test/box' }),
+            { status: 200 },
+          ),
+        )
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    }) as typeof fetch
+
+    const deps: BillingDeps = { ...env.baseDeps(), fetchFn }
+
+    // Discounted member add-on fails without a base plan
+    await expect(
+      createTeamCheckout(env.teamId, 'cerin_box_addon_2vcpu_monthly', 'a@client.com', deps),
+    ).rejects.toMatchObject({ status: 400, code: 'plan_required' })
+
+    // Standalone full-price box succeeds without a base plan
+    const standaloneRes = await createTeamCheckout(
+      env.teamId,
+      'cerin_box_standalone_2vcpu_monthly',
+      'a@client.com',
+      deps,
+    )
+
+    expect(standaloneRes).toEqual({ url: 'https://checkout.stripe.test/box' })
+
+    // Once subscribed to a base plan, discounted member add-on succeeds
+    const envSub = makeMemoryBillingEnv()
+
+    envSub.team().stripeCustomerId = 'cus_dual'
+    liveSubs = [
+      {
+        id: 'sub_base',
+        customer: 'cus_dual',
+        status: 'active',
+        items: { data: [{ price: { id: 'price_box_2' }, quantity: 1 }] },
+      },
+    ]
+    const addonRes = await createTeamCheckout(
+      envSub.teamId,
+      'cerin_box_addon_2vcpu_monthly',
+      'a@client.com',
+      { ...envSub.baseDeps(), fetchFn },
+    )
+
+    expect(addonRes).toEqual({ url: 'https://checkout.stripe.test/box' })
   })
 })

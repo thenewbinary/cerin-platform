@@ -8,7 +8,7 @@ import { t } from '../../i18n'
 import { date, money, planDetail, statusTone } from './billingPresentation'
 import { BOX_PLANS } from './boxPresentation'
 
-import type { OpenBilling } from './billing'
+import type { BillingTarget, OpenBilling } from './billing'
 import type { BoxRow } from './billingPresentation'
 import type { BillingSummary, BoxUsage } from '../../api/device-types'
 import type { ReactNode } from 'react'
@@ -36,15 +36,15 @@ export function Pill({
     </span>
   )
 }
-/** Opens Checkout for `vcpus`, or the portal; disabled with "Opening…" while any billing page is on its way. */
+/** Opens Checkout for `target`, or the portal; disabled with "Opening…" while any billing page is on its way. */
 export function BillingButton({
   billing,
-  vcpus,
+  target,
   className,
   children,
 }: {
   billing: OpenBilling
-  vcpus?: number
+  target?: BillingTarget
   className?: string
   children: ReactNode
 }) {
@@ -53,9 +53,9 @@ export function BillingButton({
       size="sm"
       className={className}
       disabled={billing.opening !== null}
-      onClick={() => billing.open(vcpus)}
+      onClick={() => billing.open(target)}
     >
-      {billing.opening === (vcpus ?? 0) ? (
+      {billing.opening === (target ?? 0) ? (
         <>
           <Loader2 size={13} className="animate-spin" />
           {t('Opening…')}
@@ -206,11 +206,11 @@ export function PlansTable({ current }: { current: number | null }) {
         <span className="flex-1">{t('Running vCPU')}</span>
         <span>{t('Price')}</span>
       </div>
-      {BOX_PLANS.map(({ name, vcpus, usdPerMonth }) => (
+      {BOX_PLANS.map(({ name, vcpus, usdPerMonth, monthlyCreditsUsd }) => (
         <div
           key={vcpus}
           className={clsx(
-            'flex h-10 w-full items-center border-t border-white/[0.09] px-3.5',
+            'flex min-h-10 w-full items-center border-t border-white/[0.09] px-3.5 py-1.5',
             vcpus === current && 'bg-action-primary/[0.08]',
           )}
         >
@@ -222,7 +222,12 @@ export function PlansTable({ current }: { current: number | null }) {
               </span>
             )}
           </span>
-          <span className="flex-1 text-secondary">{t('Up to {n} vCPU', { n: vcpus })}</span>
+          <span className="flex-1 text-secondary">
+            {t('Up to {n} vCPU', { n: vcpus })}
+            <span className="block text-[11.5px] text-tertiary">
+              {t('+${n} Cerin AI credits / mo', { n: monthlyCreditsUsd })}
+            </span>
+          </span>
           <span className="font-medium text-main">
             ${usdPerMonth}{' '}
             <span className="text-[12px] font-normal text-tertiary">{t('/ month')}</span>

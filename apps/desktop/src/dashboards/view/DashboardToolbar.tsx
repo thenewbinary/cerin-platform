@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import { Calendar, ChevronDown, LayoutGrid, Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 
@@ -43,6 +44,8 @@ type Props = {
   openPanelAssistant: () => void
   /** A move between Personal and Team, or a new cadence. */
   onSaved: (dashboard: CerinDashboard) => void
+  /** Below Home's Back row, so not under the workspace dock toggle. */
+  embedded?: boolean
 }
 
 export function DashboardToolbar({
@@ -61,6 +64,7 @@ export function DashboardToolbar({
   onAddPanel,
   openPanelAssistant,
   onSaved,
+  embedded = false,
 }: Props) {
   const [savingDefault, setSavingDefault] = useState(false)
   const savingDefaultRef = useRef(false)
@@ -106,7 +110,13 @@ export function DashboardToolbar({
 
   return (
     // A dashboard in the panel beside a chat is too narrow for one row: the actions wrap below.
-    <div className="flex min-h-[42px] flex-wrap items-center gap-2 border-b border-line-control/60 px-3 py-[5px]">
+    <div
+      className={clsx(
+        'flex min-h-[42px] flex-wrap items-center gap-2 border-b border-line-control/60 px-3 py-[5px]',
+        // At the top of a page with the dock closed, the fixed dock toggle covers the right end.
+        !embedded && 'group-data-[dock-toggle-over=true]/surface:pr-[var(--dock-toggle-pad)]',
+      )}
+    >
       <div className="flex grow flex-wrap items-center gap-2">
         {dashboard && (
           <>

@@ -4,6 +4,7 @@ import { config } from '@/config'
 import { billingLocks } from '@/lib/billing/lock'
 import {
   billingCheckouts,
+  priceToAddonVcpus,
   priceToVcpus,
   stripeRequest,
   stripeWebhookEvents,
@@ -81,17 +82,102 @@ export function subscriptionPeriodEnd(sub: StripeSubscription): number | null {
   return typeof itemEnd === 'number' ? itemEnd : null
 }
 
+export function subscriptionBaseVcpus(
+  cfg: StripeBillingConfig,
+  sub: StripeSubscription,
+): number | null {
+  let maxBase: number | null = null
+
+  for (const item of sub.items?.data ?? []) {
+    const vcpus = priceToVcpus(cfg, item.price?.id)
+
+    if (vcpus !== null && (maxBase === null || vcpus > maxBase)) maxBase = vcpus
+  }
+
+  return maxBase
+}
+
+export function subscriptionAddonVcpus(cfg: StripeBillingConfig, sub: StripeSubscription): number {
+  let total = 0
+
+  for (const item of sub.items?.data ?? []) {
+    const addon = priceToAddonVcpus(cfg, item.price?.id)
+
+    if (addon !== null) {
+      const qty =
+        typeof item.quantity === 'number' && item.quantity > 0 ? Math.floor(item.quantity) : 1
+
+      total += addon * qty
+    }
+  }
+
+  return total
+}
+
 export function subscriptionVcpus(
   cfg: StripeBillingConfig,
   sub: StripeSubscription,
 ): number | null {
-  for (const item of sub.items?.data ?? []) {
-    const vcpus = priceToVcpus(cfg, item.price?.id)
+  const base = subscriptionBaseVcpus(cfg, sub)
+  const addon = subscriptionAddonVcpus(cfg, sub)
 
-    if (vcpus !== null) return vcpus
+  if (base === null && addon === 0) return null
+
+  return (base ?? 0) + addon
+}
+
+export function summarizePlanSubscriptions(
+  cfg: StripeBillingConfig,
+  subs: StripeSubscription[],
+  priority: readonly string[],
+) {
+  const ranked = subs
+    .map((sub) => ({
+      sub,
+      baseVcpus: subscriptionBaseVcpus(cfg, sub),
+      addonVcpus: subscriptionAddonVcpus(cfg, sub),
+      vcpus: subscriptionVcpus(cfg, sub),
+    }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        sub: StripeSubscription
+        baseVcpus: number | null
+        addonVcpus: number
+        vcpus: number
+      } => entry.vcpus !== null && priority.includes(entry.sub.status),
+    )
+    .sort((a, b) => priority.indexOf(a.sub.status) - priority.indexOf(b.sub.status))
+
+  const top = ranked[0]
+
+  if (!top) return null
+  const entitled = new Set(['active', 'trialing', 'past_due'])
+  let aggBase = 0
+  let aggAddon = 0
+
+  for (const entry of ranked) {
+    if (!entitled.has(entry.sub.status)) continue
+    if (entry.baseVcpus !== null && entry.baseVcpus > aggBase) aggBase = entry.baseVcpus
+    aggAddon += entry.addonVcpus
   }
+  const agg = aggBase + aggAddon
+  const pm = top.sub.default_payment_method
+  const card =
+    pm && typeof pm === 'object' && pm.card?.brand && pm.card?.last4
+      ? { brand: pm.card.brand, last4: pm.card.last4 }
+      : null
 
-  return null
+  return {
+    vcpus: agg > 0 ? agg : top.vcpus,
+    baseVcpus: aggBase > 0 ? aggBase : null,
+    hasBasePlan: aggBase > 0,
+    status: top.sub.status,
+    currentPeriodEnd: toIsoFromUnix(subscriptionPeriodEnd(top.sub)),
+    cancelAt: toIsoFromUnix(top.sub.cancel_at),
+    card,
+  }
 }
 
 export async function findTeamById(

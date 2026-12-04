@@ -10,6 +10,14 @@ export type TeamModelCreditRecord = {
   openRouterKeyHash: string
   encryptedKey: EncryptedSecret
   grantedUsd: number
+  /**
+   * Durable upstream provider spend ceiling (USD). Stored prospectively per grant so legacy
+   * pre-ratio balances (where `upstreamLimitUsd` was unset and equaled `grantedUsd`) are never
+   * retroactively reduced when `creditUpstreamRatio` changes.
+   */
+  upstreamLimitUsd?: number
+  /** Pre-ratio 1:1 retail USD bucket consumed FIFO before prospective-ratio grants. */
+  legacyUsd?: number
   /** Grant idempotency keys already folded into `grantedUsd` (prevents double-credit on retry). */
   appliedGrantKeys?: string[]
   createdAt: Date
@@ -23,7 +31,7 @@ export type TeamCreditsStore = {
     filter: { teamId: string; appliedGrantKeys?: { $ne: string } },
     update: {
       $set?: Partial<TeamModelCreditRecord>
-      $inc?: { grantedUsd?: number }
+      $inc?: { grantedUsd?: number; upstreamLimitUsd?: number }
       $addToSet?: { appliedGrantKeys?: string }
     },
   ): Promise<unknown>
@@ -31,6 +39,49 @@ export type TeamCreditsStore = {
 
 export function roundUsd(amount: number): number {
   return Math.round(amount * 10_000) / 10_000
+}
+
+/** Converts retail Cerin Credits USD to the upstream provider spend ceiling. */
+export function upstreamLimitForCredits(grantedUsd: number, upstreamRatio: number): number {
+  const ratio =
+    Number.isFinite(upstreamRatio) && upstreamRatio > 0 && upstreamRatio <= 1 ? upstreamRatio : 0.74
+
+  return roundUsd(grantedUsd * ratio)
+}
+
+/**
+ * Converts raw upstream USD usage back into retail Cerin Credits USD using exact FIFO buckets:
+ * pre-ratio 1:1 `legacyUsd` is consumed first at 1:1, and any usage beyond `legacyUsd` is valued
+ * at the prospective bucket's exact `newUpstream / newRetail` ratio.
+ */
+export function retailUsedFromUpstream(
+  upstreamUsedUsd: number,
+  record: Pick<TeamModelCreditRecord, 'grantedUsd' | 'upstreamLimitUsd' | 'legacyUsd'>,
+  fallbackRatio: number,
+): number {
+  const grantedUsd = roundUsd(record.grantedUsd)
+  const used = Math.max(0, upstreamUsedUsd)
+
+  if (grantedUsd <= 0 || used <= 0) return 0
+  // Pure legacy record (never topped up under a ratio): 1:1
+  if (record.upstreamLimitUsd === undefined) return Math.min(grantedUsd, roundUsd(used))
+
+  const legacyUsd = Math.max(0, roundUsd(record.legacyUsd ?? 0))
+  const legacyUsed = Math.min(used, legacyUsd)
+  const postLegacyUpstreamUsed = Math.max(0, used - legacyUsd)
+
+  if (postLegacyUpstreamUsed <= 0) return Math.min(grantedUsd, roundUsd(legacyUsed))
+
+  const postLegacyRetail = Math.max(0, roundUsd(grantedUsd - legacyUsd))
+  const postLegacyUpstream = Math.max(0, roundUsd(record.upstreamLimitUsd - legacyUsd))
+  const ratio =
+    postLegacyRetail > 0 && postLegacyUpstream > 0
+      ? Math.min(1, postLegacyUpstream / postLegacyRetail)
+      : Number.isFinite(fallbackRatio) && fallbackRatio > 0 && fallbackRatio <= 1
+        ? fallbackRatio
+        : 0.74
+
+  return Math.min(grantedUsd, roundUsd(legacyUsed + postLegacyUpstreamUsed / ratio))
 }
 
 export function requireManagementKey(managementKeyFn: () => string | undefined): string {
@@ -86,11 +137,18 @@ export async function updateProvisionedKeyLimit(
   }
 }
 
+/** Resolves the effective durable upstream limit for a ledger record (legacy records fall back to 1:1 `grantedUsd`). */
+export function recordUpstreamLimitUsd(
+  record: Pick<TeamModelCreditRecord, 'grantedUsd' | 'upstreamLimitUsd'>,
+): number {
+  return roundUsd(record.upstreamLimitUsd ?? record.grantedUsd)
+}
+
 /**
- * Synchronizes OpenRouter's spend ceiling to the team's durable `grantedUsd`. Verifies the
- * caller holds the lock before pushing, then unconditionally re-reads durable `grantedUsd` after
- * the PATCH and repairs upward if a concurrent writer raised the ledger while the request was in
- * flight (preventing a stalled holder from ever leaving OpenRouter below the durable total).
+ * Synchronizes OpenRouter's spend ceiling to the team's durable `upstreamLimitUsd` (falling back
+ * to `grantedUsd` for pre-ratio legacy records). Verifies the caller holds the lock before
+ * pushing, then unconditionally re-reads after the PATCH and repairs upward if a concurrent
+ * writer raised the ledger while the request was in flight.
  */
 export async function syncOpenRouterCeiling(
   store: TeamCreditsStore,
@@ -105,16 +163,16 @@ export async function syncOpenRouterCeiling(
   if (!current) {
     throw new AppError(502, 'model_router_unavailable', 'Could not reconcile Cerin Credits ledger.')
   }
-  const targetUsd = roundUsd(current.grantedUsd)
+  const targetUsd = recordUpstreamLimitUsd(current)
 
   await updateProvisionedKeyLimit(managementKey, current.openRouterKeyHash, targetUsd, fetchFn)
   const latest = await store.findOne({ teamId })
 
-  if (latest && roundUsd(latest.grantedUsd) > targetUsd) {
+  if (latest && recordUpstreamLimitUsd(latest) > targetUsd) {
     await updateProvisionedKeyLimit(
       managementKey,
       latest.openRouterKeyHash,
-      roundUsd(latest.grantedUsd),
+      recordUpstreamLimitUsd(latest),
       fetchFn,
     )
   }

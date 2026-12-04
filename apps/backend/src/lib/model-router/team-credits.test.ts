@@ -49,6 +49,12 @@ function makeFakeStore() {
           ...(update.$inc?.grantedUsd
             ? { grantedUsd: current.grantedUsd + update.$inc.grantedUsd }
             : {}),
+          ...(update.$inc?.upstreamLimitUsd
+            ? {
+                upstreamLimitUsd:
+                  (current.upstreamLimitUsd ?? current.grantedUsd) + update.$inc.upstreamLimitUsd,
+              }
+            : {}),
         })
       }
 
@@ -126,7 +132,7 @@ describe('team-credits ledger', () => {
     expect(calls[0]).toEqual({
       url: 'https://openrouter.ai/api/v1/keys',
       method: 'POST',
-      body: { name: 'Cerin team team-1', limit: 10 },
+      body: { name: 'Cerin team team-1', limit: 7.4 },
     })
 
     const stored = store.records.get('team-1')
@@ -140,9 +146,14 @@ describe('team-credits ledger', () => {
     expect(calls[1]).toEqual({
       url: 'https://openrouter.ai/api/v1/keys/hash_abc',
       method: 'PATCH',
-      body: { limit: 35 },
+      body: { limit: 25.9 },
     })
-    expect(second).toEqual({ enabled: true, grantedUsd: 35, usedUsd: 4.25, remainingUsd: 30.75 })
+    expect(second).toEqual({
+      enabled: true,
+      grantedUsd: 35,
+      usedUsd: 5.7432,
+      remainingUsd: 29.2568,
+    })
   })
 
   test('readTeamCreditBalance caches live balance and falls back when upstream read fails', async () => {
@@ -151,9 +162,9 @@ describe('team-credits ledger', () => {
     let now = 1_700_000_000_000
     let usageReads = 0
     let usageValue: { limit: number; usage: number; remaining: number } | undefined = {
-      limit: 20,
-      usage: 2.5,
-      remaining: 17.5,
+      limit: 14.8,
+      usage: 1.85,
+      remaining: 12.95,
     }
 
     store.records.set('team-2', {
@@ -161,6 +172,7 @@ describe('team-credits ledger', () => {
       openRouterKeyHash: 'hash_2',
       encryptedKey: sealer.seal('sk-or-v1-team-2'),
       grantedUsd: 20,
+      upstreamLimitUsd: 14.8,
       createdAt: new Date(now),
       updatedAt: new Date(now),
     })
@@ -214,6 +226,63 @@ describe('team-credits ledger', () => {
     await expect(resolveTeamUpstreamKey('unfunded-team', deps)).rejects.toMatchObject({
       status: 402,
       code: 'cerin_credits_exhausted',
+    })
+  })
+
+  test('preserves legacy 1:1 historical usage FIFO after a prospective-ratio top-up', async () => {
+    const store = makeFakeStore()
+    const sealer = makeTestSealer()
+    let liveUsage = 50
+
+    // Legacy pre-ratio record: $100 granted at 1:1 (`upstreamLimitUsd` unset), $50 already used
+    store.records.set('team-legacy', {
+      teamId: 'team-legacy',
+      openRouterKeyHash: 'hash_legacy',
+      encryptedKey: sealer.seal('sk-or-v1-legacy'),
+      grantedUsd: 100,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    })
+
+    const deps: TeamCreditsDeps = {
+      fetchFn: (() =>
+        Promise.resolve(new Response('{}', { status: 200 }))) as unknown as typeof fetch,
+      sealer,
+      collection: store.collection,
+      managementKey: () => 'sk-mgmt-test',
+      readKeyUsage: () =>
+        Promise.resolve({ limit: 174, usage: liveUsage, remaining: 174 - liveUsage }),
+      now: () => 1_700_000_000_000,
+    }
+
+    // Top up $100 under 0.74 ratio -> ceiling becomes $174, legacy $50 stays valued 1:1 -> $150 remaining
+    const afterTopUp = await grantTeamCredits('team-legacy', 100, deps)
+
+    expect(afterTopUp).toEqual({
+      enabled: true,
+      grantedUsd: 200,
+      usedUsd: 50,
+      remainingUsd: 150,
+    })
+
+    // Spending all $100 legacy + $37 of the new $74 upstream bucket (= $50 retail) -> $150 used, $50 remaining
+    clearTeamCreditBalanceCache()
+    liveUsage = 137
+    expect(await readTeamCreditBalance('team-legacy', deps)).toEqual({
+      enabled: true,
+      grantedUsd: 200,
+      usedUsd: 150,
+      remainingUsd: 50,
+    })
+
+    // Hitting full $174 upstream ceiling -> $200 used, $0 remaining
+    clearTeamCreditBalanceCache()
+    liveUsage = 174
+    expect(await readTeamCreditBalance('team-legacy', deps)).toEqual({
+      enabled: true,
+      grantedUsd: 200,
+      usedUsd: 200,
+      remainingUsd: 0,
     })
   })
 })

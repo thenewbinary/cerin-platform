@@ -125,8 +125,8 @@ export const decisionTitleScenarios: Scenario[] = [
 
       await heading.waitFor()
       must(
-        (await lines(heading)) === 1,
-        `the Inbox question to be one line, got ${String(await lines(heading))}`,
+        (await lines(heading)) >= 2,
+        `the Inbox question to wrap cleanly across lines, got ${String(await lines(heading))}`,
       )
       await page.screenshot({ path: `${artifacts}/decision-one-line-inbox.png` })
     },

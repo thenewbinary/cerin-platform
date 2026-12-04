@@ -1,5 +1,6 @@
 import {
   boxBillingCreditsPage,
+  boxBillingExtraBoxPage,
   boxBillingPage,
   boxBillingSummary,
   boxJoinToken,
@@ -129,6 +130,13 @@ export const boxChannels = {
     boxBillingPage(string(teamId), typeof vcpus === 'number' ? vcpus : undefined),
   'box:billingCreditsPage': (_e: unknown, teamId: unknown, pack: unknown) =>
     boxBillingCreditsPage(string(teamId), creditPack(pack)),
+  'box:billingExtraBoxPage': (_e: unknown, teamId: unknown, plan: unknown) => {
+    if (plan !== 'cerin_box_addon_2vcpu_monthly' && plan !== 'cerin_box_standalone_2vcpu_monthly') {
+      throw new TypeError('Expected an extra box plan')
+    }
+
+    return boxBillingExtraBoxPage(string(teamId), plan)
+  },
   'box:billingSummary': (_e: unknown, teamId: unknown) => boxBillingSummary(string(teamId)),
   'box:listDevices': (_e?: unknown, options?: AgentDeviceListOptions) => listAgentDevices(options),
   'box:create': (

@@ -113,7 +113,8 @@ describe('Atomic idempotent reconcileTeamCredits', () => {
     const bal = await reconcileTeamCredits('team-atomic', 100, 'stripe:cs_retry', deps)
 
     expect(creditDoc.grantedUsd).toBe(125)
-    expect(seenLimits).toEqual([125, 125])
+    // Legacy $25 kept 1:1 ($25) + new $100 at 0.74 ($74) = $99 upstream ceiling (never retroactively cuts legacy balance)
+    expect(seenLimits).toEqual([99, 99])
     expect(grantsMap.get('stripe:cs_retry')?.status).toBe('applied')
     expect(bal.grantedUsd).toBe(125)
 
@@ -134,9 +135,10 @@ describe('Atomic idempotent reconcileTeamCredits', () => {
 
       pushedLimits.push(limit)
       if (pushedLimits.length === 1) {
-        // Simulate lease expiring mid-PATCH while a concurrent grant raises durable total to $130.
+        // Simulate lease expiring mid-PATCH while a concurrent grant raises durable total by $20 ($14.80 upstream).
         clockMs += 31_000
         creditDoc.grantedUsd = 130
+        creditDoc.upstreamLimitUsd = 122.2
       }
 
       return Promise.resolve(new Response('{}', { status: 200 }))
@@ -154,7 +156,7 @@ describe('Atomic idempotent reconcileTeamCredits', () => {
       }),
     ).rejects.toMatchObject({ code: 'billing_lock_lost' })
 
-    // Even when the expired writer fails on lease loss, it repairs OpenRouter upward to $130.
-    expect(pushedLimits).toEqual([110, 130])
+    // Legacy $100 kept 1:1 + $10*0.74 = $107.40; expired writer repairs upward to $122.20 after concurrent grant.
+    expect(pushedLimits).toEqual([107.4, 122.2])
   })
 })

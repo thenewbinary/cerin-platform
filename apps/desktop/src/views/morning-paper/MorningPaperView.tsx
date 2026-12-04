@@ -18,6 +18,7 @@ import { homeSourceName } from './businessHomeFormat.ts'
 import { HomeHealth } from './businessHomeHealth.tsx'
 import { homeBriefingDraft, homeHasBusiness, homeStoredPeriod } from './businessHomeModel.ts'
 import { HomeNext } from './businessHomeNext.tsx'
+import { HOME_SCOPE_ALL } from './businessHomeScope.ts'
 import { HomeScopeBar } from './businessHomeScopeBar.tsx'
 import { HomePeriodControl } from './businessHomeSegmented.tsx'
 import { homeOpenTarget, homeSources, oldestCheck } from './businessHomeSources.ts'
@@ -210,6 +211,7 @@ export function MorningPaperView({
             now={now}
             onDetail={(date) => setDetail({ kind: 'activity', date })}
             onSources={() => setDetail({ kind: 'sources' })}
+            workspaceWide={scope.scopeId !== HOME_SCOPE_ALL}
           />
           <HomeWork
             rows={scope.rows}

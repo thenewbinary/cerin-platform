@@ -228,6 +228,7 @@ export function CerinDashboardsView({
         onAddPanel={() => setEditor({ panel: null })}
         openPanelAssistant={openPanelAssistant}
         onSaved={onDashboardSaved}
+        embedded={embedded}
       />
 
       <DashboardCanvas

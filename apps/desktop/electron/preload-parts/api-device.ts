@@ -158,5 +158,9 @@ export const deviceApi = {
     teamId: string,
     pack: 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500',
   ) => ipcRenderer.invoke('box:billingCreditsPage', teamId, pack),
+  boxBillingExtraBoxPage: (
+    teamId: string,
+    plan: 'cerin_box_addon_2vcpu_monthly' | 'cerin_box_standalone_2vcpu_monthly',
+  ) => ipcRenderer.invoke('box:billingExtraBoxPage', teamId, plan),
   boxBillingSummary: (teamId: string) => ipcRenderer.invoke('box:billingSummary', teamId),
 }

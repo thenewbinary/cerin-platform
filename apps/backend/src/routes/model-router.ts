@@ -11,6 +11,7 @@ import {
   resolveUpstreamModel,
   sanitizeRouterError,
 } from '@/lib/model-router/catalog'
+import { routeAutoModel } from '@/lib/model-router/decision-router'
 import {
   grantTeamCredits,
   readTeamCreditBalance,
@@ -19,12 +20,15 @@ import {
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
 
+import type { CerinRoutedTier } from '@/lib/model-router/catalog'
+import type { AutoRouteDeps, RouterDecisionSource } from '@/lib/model-router/decision-router'
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { Context } from 'hono'
 
 const PROXY_TIMEOUT_MS = 300_000
 const MAX_ERROR_BYTES = 16_384
 const MAX_BODY_BYTES = 10 * 1024 * 1024
+const AUTO_ROUTABLE_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/messages'])
 
 const grantCreditsSchema = z.object({
   addUsd: z.number().finite().min(0.01).max(100_000),
@@ -37,6 +41,12 @@ export type ModelRouterDeps = {
   grantCredits?: typeof grantTeamCredits
   upstreamBase?: () => string
   isOperator?: (userId: string) => Promise<boolean>
+  routeAuto?: (
+    teamId: string,
+    payload: Record<string, unknown>,
+    upstreamKey: string,
+    overrides?: AutoRouteDeps,
+  ) => ReturnType<typeof routeAutoModel>
 }
 
 async function defaultIsOperator(userId: string): Promise<boolean> {
@@ -54,6 +64,7 @@ const defaultDeps = {
   grantCredits: grantTeamCredits,
   upstreamBase: () => config.modelRouter.upstreamUrl,
   isOperator: defaultIsOperator,
+  routeAuto: routeAutoModel,
 }
 
 const STRIPPED_HEADER_PREFIXES = ['x-openrouter-', 'cf-', 'x-ratelimit-']
@@ -64,7 +75,12 @@ const SAFE_FORWARD_HEADERS = new Set([
   'retry-after',
 ])
 
-function buildCleanHeaders(upstreamHeaders: Headers, publicModelId: string): Headers {
+function buildCleanHeaders(
+  upstreamHeaders: Headers,
+  publicModelId: string,
+  routedTier: CerinRoutedTier,
+  routerSource: RouterDecisionSource,
+): Headers {
   const out = new Headers()
 
   for (const [name, value] of upstreamHeaders.entries()) {
@@ -74,6 +90,8 @@ function buildCleanHeaders(upstreamHeaders: Headers, publicModelId: string): Hea
     if (SAFE_FORWARD_HEADERS.has(lower)) out.set(name, value)
   }
   out.set('x-cerin-model', publicModelId)
+  out.set('x-cerin-routed-tier', routedTier)
+  out.set('x-cerin-router-source', routerSource)
   out.set('x-cerin-router', '1')
 
   return out
@@ -99,8 +117,30 @@ async function forwardProxyRequest(
     throw new AppError(400, 'invalid_json', 'Request body must be a JSON object')
   }
 
-  const { publicId, upstreamModel } = resolveUpstreamModel(payload.model)
+  const resolved = resolveUpstreamModel(payload.model, payload)
+  const { publicId } = resolved
   const upstreamKey = await deps.resolveKey(teamId)
+  let { upstreamModel, routedTier } = resolved
+  let routerSource: RouterDecisionSource = 'static'
+
+  if (resolved.tier === 'auto' && AUTO_ROUTABLE_PATHS.has(upstreamPath)) {
+    const conversationId =
+      c.req.header('x-cerin-conversation-id') ??
+      (typeof (payload.metadata as Record<string, unknown> | undefined)?.conversation_id ===
+      'string'
+        ? ((payload.metadata as Record<string, unknown>).conversation_id as string)
+        : undefined)
+    const routed = await deps.routeAuto(teamId, payload, upstreamKey, {
+      fetchFn: deps.fetchFn,
+      upstreamBase: deps.upstreamBase,
+      ...(conversationId ? { conversationId } : {}),
+    })
+
+    upstreamModel = routed.upstreamModel
+    routedTier = routed.routedTier
+    routerSource = routed.source
+  }
+
   const upstreamBody = JSON.stringify({ ...payload, model: upstreamModel })
   const rawBase = deps.upstreamBase()
   const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase
@@ -136,7 +176,7 @@ async function forwardProxyRequest(
     throw sanitizeRouterError(upstreamResponse.status, errorText)
   }
 
-  const headers = buildCleanHeaders(upstreamResponse.headers, publicId)
+  const headers = buildCleanHeaders(upstreamResponse.headers, publicId, routedTier, routerSource)
 
   return new Response(upstreamResponse.body, {
     status: upstreamResponse.status,

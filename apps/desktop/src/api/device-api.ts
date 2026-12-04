@@ -133,5 +133,9 @@ export const deviceApi = {
     teamId: string,
     pack: 'cerin_credits_25' | 'cerin_credits_100' | 'cerin_credits_500',
   ) => window.api.boxBillingCreditsPage(teamId, pack),
+  boxBillingExtraBoxPage: (
+    teamId: string,
+    plan: 'cerin_box_addon_2vcpu_monthly' | 'cerin_box_standalone_2vcpu_monthly',
+  ) => window.api.boxBillingExtraBoxPage(teamId, plan),
   boxBillingSummary: (teamId: string) => window.api.boxBillingSummary(teamId),
 }
