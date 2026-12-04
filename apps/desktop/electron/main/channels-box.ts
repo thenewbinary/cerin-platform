@@ -131,10 +131,7 @@ export const boxChannels = {
   'box:billingCreditsPage': (_e: unknown, teamId: unknown, pack: unknown) =>
     boxBillingCreditsPage(string(teamId), creditPack(pack)),
   'box:billingExtraBoxPage': (_e: unknown, teamId: unknown, plan: unknown) => {
-    if (
-      plan !== 'cerin_box_addon_2vcpu_monthly' &&
-      plan !== 'cerin_box_standalone_2vcpu_monthly'
-    ) {
+    if (plan !== 'cerin_box_addon_2vcpu_monthly' && plan !== 'cerin_box_standalone_2vcpu_monthly') {
       throw new TypeError('Expected an extra box plan')
     }
 

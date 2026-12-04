@@ -26,7 +26,7 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
   })
 
   test('routes text fast requests to deepseek-v4.1-flash-1017 and multimodal fast requests to meta/muse-ember', async () => {
-    const mock = mockDecisionFetch({
+    const stub = mockDecisionFetch({
       answers: {
         tier: {
           choice: 'fast',
@@ -41,13 +41,13 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
       'team-1',
       { messages: [{ role: 'user', content: 'What is 2 + 2?' }] },
       'sk-test',
-      { fetchFn: mock.fetchFn, upstreamBase: () => 'https://upstream.test/api' },
+      { fetchFn: stub.fetchFn, upstreamBase: () => 'https://upstream.test/api' },
     )
 
     expect(textRes.upstreamModel).toBe('deepseek/deepseek-v4.1-flash-1017')
     expect(textRes.routedTier).toBe('fast')
     expect(textRes.source).toBe('decision')
-    expect(mock.seenBodies[0]?.model).toBe('liquid/d1.3-ultra')
+    expect(stub.seenBodies[0]?.model).toBe('liquid/d1.3-ultra')
 
     const mmRes = await routeAutoModel(
       'team-1',
@@ -63,7 +63,7 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
         ],
       },
       'sk-test',
-      { fetchFn: mock.fetchFn, upstreamBase: () => 'https://upstream.test/api' },
+      { fetchFn: stub.fetchFn, upstreamBase: () => 'https://upstream.test/api' },
     )
 
     expect(mmRes.upstreamModel).toBe('meta/muse-ember')
@@ -132,7 +132,7 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
   })
 
   test('stays sticky during clean tool-call loops with explicit conversationId, isolates distinct conversations, and auto-escalates on real tool errors only', async () => {
-    const mock = mockDecisionFetch({
+    const stub = mockDecisionFetch({
       answers: {
         tier: {
           choice: 'fast',
@@ -149,14 +149,14 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
     ]
 
     const first = await routeAutoModel('team-1', { messages: baseMsgs }, 'sk-test', {
-      fetchFn: mock.fetchFn,
+      fetchFn: stub.fetchFn,
       upstreamBase: () => 'https://upstream.test/api',
       conversationId: 'conv-A',
     })
 
     expect(first.source).toBe('decision')
     expect(first.routedTier).toBe('fast')
-    expect(mock.getCalls()).toBe(1)
+    expect(stub.getCalls()).toBe(1)
 
     // Clean structured JSON with error:null and exit_code:0 must NOT falsely escalate
     const sticky = await routeAutoModel(
@@ -170,7 +170,7 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
       },
       'sk-test',
       {
-        fetchFn: mock.fetchFn,
+        fetchFn: stub.fetchFn,
         upstreamBase: () => 'https://upstream.test/api',
         conversationId: 'conv-A',
       },
@@ -178,7 +178,7 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
 
     expect(sticky.source).toBe('sticky')
     expect(sticky.routedTier).toBe('fast')
-    expect(mock.getCalls()).toBe(1)
+    expect(stub.getCalls()).toBe(1)
 
     // A separate conversation with the exact same opening text does NOT collide with conv-A
     const otherConv = await routeAutoModel(
@@ -192,14 +192,14 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
       },
       'sk-test',
       {
-        fetchFn: mock.fetchFn,
+        fetchFn: stub.fetchFn,
         upstreamBase: () => 'https://upstream.test/api',
         conversationId: 'conv-B',
       },
     )
 
     expect(otherConv.source).toBe('decision')
-    expect(mock.getCalls()).toBe(2)
+    expect(stub.getCalls()).toBe(2)
 
     // Anthropic tool_result with is_error: true DOES auto-escalate conv-A to coder
     const escalated = await routeAutoModel(
@@ -216,7 +216,7 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
       },
       'sk-test',
       {
-        fetchFn: mock.fetchFn,
+        fetchFn: stub.fetchFn,
         upstreamBase: () => 'https://upstream.test/api',
         conversationId: 'conv-A',
       },
@@ -225,16 +225,16 @@ describe('cerin/auto decision router (liquid/d1.3-ultra)', () => {
     expect(escalated.source).toBe('escalated')
     expect(escalated.routedTier).toBe('coder')
     expect(escalated.upstreamModel).toBe('openai/gpt-6.2-sol')
-    expect(mock.getCalls()).toBe(2)
+    expect(stub.getCalls()).toBe(2)
   })
 
   test('fails open to fallback model when decision API errors', async () => {
-    const mock = mockDecisionFetch({ error: 'service unavailable' }, 503)
+    const stub = mockDecisionFetch({ error: 'service unavailable' }, 503)
     const res = await routeAutoModel(
       'team-1',
       { messages: [{ role: 'user', content: 'Hello' }] },
       'sk-test',
-      { fetchFn: mock.fetchFn, upstreamBase: () => 'https://upstream.test/api' },
+      { fetchFn: stub.fetchFn, upstreamBase: () => 'https://upstream.test/api' },
     )
 
     expect(res.source).toBe('fallback')
