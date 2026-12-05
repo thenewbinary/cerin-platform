@@ -26,6 +26,8 @@ type DeviceJoinToken = {
   usedAt?: Date
   /** Set at issue for a Box, whose device row already exists; otherwise set when used. */
   deviceId?: string
+  /** Server-only recovery flag when a stopped Fly Box restarts on a fresh ephemeral rootfs. */
+  reclaim?: true
 }
 
 const joinTokens = (): Collection<DeviceJoinToken> =>
@@ -51,7 +53,7 @@ const secret = (prefix: string) => `${prefix}${randomBytes(32).toString('base64u
 
 export async function issueDeviceJoinToken(
   userId: string,
-  options: { label?: string; expiresInSec?: number; deviceId?: string },
+  options: { label?: string; expiresInSec?: number; deviceId?: string; reclaim?: true },
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = secret(DEVICE_JOIN_TOKEN_PREFIX)
   const now = new Date()
@@ -64,6 +66,7 @@ export async function issueDeviceJoinToken(
     userId,
     ...(options.label ? { label: options.label } : {}),
     ...(options.deviceId ? { deviceId: options.deviceId } : {}),
+    ...(options.reclaim ? { reclaim: true } : {}),
     createdAt: now,
     expiresAt,
   })
@@ -92,9 +95,17 @@ export async function redeemDeviceJoinToken(
   const credentialHash = hashDeviceSecret(credential)
 
   if (used.deviceId) {
-    // A Box: the server made the token for this team-owned row, which has no credential yet;
-    // no person's sessions void it.
-    if (!(await claimBoxAgentDevice(used.userId, used.deviceId, device.platform, credentialHash)))
+    // A Box: the server made the token for this team-owned row, which has no credential yet
+    // (or is reclaiming after a stopped Fly VM reset its ephemeral rootfs).
+    if (
+      !(await claimBoxAgentDevice(
+        used.userId,
+        used.deviceId,
+        device.platform,
+        credentialHash,
+        used.reclaim === true,
+      ))
+    )
       return null
 
     // Said by the server, so a host knows it is a Box only when it is one.

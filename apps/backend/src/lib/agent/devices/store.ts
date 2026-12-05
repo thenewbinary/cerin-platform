@@ -203,14 +203,15 @@ export async function claimBoxAgentDevice(
   deviceId: string,
   platform: string,
   credentialHash: string,
+  allowReclaim = false,
 ): Promise<boolean> {
   const now = new Date()
-  const result = await agentDevices().updateOne(
-    { userId, deviceId, box: { $exists: true }, credentialHash: { $exists: false } },
-    {
-      $set: { platform, credentialHash, credentialIssuedAt: now, updatedAt: now },
-    },
-  )
+  const filter = allowReclaim
+    ? { userId, deviceId, box: { $exists: true } }
+    : { userId, deviceId, box: { $exists: true }, credentialHash: { $exists: false } }
+  const result = await agentDevices().updateOne(filter, {
+    $set: { platform, credentialHash, credentialIssuedAt: now, updatedAt: now },
+  })
 
   return result.matchedCount > 0
 }

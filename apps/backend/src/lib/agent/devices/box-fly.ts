@@ -216,7 +216,7 @@ export async function resumeFlyBox(
   await deps.withStartLease(device.box.teamId, async () => {
     await assertFlyTeamCapacity(device.box.teamId, { sandboxId: machineId }, deps)
     const issue = () =>
-      deps.issueJoinToken(userId, { label: device.label, expiresInSec: JOIN_TOKEN_TTL_SEC, deviceId })
+      deps.issueJoinToken(userId, { label: device.label, expiresInSec: JOIN_TOKEN_TTL_SEC, deviceId, reclaim: true })
 
     if ((await prepareFlyMachineForResume(fly, machineId, issue, deps.fetchFn)) === 'start') {
       await startFlyMachine(fly, machineId, deps.fetchFn)
