@@ -1,7 +1,22 @@
 import { getFlyMachine, requireFlyBoxConfig } from './box-fly-client'
 
-import type { FlyFetch, FlyMachineEvent } from './box-fly-client'
+import type { FlyFetch } from './box-fly-client'
 import type { AgentDevice } from './store'
+
+export type FlyMachineEvent = {
+  type?: string
+  status?: string
+  source?: string
+  timestamp?: number
+  request?: {
+    exit_event?: {
+      oom_killed?: boolean
+      requested_stop?: boolean
+      exit_code?: number
+      signal?: number
+    }
+  }
+}
 
 /**
  * Extracts an unexpected eviction/crash trigger from a Fly Machine's most recent events,

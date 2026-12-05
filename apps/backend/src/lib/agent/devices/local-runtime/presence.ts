@@ -6,7 +6,7 @@ import { processSingleton } from './singleton'
 import type { BoxMetrics } from '../metrics-schema'
 import type { LocalRuntimeStatus } from './protocol'
 
-export const RUNTIME_PRESENCE_TTL_SEC = 15
+export const RUNTIME_PRESENCE_TTL_SEC = 35
 export const RUNTIME_PRESENCE_HEARTBEAT_MS = 5_000
 
 /**

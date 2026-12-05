@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { flyBoxSize, startFlyMachine } from './box-fly-client'
 import { extractFlyEvictionTrigger } from './box-fly-state'
 
 describe('extractFlyEvictionTrigger', () => {
@@ -62,5 +63,29 @@ describe('extractFlyEvictionTrigger', () => {
         { type: 'start', status: 'started', source: 'flyd' },
       ]),
     ).toBe('flyd_stop')
+  })
+
+  test('startFlyMachine retries transient 409/412 suspending conflicts and 1-vCPU boxes get 2 GB RAM', async () => {
+    expect(flyBoxSize(1)).toEqual({ vcpus: 1, memMiB: 2048 })
+    let calls = 0
+    const fetchFn = (async () => {
+      calls += 1
+
+      return new Response('{}', { status: calls < 3 ? 409 : 200 })
+    }) as unknown as typeof fetch
+
+    await startFlyMachine(
+      {
+        apiUrl: 'https://api.machines.dev',
+        apiToken: 'tok',
+        appName: 'cerin-boxes',
+        image: 'img',
+        idlePauseMinutes: 20,
+      },
+      'm-1',
+      fetchFn,
+      1,
+    )
+    expect(calls).toBe(3)
   })
 })

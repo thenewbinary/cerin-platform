@@ -63,12 +63,16 @@ export function sessionReleased(userId: string, sessionId: string, released = tr
 }
 
 /** The queue could not run now. Look again later, waiting longer each time. */
-export function retryQueuedTurn(userId: string, sessionId: string): void {
+export function retryQueuedTurn(
+  userId: string,
+  sessionId: string,
+  maxDelayMs = MAX_RETRY_MS,
+): void {
   const key = backoffKey(userId, sessionId)
   const entry = backoff.get(key)
 
   if (entry?.timer) return
-  const delayMs = Math.min((entry?.delayMs ?? MIN_RETRY_MS / 2) * 2, MAX_RETRY_MS)
+  const delayMs = Math.min((entry?.delayMs ?? MIN_RETRY_MS / 2) * 2, maxDelayMs)
   const timer = setTimeout(() => {
     backoff.set(key, { delayMs })
     start(userId, sessionId)

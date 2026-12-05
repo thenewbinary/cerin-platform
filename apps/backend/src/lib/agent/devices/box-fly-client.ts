@@ -1,13 +1,14 @@
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 
+import type { FlyMachineEvent } from './box-fly-state'
 import type { BoxSize } from './box-instabox-account'
 import type { BoxState } from './box-instabox-state'
 import type { FlyBoxConfig } from '@/config/box'
 
-/** Supported shared-CPU tiers for Cerin Boxes (1 GB RAM per vCPU). */
+/** Supported shared-CPU tiers for Cerin Boxes (min 2 GB RAM for OpenCode + runtime headroom). */
 export const FLY_BOX_SIZES: readonly BoxSize[] = [
-  { vcpus: 1, memMiB: 1024 },
+  { vcpus: 1, memMiB: 2048 },
   { vcpus: 2, memMiB: 2048 },
   { vcpus: 4, memMiB: 4096 },
   { vcpus: 8, memMiB: 8192 },
@@ -15,21 +16,8 @@ export const FLY_BOX_SIZES: readonly BoxSize[] = [
 
 const DEFAULT_FLY_VCPUS = 2
 const REQUEST_TIMEOUT_MS = 20_000
-
-export type FlyMachineEvent = {
-  type?: string
-  status?: string
-  source?: string
-  timestamp?: number
-  request?: {
-    exit_event?: {
-      oom_killed?: boolean
-      requested_stop?: boolean
-      exit_code?: number
-      signal?: number
-    }
-  }
-}
+const START_CONFLICT_RETRY_MS = 2_000
+const START_CONFLICT_MAX_ATTEMPTS = 4
 
 export type FlyMachine = {
   id: string
@@ -241,15 +229,18 @@ export async function suspendFlyMachine(
   machineId: string,
   fetchFn: FlyFetch = fetch,
 ): Promise<void> {
-  const response = await flyRequest(
-    fly,
-    `/${encodeURIComponent(machineId)}/suspend`,
-    { method: 'POST' },
-    fetchFn,
-  )
+  const id = encodeURIComponent(machineId)
+  const response = await flyRequest(fly, `/${id}/suspend`, { method: 'POST' }, fetchFn)
 
   // Already stopped/suspended is an idempotent pause.
-  if (response.ok || response.status === 409) return
+  if (response.status === 409) return
+  if (response.ok) {
+    await flyRequest(fly, `/${id}/wait?state=suspended&timeout=10`, { method: 'GET' }, fetchFn).catch(
+      () => {},
+    )
+
+    return
+  }
   throw new AppError(
     502,
     'box_unavailable',
@@ -261,20 +252,28 @@ export async function startFlyMachine(
   fly: FlyBoxConfig,
   machineId: string,
   fetchFn: FlyFetch = fetch,
+  retryDelayMs = START_CONFLICT_RETRY_MS,
 ): Promise<void> {
-  const response = await flyRequest(
-    fly,
-    `/${encodeURIComponent(machineId)}/start`,
-    { method: 'POST' },
-    fetchFn,
-  )
+  for (let attempt = 1; attempt <= START_CONFLICT_MAX_ATTEMPTS; attempt += 1) {
+    const response = await flyRequest(
+      fly,
+      `/${encodeURIComponent(machineId)}/start`,
+      { method: 'POST' },
+      fetchFn,
+    )
 
-  if (response.ok) return
-  throw new AppError(
-    502,
-    'box_unavailable',
-    await readFlyError(response, 'Could not start Cerin Box'),
-  )
+    if (response.ok) return
+    // Fly returns 409/412 while a machine is still finishing `suspending`/`stopping` (~2s).
+    if ((response.status === 409 || response.status === 412) && attempt < START_CONFLICT_MAX_ATTEMPTS) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+      continue
+    }
+    throw new AppError(
+      502,
+      'box_unavailable',
+      await readFlyError(response, 'Could not start Cerin Box'),
+    )
+  }
 }
 
 export async function destroyFlyMachine(
