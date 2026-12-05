@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { flyBoxSize, startFlyMachine } from './box-fly-client'
-import { extractFlyEvictionTrigger, refreshStoppedFlyMachineJoinToken } from './box-fly-state'
+import { extractFlyEvictionTrigger, prepareFlyMachineForResume } from './box-fly-state'
 
 describe('extractFlyEvictionTrigger', () => {
   test('ignores intentional idle suspension and user-requested stops', () => {
@@ -89,7 +89,7 @@ describe('extractFlyEvictionTrigger', () => {
     expect(calls).toBe(3)
   })
 
-  test('refreshStoppedFlyMachineJoinToken updates stopped machines with a fresh token and skips suspended ones', async () => {
+  test('prepareFlyMachineForResume refreshes stopped tokens, waits out suspending, and skips already-starting machines', async () => {
     const fly = {
       apiUrl: 'https://api.machines.dev',
       apiToken: 'tok',
@@ -116,8 +116,8 @@ describe('extractFlyEvictionTrigger', () => {
     }) as unknown as typeof fetch
 
     expect(
-      await refreshStoppedFlyMachineJoinToken(fly, 'm-1', async () => ({ token: 'fresh-tok' }), fetchStopped),
-    ).toBe(true)
+      await prepareFlyMachineForResume(fly, 'm-1', async () => ({ token: 'fresh-tok' }), fetchStopped, 1),
+    ).toBe('start')
     expect(posts).toEqual([
       {
         skip_launch: true,
@@ -125,25 +125,26 @@ describe('extractFlyEvictionTrigger', () => {
       },
     ])
 
-    let issued = 0
-    const fetchSuspended = (async () =>
-      new Response(
-        JSON.stringify({ id: 'm-1', state: 'suspended', config: { env: { CERIN_JOIN_TOKEN: 'old' } } }),
+    let polls = 0
+    const fetchSuspending = (async () => {
+      polls += 1
+
+      return new Response(
+        JSON.stringify({ id: 'm-1', state: polls < 3 ? 'suspending' : 'suspended', config: {} }),
         { status: 200 },
-      )) as unknown as typeof fetch
+      )
+    }) as unknown as typeof fetch
 
     expect(
-      await refreshStoppedFlyMachineJoinToken(
-        fly,
-        'm-1',
-        async () => {
-          issued += 1
+      await prepareFlyMachineForResume(fly, 'm-1', async () => ({ token: 'unused' }), fetchSuspending, 1),
+    ).toBe('start')
+    expect(polls).toBeGreaterThanOrEqual(3)
 
-          return { token: 'unused' }
-        },
-        fetchSuspended,
-      ),
-    ).toBe(false)
-    expect(issued).toBe(0)
+    const fetchStarting = (async () =>
+      new Response(JSON.stringify({ id: 'm-1', state: 'starting' }), { status: 200 })) as unknown as typeof fetch
+
+    expect(
+      await prepareFlyMachineForResume(fly, 'm-1', async () => ({ token: 'unused' }), fetchStarting, 1),
+    ).toBe('skip_start')
   })
 })

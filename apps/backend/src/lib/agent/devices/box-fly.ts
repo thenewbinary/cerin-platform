@@ -15,7 +15,7 @@ import {
   startFlyMachine,
   suspendFlyMachine,
 } from './box-fly-client'
-import { refreshStoppedFlyMachineJoinToken } from './box-fly-state'
+import { prepareFlyMachineForResume, waitForFlyMachineState } from './box-fly-state'
 import { assertFreeAllowance } from './box-free'
 import { boxBackendUrl, requireBackendUrl } from './box-instabox-client'
 import { teamVcpuLimit, withTeamStartLease } from './box-instabox-limit'
@@ -193,6 +193,7 @@ export async function pauseFlyBox(
   const machineId = requireMachineId(device)
 
   await suspendFlyMachine(fly, machineId, deps.fetchFn)
+  await waitForFlyMachineState(fly, machineId, ['suspended', 'stopped', 'destroyed'], deps.fetchFn)
   stateReads.delete(machineId)
   await deps.clearUpdating(userId, deviceId)
 
@@ -214,13 +215,12 @@ export async function resumeFlyBox(
   }
   await deps.withStartLease(device.box.teamId, async () => {
     await assertFlyTeamCapacity(device.box.teamId, { sandboxId: machineId }, deps)
-    await refreshStoppedFlyMachineJoinToken(
-      fly,
-      machineId,
-      () => deps.issueJoinToken(userId, { label: device.label, expiresInSec: JOIN_TOKEN_TTL_SEC, deviceId }),
-      deps.fetchFn,
-    )
-    await startFlyMachine(fly, machineId, deps.fetchFn)
+    const issue = () =>
+      deps.issueJoinToken(userId, { label: device.label, expiresInSec: JOIN_TOKEN_TTL_SEC, deviceId })
+
+    if ((await prepareFlyMachineForResume(fly, machineId, issue, deps.fetchFn)) === 'start') {
+      await startFlyMachine(fly, machineId, deps.fetchFn)
+    }
   })
   stateReads.delete(machineId)
   deps.noteUsage(device.box.teamId)
