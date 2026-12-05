@@ -67,9 +67,9 @@ async function dropPausedBoxTunnel(userId: string, deviceId: string): Promise<vo
     .publish(
       holderChannel(userId, deviceId),
       JSON.stringify({
-        t: 'supersede',
-        conn: 'box-paused',
-        previous: current.conn,
+        t: 'disconnect',
+        conn: current.conn,
+        reason: 'Box paused',
       } satisfies HolderMessage),
     )
     .catch(() => {})

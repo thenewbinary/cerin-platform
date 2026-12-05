@@ -28,7 +28,9 @@ export type FlyMachine = {
   events?: FlyMachineEvent[]
   config?: {
     guest?: { cpus?: number; memory_mb?: number }
+    env?: Record<string, string>
     metadata?: Record<string, string>
+    [key: string]: unknown
   }
 }
 

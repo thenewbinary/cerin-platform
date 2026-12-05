@@ -2,6 +2,7 @@ import { getFlyMachine, requireFlyBoxConfig } from './box-fly-client'
 
 import type { FlyFetch } from './box-fly-client'
 import type { AgentDevice } from './store'
+import type { FlyBoxConfig } from '@/config/box'
 
 export type FlyMachineEvent = {
   type?: string
@@ -75,4 +76,42 @@ export async function flyBoxPausedBy(
   } catch {
     return undefined
   }
+}
+
+/**
+ * A Fly Machine that was `stopped` or `created` (after an eviction, crash, or config update)
+ * starts with a fresh ephemeral rootfs, so `device-credential.json` is gone and the original
+ * one-time `CERIN_JOIN_TOKEN` is already redeemed. Refresh the join token in-place before
+ * starting; `suspended` machines keep their snapshot + saved credential untouched.
+ */
+export async function refreshStoppedFlyMachineJoinToken(
+  fly: FlyBoxConfig,
+  machineId: string,
+  issueToken: () => Promise<{ token: string }>,
+  fetchFn: FlyFetch = fetch,
+): Promise<boolean> {
+  const machine = await getFlyMachine(fly, machineId, fetchFn).catch(() => null)
+
+  if (!machine || (machine.state !== 'stopped' && machine.state !== 'created') || !machine.config) {
+    return false
+  }
+  const { token } = await issueToken()
+  const base = `${fly.apiUrl.replace(/\/$/, '')}/v1/apps/${encodeURIComponent(fly.appName)}/machines`
+  const response = await fetchFn(`${base}/${encodeURIComponent(machineId)}`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${fly.apiToken}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      skip_launch: true,
+      config: {
+        ...machine.config,
+        env: { ...machine.config.env, CERIN_JOIN_TOKEN: token },
+      },
+    }),
+    signal: AbortSignal.timeout(20_000),
+  })
+
+  return response.ok
 }
