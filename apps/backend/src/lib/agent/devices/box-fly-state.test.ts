@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { flyBoxSize, startFlyMachine } from './box-fly-client'
-import { extractFlyEvictionTrigger } from './box-fly-state'
+import { extractFlyEvictionTrigger, refreshStoppedFlyMachineJoinToken } from './box-fly-state'
 
 describe('extractFlyEvictionTrigger', () => {
   test('ignores intentional idle suspension and user-requested stops', () => {
@@ -87,5 +87,63 @@ describe('extractFlyEvictionTrigger', () => {
       1,
     )
     expect(calls).toBe(3)
+  })
+
+  test('refreshStoppedFlyMachineJoinToken updates stopped machines with a fresh token and skips suspended ones', async () => {
+    const fly = {
+      apiUrl: 'https://api.machines.dev',
+      apiToken: 'tok',
+      appName: 'cerin-boxes',
+      image: 'img',
+      idlePauseMinutes: 20,
+    }
+    const posts: unknown[] = []
+    const fetchStopped = (async (_url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        posts.push(typeof init.body === 'string' ? JSON.parse(init.body) : null)
+
+        return new Response('{}', { status: 200 })
+      }
+
+      return new Response(
+        JSON.stringify({
+          id: 'm-1',
+          state: 'stopped',
+          config: { image: 'img', env: { CERIN_JOIN_TOKEN: 'old-tok', KEEP: '1' } },
+        }),
+        { status: 200 },
+      )
+    }) as unknown as typeof fetch
+
+    expect(
+      await refreshStoppedFlyMachineJoinToken(fly, 'm-1', async () => ({ token: 'fresh-tok' }), fetchStopped),
+    ).toBe(true)
+    expect(posts).toEqual([
+      {
+        skip_launch: true,
+        config: { image: 'img', env: { CERIN_JOIN_TOKEN: 'fresh-tok', KEEP: '1' } },
+      },
+    ])
+
+    let issued = 0
+    const fetchSuspended = (async () =>
+      new Response(
+        JSON.stringify({ id: 'm-1', state: 'suspended', config: { env: { CERIN_JOIN_TOKEN: 'old' } } }),
+        { status: 200 },
+      )) as unknown as typeof fetch
+
+    expect(
+      await refreshStoppedFlyMachineJoinToken(
+        fly,
+        'm-1',
+        async () => {
+          issued += 1
+
+          return { token: 'unused' }
+        },
+        fetchSuspended,
+      ),
+    ).toBe(false)
+    expect(issued).toBe(0)
   })
 })

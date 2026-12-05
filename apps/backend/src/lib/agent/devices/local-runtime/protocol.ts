@@ -251,6 +251,8 @@ export type HolderMessage =
   | { t: 'data'; s: string; d: string; conn?: string }
   | { t: 'close'; s: string }
   | { t: 'supersede'; conn: string; previous?: string }
+  /** Gracefully disconnect one tunnel with 1012 (e.g. Box paused) so it reconnects cleanly on wake. */
+  | { t: 'disconnect'; conn: string; reason?: string }
   | { t: 'revoke' }
   /** Close what one person opened, of every team or only `teamId`'s; the tunnel and everyone else's streams stay. */
   | { t: 'revoke-actor'; actorId: string; teamId?: string }

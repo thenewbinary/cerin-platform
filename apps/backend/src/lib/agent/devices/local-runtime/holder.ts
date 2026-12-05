@@ -4,7 +4,7 @@ import { logEvent } from '@/lib/observability'
 
 import { reportedAgentsKey } from '../agent-registry'
 
-import { heldTunnels } from './held-tunnels'
+import { TUNNEL_CLOSE_RESTART, heldTunnels } from './held-tunnels'
 import { RUNTIME_PRESENCE_HEARTBEAT_MS, modelCatalogRecovered } from './presence'
 import { desktopFrameSchema, holderChannel, parseJson } from './protocol'
 import { streamRelay } from './stream-relay'
@@ -148,6 +148,10 @@ export async function attachRuntimeTunnel(
       case 'supersede':
         if (message.previous ? message.previous !== conn : message.conn === conn) return
         shut(TUNNEL_CLOSE_SUPERSEDED, 'Another connection took over this computer')
+
+        return
+      case 'disconnect':
+        if (message.conn === conn) shut(TUNNEL_CLOSE_RESTART, message.reason ?? 'Box paused')
 
         return
       case 'revoke':
