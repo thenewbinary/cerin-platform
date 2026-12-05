@@ -56,6 +56,11 @@ export function formatBusinessContextPrompt(ctx: BusinessContextInput | null): s
 
     lines.push(`Company: ${ctx.companyName ?? 'Unnamed'}${urlPart}`)
   }
+  if (ctx.timeZone) {
+    lines.push(
+      `Default time zone: ${ctx.timeZone} (use this for schedules, triggers, and reporting unless the user specifies another zone)`,
+    )
+  }
   if (ctx.tagline) lines.push(`Tagline: ${ctx.tagline}`)
   if (ctx.overview) {
     const overview =

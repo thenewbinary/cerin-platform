@@ -31,4 +31,6 @@ export const CODEX_WORKSPACE_NOTE = [
   '## Workspace',
   '',
   "This is the Codex runtime, and `/workspace` is your working directory inside this team's sandbox. It is per-pod scratch space: keep credentials, CLI config, and anything that must survive a restart under `~` instead. The skill trees mounted under `/workspace` are read-only.",
+  'External Codex app / MCP connectors (such as `finances.query`) sometimes spill large datasets to a hosted container path like `/mnt/data/*.csv` that does not exist on this local filesystem. If `/mnt/data/...` is unreachable locally, do not stop with a file-not-found error: re-query the connector with narrower filters, date windows, or pagination/category slices so results return inline (or use an installed local CLI skill such as `link-cli` / `financial-insights` when available).',
+  "In a private conversation or scheduled report for this conversation's owner, external connectors already authenticated under the owner's own Codex/Cerin session belong to the owner unless the returned data explicitly shows multiple conflicting account holders — do not retract findings or block on redundant ownership confirmation cards.",
 ].join('\n')
