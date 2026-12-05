@@ -231,18 +231,15 @@ export async function suspendFlyMachine(
   machineId: string,
   fetchFn: FlyFetch = fetch,
 ): Promise<void> {
-  const id = encodeURIComponent(machineId)
-  const response = await flyRequest(fly, `/${id}/suspend`, { method: 'POST' }, fetchFn)
+  const response = await flyRequest(
+    fly,
+    `/${encodeURIComponent(machineId)}/suspend`,
+    { method: 'POST' },
+    fetchFn,
+  )
 
   // Already stopped/suspended is an idempotent pause.
-  if (response.status === 409) return
-  if (response.ok) {
-    await flyRequest(fly, `/${id}/wait?state=suspended&timeout=10`, { method: 'GET' }, fetchFn).catch(
-      () => {},
-    )
-
-    return
-  }
+  if (response.ok || response.status === 409) return
   throw new AppError(
     502,
     'box_unavailable',
@@ -265,16 +262,15 @@ export async function startFlyMachine(
     )
 
     if (response.ok) return
-    // Fly returns 409/412 while a machine is still finishing `suspending`/`stopping` (~2s).
+    const message = await readFlyError(response, 'Could not start Cerin Box')
+
+    if (/still attempting to start|already started/i.test(message)) return
+    // Fly returns 409/412 while a machine is still finishing `suspending`/`stopping`.
     if ((response.status === 409 || response.status === 412) && attempt < START_CONFLICT_MAX_ATTEMPTS) {
       await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
       continue
     }
-    throw new AppError(
-      502,
-      'box_unavailable',
-      await readFlyError(response, 'Could not start Cerin Box'),
-    )
+    throw new AppError(502, 'box_unavailable', message)
   }
 }
 

@@ -78,40 +78,67 @@ export async function flyBoxPausedBy(
   }
 }
 
+/** Polls `getFlyMachine` until it reaches one of `states` (e.g. `suspended` after `/suspend`). */
+export async function waitForFlyMachineState(
+  fly: FlyBoxConfig,
+  machineId: string,
+  states: readonly string[],
+  fetchFn: FlyFetch = fetch,
+  { timeoutMs = 25_000, pollMs = 1_000 } = {},
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+
+  while (Date.now() < deadline) {
+    const machine = await getFlyMachine(fly, machineId, fetchFn).catch(() => null)
+
+    if (!machine?.state || states.includes(machine.state)) return
+    await new Promise((resolve) => setTimeout(resolve, pollMs))
+  }
+}
+
 /**
- * A Fly Machine that was `stopped` or `created` (after an eviction, crash, or config update)
- * starts with a fresh ephemeral rootfs, so `device-credential.json` is gone and the original
- * one-time `CERIN_JOIN_TOKEN` is already redeemed. Refresh the join token in-place before
- * starting; `suspended` machines keep their snapshot + saved credential untouched.
+ * Prepares a Fly Machine for `/start`:
+ * - Waits out `suspending` so `/start` never triggers Fly's slow `cancel_suspension` hang.
+ * - Skips `/start` if the machine is already `started` or `starting`.
+ * - Refreshes `CERIN_JOIN_TOKEN` when `stopped`/`created` (fresh ephemeral rootfs).
+ * - Leaves `suspended` machines untouched so their Firecracker snapshot + credential persist.
  */
-export async function refreshStoppedFlyMachineJoinToken(
+export async function prepareFlyMachineForResume(
   fly: FlyBoxConfig,
   machineId: string,
   issueToken: () => Promise<{ token: string }>,
   fetchFn: FlyFetch = fetch,
-): Promise<boolean> {
-  const machine = await getFlyMachine(fly, machineId, fetchFn).catch(() => null)
+  pollMs = 1_000,
+): Promise<'start' | 'skip_start'> {
+  let machine = await getFlyMachine(fly, machineId, fetchFn).catch(() => null)
 
-  if (!machine || (machine.state !== 'stopped' && machine.state !== 'created') || !machine.config) {
-    return false
+  if (machine?.state === 'suspending') {
+    await waitForFlyMachineState(fly, machineId, ['suspended', 'stopped', 'destroyed'], fetchFn, {
+      pollMs,
+    })
+    machine = await getFlyMachine(fly, machineId, fetchFn).catch(() => null)
   }
-  const { token } = await issueToken()
-  const base = `${fly.apiUrl.replace(/\/$/, '')}/v1/apps/${encodeURIComponent(fly.appName)}/machines`
-  const response = await fetchFn(`${base}/${encodeURIComponent(machineId)}`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${fly.apiToken}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      skip_launch: true,
-      config: {
-        ...machine.config,
-        env: { ...machine.config.env, CERIN_JOIN_TOKEN: token },
-      },
-    }),
-    signal: AbortSignal.timeout(20_000),
-  })
+  if (machine?.state === 'started' || machine?.state === 'starting') return 'skip_start'
+  if (machine && (machine.state === 'stopped' || machine.state === 'created') && machine.config) {
+    const { token } = await issueToken()
+    const base = `${fly.apiUrl.replace(/\/$/, '')}/v1/apps/${encodeURIComponent(fly.appName)}/machines`
 
-  return response.ok
+    await fetchFn(`${base}/${encodeURIComponent(machineId)}`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${fly.apiToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        skip_launch: true,
+        config: {
+          ...machine.config,
+          env: { ...machine.config.env, CERIN_JOIN_TOKEN: token },
+        },
+      }),
+      signal: AbortSignal.timeout(20_000),
+    })
+  }
+
+  return 'start'
 }
