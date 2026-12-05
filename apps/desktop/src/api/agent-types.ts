@@ -20,6 +20,8 @@ export type AgentConversationPerson = {
 /** Owner first, then whoever spoke here or was invited from Share. */
 /** Who in the team may open a session without an invite; only a chat offers 'reply'. */
 export type GeneralAccess = 'none' | 'view' | 'reply'
+/** Which Bots a group chat's unmentioned post wakes; absent is 'smart'. */
+export type ChannelRoutingMode = 'smart' | 'all' | 'mentions'
 /** Who would lose reply if the session moved to a runtime: they cannot use its computer. */
 export type ConversationMoveCheck = {
   computer: { deviceId: string; label: string } | null
@@ -86,6 +88,7 @@ export type AgentConversation = {
   faces?: ChannelFace[]
   /** A channel's agents, as their session ids. */
   agentSessionIds?: string[]
+  routingMode?: ChannelRoutingMode
   runtimeState?: import('../lib/runtimeExecution').RuntimeExecution
   linkedResources?: SessionResource[]
   sessionId: string
@@ -246,6 +249,8 @@ export type AgentMessageMetadata = {
   channelPost?: AgentChannelPost
   /** Triggers a Bot was set up with, created paused. */
   createdTriggers?: { id: string; name: string }[]
+  /** A person's group chat post: the Bot sessions it woke, `[]` for none. */
+  wakeRecipients?: string[]
 }
 
 export type AgentPersistedMessage = {

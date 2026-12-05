@@ -21,8 +21,9 @@ import { textOf } from './channelReply'
 import { exactTime } from './chatTime'
 import { channelFiles } from './postFiles'
 import { ReplyButton } from './ReplyButton'
+import { WokeLine } from './WokeLine'
 
-import type { AgentMessageMention, AgentPersistedMessage } from '../../api'
+import type { AgentMessageMention, AgentPersistedMessage, ChannelAgent } from '../../api'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 
 export type Links = {
@@ -51,6 +52,7 @@ export function ChannelMessage({
   onMenu,
   onReply,
   answeredInInbox,
+  groupAgents,
 }: {
   message: AgentPersistedMessage
   /** When it was posted: the exact time shows on hover. */
@@ -71,6 +73,8 @@ export function ChannelMessage({
   onReply?: () => void
   /** The last post of an answer given in the Inbox: it says so beneath. */
   answeredInInbox?: boolean
+  /** A group chat's Bots, when it has several: a person's post says which it woke. */
+  groupAgents?: ChannelAgent[]
 }) {
   const metadata = parseMessageMetadata(message.metadata)
   const text = textOf(message)
@@ -118,6 +122,9 @@ export function ChannelMessage({
       {t('Answered in Inbox')}
     </span>
   )
+  const routed = !agentId && groupAgents && metadata.wakeRecipients && (
+    <WokeLine woke={metadata.wakeRecipients} agents={groupAgents} />
+  )
   const post = {
     'data-post-id': message.id,
     title: exactTime(at),
@@ -147,6 +154,7 @@ export function ChannelMessage({
             </div>
           )}
           {answered}
+          {routed}
         </div>
         <div className="w-[33px] shrink-0">
           {first && (
@@ -224,6 +232,7 @@ export function ChannelMessage({
           )}
           {shown({ ...posted, uploads: [] })}
           {answered}
+          {routed}
         </div>
         {onReply && <ReplyButton onReply={onReply} />}
       </div>

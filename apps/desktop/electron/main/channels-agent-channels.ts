@@ -7,6 +7,7 @@ import type {
   BotImportTarget,
   StarterBotOptions,
 } from '../../src/api/bot-import-types'
+import type { ChannelRoutingMode } from '../../src/api/agent-types'
 import type { IpcMainInvokeEvent } from 'electron'
 
 // Channels: places where people and agents talk.
@@ -48,6 +49,12 @@ export const agentChannelChannels = {
     agent.addChannelAgent(channelId, teamId, agentId),
   'agent:removeChannelAgent': (_e: unknown, channelId: string, teamId: string, agentId: string) =>
     agent.removeChannelAgent(channelId, teamId, agentId),
+  'agent:setChannelRoutingMode': (
+    _e: unknown,
+    channelId: string,
+    teamId: string,
+    routingMode: ChannelRoutingMode,
+  ) => agent.setChannelRoutingMode(channelId, teamId, routingMode),
   'agent:postChannelMessage': (
     _e: unknown,
     channelId: string,

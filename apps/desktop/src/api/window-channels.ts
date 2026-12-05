@@ -1,4 +1,4 @@
-import type { ChannelAgent, ChannelMention } from './agent-types.ts'
+import type { ChannelAgent, ChannelMention, ChannelRoutingMode } from './agent-types.ts'
 import type {
   BotImportPreview,
   BotImportSelection,
@@ -62,6 +62,11 @@ export type WindowChannelsApi = {
     agentSessionId: string,
   ): Promise<{ agents: ChannelAgent[] }>
   agentRemoveChannelAgent(channelId: string, teamId: string, agentSessionId: string): Promise<void>
+  agentSetChannelRoutingMode(
+    channelId: string,
+    teamId: string,
+    routingMode: ChannelRoutingMode,
+  ): Promise<{ routingMode: ChannelRoutingMode }>
   agentNotifyMention(args: {
     messageId: string
     title: string

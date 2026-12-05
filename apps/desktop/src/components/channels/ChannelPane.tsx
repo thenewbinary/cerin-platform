@@ -184,6 +184,7 @@ export function ChannelPane({
                 ? {
                     agents,
                     ownerId: detail.owner?.id ?? (detail.isOwner ? user.id : ''),
+                    routingMode: detail.routingMode ?? 'smart',
                     onAgentsChange: refresh,
                   }
                 : undefined

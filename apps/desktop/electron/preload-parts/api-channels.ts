@@ -5,6 +5,7 @@ import type {
   BotImportTarget,
   StarterBotOptions,
 } from '../../src/api/bot-import-types'
+import type { ChannelRoutingMode } from '../../src/api/agent-types'
 
 export const channelsApi = {
   agentGetBotImportStatus: (target: BotImportTarget, id: string) =>
@@ -52,6 +53,11 @@ export const channelsApi = {
     ipcRenderer.invoke('agent:addChannelAgent', channelId, teamId, agentSessionId),
   agentRemoveChannelAgent: (channelId: string, teamId: string, agentSessionId: string) =>
     ipcRenderer.invoke('agent:removeChannelAgent', channelId, teamId, agentSessionId),
+  agentSetChannelRoutingMode: (
+    channelId: string,
+    teamId: string,
+    routingMode: ChannelRoutingMode,
+  ) => ipcRenderer.invoke('agent:setChannelRoutingMode', channelId, teamId, routingMode),
   agentNotifyMention: (args: {
     messageId: string
     title: string

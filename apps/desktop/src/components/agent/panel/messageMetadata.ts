@@ -89,6 +89,11 @@ export function parseMessageMetadata(value: unknown): AgentMessageMetadata | und
       : undefined
   const createdTriggers =
     m.source === 'agent.thread' ? parseCreatedTriggers(m.createdTriggers) : undefined
+  // `[]` says no Bot woke, which differs from a post that predates routing.
+  const wakeRecipients =
+    m.source === 'cerin' && Array.isArray(m.wakeRecipients)
+      ? m.wakeRecipients.filter((id): id is string => typeof id === 'string' && id !== '')
+      : undefined
 
   return {
     version: 1,
@@ -116,6 +121,7 @@ export function parseMessageMetadata(value: unknown): AgentMessageMetadata | und
     ...(mentions ? { mentions } : {}),
     ...(channelPost ? { channelPost } : {}),
     ...(createdTriggers ? { createdTriggers } : {}),
+    ...(wakeRecipients ? { wakeRecipients } : {}),
   }
 }
 

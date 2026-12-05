@@ -10,12 +10,15 @@ import {
 } from '@/lib/agent/db'
 import { listChannelAgents } from '@/lib/agent/db/channel-agents'
 import {
+  CHANNEL_ROUTING_MODES,
   addChannelAgent,
   isChannel,
   listChannelMentions,
   ownsChannelAgent,
   removeChannelAgent,
+  setChannelRoutingMode,
 } from '@/lib/agent/db/channels'
+import type { ChannelRoutingMode } from '@/lib/agent/db/channels'
 import { addConversationParticipants } from '@/lib/agent/db/participants'
 import { channelUploadPart, resolveChannelFiles } from '@/lib/agent/channel-attachments'
 import { greetFromTask } from '@/lib/agent/bot-onboarding'
@@ -194,6 +197,33 @@ channelRoutes.delete('/conversations/:sessionId/agents/:agentSessionId', async (
 
   // Nothing back: the agent's owner may not be allowed to see who else is here.
   return c.body(null, 204)
+})
+
+channelRoutes.patch('/conversations/:sessionId/routing-mode', async (c) => {
+  const userId = c.get('userId')
+  const body = await readBody(c)
+  const teamId = await requireTeam(c, body)
+  const channelId = c.req.param('sessionId')
+  const found = await getConversationBySessionId(channelId)
+  const channel = channelOrNotFound(found?.teamId === teamId ? found : null)
+
+  if (channel.userId !== userId)
+    throw new AppError(403, 'forbidden', 'Only the channel owner can change routing mode')
+
+  const routingMode = body.routingMode as ChannelRoutingMode
+
+  if (!CHANNEL_ROUTING_MODES.includes(routingMode))
+    throw new AppError(
+      400,
+      'invalid_request',
+      `routingMode must be one of: ${CHANNEL_ROUTING_MODES.join(', ')}`,
+    )
+
+  const updated = await setChannelRoutingMode(channelId, routingMode)
+
+  if (!updated) throw new AppError(404, 'not_found', 'Channel not found')
+
+  return c.json({ routingMode })
 })
 
 // A file posted here, for anyone who can read the chat.

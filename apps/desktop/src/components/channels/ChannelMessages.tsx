@@ -130,6 +130,7 @@ export function ChannelMessages({
   const owned = new Set(
     agents.filter((agent) => agent.ownerId === viewerId).map((agent) => agent.sessionId),
   )
+  const groupAgents = !botId && agents.length > 1 ? agents : undefined
   const [openedAt] = useState(Date.now)
   const [menu, setMenu] = useState<{ reply: AgentMessageReply; x: number; y: number } | null>(null)
   const { from, showEarlier } = useRecentPosts(messages, channelId)
@@ -162,6 +163,7 @@ export function ChannelMessages({
               links={links}
               onOpenSession={onOpenSession}
               answeredInInbox={endsInboxAnswer(messages, i)}
+              groupAgents={groupAgents}
               onMenu={
                 onReply &&
                 ((event) => {

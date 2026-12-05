@@ -34,6 +34,8 @@ export const channelsApi = {
     window.api.agentAddChannelAgent(channelId, teamId, agentSessionId),
   agentRemoveChannelAgent: (channelId: string, teamId: string, agentSessionId: string) =>
     window.api.agentRemoveChannelAgent(channelId, teamId, agentSessionId),
+  agentSetChannelRoutingMode: (...args: Parameters<typeof window.api.agentSetChannelRoutingMode>) =>
+    window.api.agentSetChannelRoutingMode(...args),
   agentPostChannelMessage: (
     channelId: string,
     teamId: string,
