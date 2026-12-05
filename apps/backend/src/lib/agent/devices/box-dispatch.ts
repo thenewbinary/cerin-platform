@@ -1,4 +1,4 @@
-import { logError } from '@/lib/observability'
+import { logError, logEvent } from '@/lib/observability'
 
 import {
   createFlyBox,
@@ -9,6 +9,7 @@ import {
   resumeFlyBox,
 } from './box-fly'
 import { isFlyDefaultProvider } from './box-fly-client'
+import { flyBoxPausedBy } from './box-fly-state'
 import {
   boxPausedBy,
   boxState,
@@ -82,9 +83,35 @@ export function managedBoxState(device: AgentDevice, online: boolean): Promise<B
 }
 
 export function managedBoxPausedBy(device: AgentDevice): Promise<string | undefined> {
-  if (device.box?.provider === 'fly') return Promise.resolve(undefined)
+  if (device.box?.provider === 'fly') return flyBoxPausedBy(device)
 
   return boxPausedBy(device)
+}
+
+/**
+ * A Box's tunnel closed: inspect provider state (Fly or Instabox) and log `agent.box.evicted`
+ * if the host stopped or OOM-killed it unexpectedly. Intentional idle pauses are ignored.
+ */
+export async function noteManagedBoxEviction(
+  userId: string,
+  deviceId: string,
+  getDevice: (userId: string, deviceId: string) => Promise<AgentDevice | null>,
+): Promise<void> {
+  const device = await getDevice(userId, deviceId).catch(() => null)
+  const sandboxId = device?.box?.sandboxId
+
+  if (!device || !sandboxId) return
+  const trigger = await managedBoxPausedBy(device).catch(() => undefined)
+
+  if (!trigger) return
+  logEvent('warn', 'agent.box.evicted', {
+    trigger,
+    provider: device.box?.provider ?? 'instabox',
+    machine_id: sandboxId,
+    ...(device.box?.teamId ? { team_id: device.box.teamId } : {}),
+    user_id: userId,
+    device_id: deviceId,
+  })
 }
 
 export function healManagedBox(userId: string, deviceId: string): void {

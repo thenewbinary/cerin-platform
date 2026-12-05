@@ -43,7 +43,11 @@ test('cerin-model-proxy picks up rotated CERIN_TOKEN without restarting', async 
 
         return new Response(JSON.stringify({ ok: true }), {
           status: 200,
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            'content-encoding': 'gzip',
+            'content-length': '999',
+          },
         })
       },
     })
@@ -59,7 +63,7 @@ test('cerin-model-proxy picks up rotated CERIN_TOKEN without restarting', async 
 
       assert.equal(unauth.status, 401)
 
-      // Turn 1 uses token-v1.
+      // Turn 1 uses token-v1 and strips hop-by-hop / stale content-encoding headers.
       const res1 = await fetch(`${baseUrl}/v1/chat/completions`, {
         method: 'POST',
         headers: {
@@ -72,6 +76,8 @@ test('cerin-model-proxy picks up rotated CERIN_TOKEN without restarting', async 
       })
 
       assert.equal(res1.status, 200)
+      assert.equal(res1.headers.get('content-encoding'), null)
+      assert.deepEqual(await res1.json(), { ok: true })
 
       // Rotate CERIN_TOKEN on disk while proxy and client remain alive.
       writeFileSync(path.join(credDir, 'CERIN_TOKEN'), 'token-v2-rotated\n')

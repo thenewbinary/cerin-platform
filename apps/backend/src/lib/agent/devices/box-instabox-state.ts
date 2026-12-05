@@ -84,7 +84,7 @@ export async function boxPausedBy(device: AgentDevice): Promise<string | undefin
   const box = device.box
   const sandboxId = box?.sandboxId
 
-  if (!box || !sandboxId) return undefined
+  if (!box || !sandboxId || box.provider === 'fly') return undefined
 
   return shared(pauseReads, sandboxId, async () =>
     lastPausedBy(await boxConnection(box, READ_TIMEOUT_MS), sandboxId).catch(() => undefined),

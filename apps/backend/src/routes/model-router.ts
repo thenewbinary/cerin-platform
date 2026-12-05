@@ -97,7 +97,51 @@ function buildCleanHeaders(
   return out
 }
 
+function openAiErrorType(status: number, code: string): string {
+  if (status === 402 || code === 'cerin_credits_exhausted') return 'insufficient_quota'
+  if (status === 429) return 'rate_limit_error'
+  if (status === 401 || status === 403) return 'authentication_error'
+  if (status >= 400 && status < 500) return 'invalid_request_error'
+
+  return 'api_error'
+}
+
+/** Formats proxy errors in standard OpenAI-compatible JSON so OpenCode/AI SDK surface the message cleanly. */
+function openAiErrorResponse(
+  c: Context<{ Variables: TeamAuthVariables }>,
+  error: AppError,
+): Response {
+  const status = error.status === 502 || error.status === 504 ? 503 : error.status
+
+  c.set('errorCode' as never, error.code as never)
+
+  return c.json(
+    {
+      error: {
+        message: error.message,
+        type: openAiErrorType(status, error.code),
+        param: null,
+        code: error.code,
+      },
+    },
+    status,
+  )
+}
+
 async function forwardProxyRequest(
+  c: Context<{ Variables: TeamAuthVariables }>,
+  upstreamPath: string,
+  deps: typeof defaultDeps,
+): Promise<Response> {
+  try {
+    return await executeForwardProxyRequest(c, upstreamPath, deps)
+  } catch (error) {
+    if (error instanceof AppError) return openAiErrorResponse(c, error)
+    throw error
+  }
+}
+
+async function executeForwardProxyRequest(
   c: Context<{ Variables: TeamAuthVariables }>,
   upstreamPath: string,
   deps: typeof defaultDeps,

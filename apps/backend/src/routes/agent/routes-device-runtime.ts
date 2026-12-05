@@ -8,7 +8,7 @@ import {
   listLocalRuntimeActivity,
 } from '@/lib/agent/devices/local-runtime/activity'
 import { tunnelBus } from '@/lib/agent/devices/local-runtime/bus'
-import { noteBoxEviction } from '@/lib/agent/devices/box-instabox-state'
+import { noteManagedBoxEviction } from '@/lib/agent/devices/box-dispatch'
 import { noteBoxPresence } from '@/lib/agent/devices/box-usage-history'
 import { attachRuntimeTunnel } from '@/lib/agent/devices/local-runtime/holder'
 import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
@@ -87,7 +87,7 @@ function defaultDependencies(): DeviceRuntimeRouteDependencies {
         if (online) {
           void deliverWaitingAnswersOn(onDevice(userId, deviceId))
           void wakeMissedPosts(onDevice(userId, deviceId))
-        } else void noteBoxEviction(userId, deviceId, getAgentDevice)
+        } else void noteManagedBoxEviction(userId, deviceId, getAgentDevice)
       },
       recordMetrics: recordDeviceMetricSample,
     },
