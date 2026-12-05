@@ -217,11 +217,15 @@ describe('model-router routes', () => {
 
     expect(seen.anthropicVersion).toBe('2023-06-01')
     expect(res.status).toBe(402)
-    const bodyText = await res.text()
+    const body = (await res.json()) as {
+      error: { message: string; type: string; param: null; code: string }
+    }
 
-    expect(bodyText).toContain('cerin_credits_exhausted')
-    expect(bodyText.toLowerCase()).not.toContain('openrouter')
-    expect(bodyText).not.toContain('sk-or-v1')
+    expect(body.error.code).toBe('cerin_credits_exhausted')
+    expect(body.error.type).toBe('insufficient_quota')
+    expect(body.error.param).toBeNull()
+    expect(body.error.message.toLowerCase()).not.toContain('openrouter')
+    expect(body.error.message).not.toContain('sk-or-v1')
   })
 
   test('preserves scrubbed 400 error details, sets redirect:error, and supports embeddings & image generation', async () => {

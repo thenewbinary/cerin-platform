@@ -16,12 +16,28 @@ export const FLY_BOX_SIZES: readonly BoxSize[] = [
 const DEFAULT_FLY_VCPUS = 2
 const REQUEST_TIMEOUT_MS = 20_000
 
+export type FlyMachineEvent = {
+  type?: string
+  status?: string
+  source?: string
+  timestamp?: number
+  request?: {
+    exit_event?: {
+      oom_killed?: boolean
+      requested_stop?: boolean
+      exit_code?: number
+      signal?: number
+    }
+  }
+}
+
 export type FlyMachine = {
   id: string
   state: string
   region?: string
   created_at?: string
   updated_at?: string
+  events?: FlyMachineEvent[]
   config?: {
     guest?: { cpus?: number; memory_mb?: number }
     metadata?: Record<string, string>

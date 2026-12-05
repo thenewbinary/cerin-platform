@@ -2,10 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { cleanUpArchived } from '@/lib/agent/archive-cleanup'
 import { getSessionBypass, setSessionBypass } from '@/lib/agent/auto-mode/store'
-import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
-import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/conversation-chat-route'
 import { fallBackBeforeTurn } from '@/lib/claude-code-preview/runtime-fallback'
-import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
@@ -17,7 +14,7 @@ import {
 } from './db'
 import { isChannel } from './db/channels'
 import { relatedQuestionsNote } from './db/pending-decision'
-import { prepareThread } from './thread-delegation'
+import { assertTargetCanRun, prepareThread, queueThreadMessageForBox } from './thread-delegation'
 
 import type { AgentConversation } from './db'
 import type { ThreadModelPick } from './thread-runtime'
@@ -196,53 +193,35 @@ async function updateOwnModel(actor: ThreadActor, change: TaskChange) {
   })
 }
 
-/**
- * Answered before any receipt: a target whose agent cannot run, removed, signed
- * out or offline, is the sender's error now rather than a "started" that never runs.
- */
-async function assertTargetCanRun(target: AgentConversation): Promise<void> {
-  try {
-    await resolveConversationChatRuntime(target.teamId, target, { userId: target.userId })
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    const box =
-      error instanceof AppError &&
-      error.code === 'runtime_offline' &&
-      (await wakeOfflineBox(target.runtimeId))
-
-    throw new Error(
-      box
-        ? 'The target thread runs on a Box that is resuming now. Resend in about a minute.'
-        : `The target thread cannot run: ${reason} Move it to a running agent with update_task runtimeId, then resend.`,
-      { cause: error },
-    )
-  }
-}
-
-// An idle target starts its turn in this process. A busy one queues the message,
-// which runs once that turn releases the session. Returns which happened; a
-// message that then does not run is reported to its sender by runTurn.
+// An idle target starts its turn in this process. A busy one (or one on a waking Box)
+// queues the message, which runs once the session or Box is ready.
 export async function startThreadTurn(data: ThreadTurn) {
   const { source, target: delivered } = await authorizeThreadDelivery(data)
   // A thread's turn acts as its owner.
   const target = await fallBackBeforeTurn(delivered, delivered.userId)
-
-  await assertTargetCanRun(target)
-  // Lazy so importing the tools does not pull in the route graph.
-  const { startConversationTurn } = await import('./conversation-turn')
+  const targetState = await assertTargetCanRun(target)
   const prompt = data.prompt + relatedQuestionsNote(target, data.sessionId, 'sub-agent thread')
-  const { status, run } = await startConversationTurn(data, target, prompt, 'agent.thread', {
-    version: 1,
+  const metadata = {
+    version: 1 as const,
     sender: {
-      type: 'agent',
+      type: 'agent' as const,
       id: data.sessionId,
       displayName: source.title || 'Cerin agent',
       ...(source.agentRuntime ? { agentRuntime: source.agentRuntime } : {}),
     },
-    source: 'agent.thread',
+    source: 'agent.thread' as const,
     sourceSessionId: data.sessionId,
     sentAt: new Date().toISOString(),
-  })
+  }
+
+  if (targetState === 'waking_box') {
+    await queueThreadMessageForBox(target, data.messageId, prompt, metadata)
+
+    return { status: 'queued' as const, run: Promise.resolve(undefined), target }
+  }
+  // Lazy so importing the tools does not pull in the route graph.
+  const { startConversationTurn } = await import('./conversation-turn')
+  const { status, run } = await startConversationTurn(data, target, prompt, 'agent.thread', metadata)
 
   run.catch((error: unknown) => {
     logError('agent.thread.turn_failed', error, {

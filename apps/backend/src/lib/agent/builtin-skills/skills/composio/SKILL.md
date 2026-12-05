@@ -42,5 +42,6 @@ If the user has multiple accounts connected for the same service, set `COMPOSIO_
 ## Rules
 
 1. Always check connected Composio connectors listed in your credentials or `list_credentials` before claiming a service (such as Mercury, QuickBooks, Stripe, etc.) is not connected.
-2. Never call `personal-credentials/composio:*/token` — Composio connectors have no raw token.
-3. Never print tokens or raw credential headers.
+2. For list/transaction tools (e.g. `MERCURY_MCP_LIST_TRANSACTIONS`), inspect input parameters with `tools.sh` first, pass date-range / `limit` filters (avoid empty `{}`), and redirect or pipe large JSON responses to `python3`/`jq` rather than dumping raw pages to stdout where shell output truncates.
+3. Never call `personal-credentials/composio:*/token` — Composio connectors have no raw token.
+4. Never print tokens or raw credential headers.

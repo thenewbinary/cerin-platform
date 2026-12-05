@@ -331,7 +331,14 @@ export function createCerinModelProxy({
       for (const [name, value] of upstream.headers.entries()) {
         const lower = name.toLowerCase()
 
-        if (lower === 'transfer-encoding' || lower === 'connection') continue
+        if (
+          lower === 'transfer-encoding' ||
+          lower === 'connection' ||
+          lower === 'content-encoding' ||
+          lower === 'content-length'
+        ) {
+          continue
+        }
         outHeaders[name] = value
       }
       res.writeHead(upstream.status, outHeaders)

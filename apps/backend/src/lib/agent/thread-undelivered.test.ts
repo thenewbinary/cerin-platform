@@ -180,12 +180,20 @@ for (const [name, error] of [
   })
 }
 
-test('an offline Box is woken and the sender told to resend shortly', async () => {
+test('an offline Box is woken and the thread message is auto-queued for delivery on reconnect', async () => {
   runtimeError = new AppError(409, 'runtime_offline', 'The computer running this agent is offline.')
   boxResuming = true
 
-  await expect(startThreadTurn(data)).rejects.toThrow('Box that is resuming')
+  const res = await startThreadTurn(data)
+
+  expect(res.status).toBe('queued')
   expect(claims).toBe(0)
+  expect(runs).toHaveLength(0)
+  const queued = await listPendingUserMessages('owner', 'target')
+
+  expect(queued).toHaveLength(1)
+  expect(queued[0]?.id).toBe('delivery')
+  expect(queued[0]?.offlineSince).toBeString()
 })
 
 test('a started turn that hits a usage limit reports incomplete execution once', async () => {

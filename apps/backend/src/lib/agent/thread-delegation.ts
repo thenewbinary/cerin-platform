@@ -1,14 +1,26 @@
 import { createHash, randomUUID } from 'node:crypto'
 
+import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
+import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/conversation-chat-route'
+import { AppError } from '@/lib/errors'
+
 import { getSessionBypass, initializeSessionBypass } from './auto-mode/store'
 import {
   agentConversations,
+  agentMessages,
   getConversationBySessionId,
   setConversationArchived,
   upsertConversationShell,
 } from './db'
+import {
+  buildPendingUserMessage,
+  enqueuePendingUserMessage,
+  hasPendingUserMessage,
+} from './pending-messages'
+import { retryQueuedTurn } from './session-released'
 
 import type { AgentConversation } from './db'
+import type { MessageMetadata } from './message-metadata'
 import type { ThreadActor } from './thread-bridge'
 import type { ThreadModelPick } from './thread-runtime'
 
@@ -128,4 +140,60 @@ export async function prepareThread(
     )
 
   return { threadId, messageId }
+}
+
+/** Checks that a target thread's runtime can run, waking a paused Cloud Box if needed. */
+export async function assertTargetCanRun(
+  target: AgentConversation,
+): Promise<'ready' | 'waking_box'> {
+  try {
+    await resolveConversationChatRuntime(target.teamId, target, { userId: target.userId })
+
+    return 'ready'
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+
+    if (
+      error instanceof AppError &&
+      error.code === 'runtime_offline' &&
+      (await wakeOfflineBox(target.runtimeId))
+    ) {
+      return 'waking_box'
+    }
+    throw new Error(
+      `The target thread cannot run: ${reason} Move it to a running agent with update_task runtimeId, then resend.`,
+      { cause: error },
+    )
+  }
+}
+
+/** Queues a thread message while its target's Cloud Box wakes up so it runs automatically on reconnect. */
+export async function queueThreadMessageForBox(
+  target: AgentConversation,
+  messageId: string,
+  renderedText: string,
+  metadata: MessageMetadata,
+): Promise<void> {
+  if (await hasPendingUserMessage(target.userId, target.sessionId, messageId)) return
+  const already = await agentMessages().findOne(
+    { sessionId: target.sessionId, userId: target.userId, messageId },
+    { projection: { _id: 1 } },
+  )
+
+  if (already) return
+  const ok = await enqueuePendingUserMessage(target.userId, target.sessionId, {
+    ...buildPendingUserMessage({
+      renderedText,
+      metadata,
+      source: 'agent.thread',
+      actorUserId: target.userId,
+    }),
+    id: messageId,
+    offlineSince: new Date().toISOString(),
+  })
+
+  if (!ok) {
+    throw new AppError(429, 'conversation_queue_unavailable', 'Thread message could not be queued.')
+  }
+  retryQueuedTurn(target.userId, target.sessionId)
 }
