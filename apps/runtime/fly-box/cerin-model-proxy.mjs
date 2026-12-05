@@ -162,13 +162,24 @@ export function writeCerinOpenCodeConfig({ file, proxyUrl, proxySecret }) {
     },
   }
 
+  const existingDisabled = Array.isArray(current.disabled_providers)
+    ? current.disabled_providers.filter((item) => typeof item === 'string' && item.trim())
+    : []
+  const disabledProviders = Array.from(new Set([...existingDisabled, 'opencode']))
+  const keepModel =
+    typeof current.model === 'string' &&
+    current.model.trim() &&
+    !current.model.trim().startsWith('opencode/')
+  const keepSmallModel =
+    typeof current.small_model === 'string' &&
+    current.small_model.trim() &&
+    !current.small_model.trim().startsWith('opencode/')
+
   const next = {
     ...current,
-    model: typeof current.model === 'string' && current.model.trim() ? current.model : 'cerin/auto',
-    small_model:
-      typeof current.small_model === 'string' && current.small_model.trim()
-        ? current.small_model
-        : 'cerin/fast',
+    model: keepModel ? current.model : 'cerin/auto',
+    small_model: keepSmallModel ? current.small_model : 'cerin/fast',
+    disabled_providers: disabledProviders,
     provider: providers,
   }
 

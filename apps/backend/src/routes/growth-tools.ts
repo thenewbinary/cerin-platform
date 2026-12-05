@@ -2,26 +2,26 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 
 import { config } from '@/config'
+import {
+  EXTERNAL_UNIT_UPSTREAM_USD,
+  readTeamExternalUsageSummary,
+  resolveTregUpstreamCostUsd,
+} from '@/lib/billing/external-usage'
 import { AppError } from '@/lib/errors'
+import { meteredUpstreamJson } from '@/lib/growth-tools/metered-fetch'
 import {
   assertPhonicCallBodyAllowed,
   defaultPhonicScopeStore,
   extractPhonicResourceId,
   forwardScopedPhonicProxy,
 } from '@/lib/growth-tools/phonic-scope'
-import {
-  forwardRailProxy,
-  mapProxyErrorStatus,
-  parseUpstreamJson,
-  PROXY_METHODS,
-  REQUEST_TIMEOUT_MS,
-  upstreamErrorSummary,
-} from '@/lib/growth-tools/proxy'
+import { forwardRailProxy, PROXY_METHODS } from '@/lib/growth-tools/proxy'
 import { readTeamCreditBalance } from '@/lib/model-router/team-credits'
 import { zv } from '@/lib/validate'
 import { teamBusinessContext } from '@/models/business-context'
 
 import type { GrowthToolsConfig } from '@/config/growth-tools'
+import type { ExternalUsageDeps } from '@/lib/billing/external-usage'
 import type { PhonicScopeStore } from '@/lib/growth-tools/phonic-scope'
 import type { TeamCreditBalance } from '@/lib/model-router/team-credits'
 import type { TeamAuthVariables } from '@/middleware/auth'
@@ -47,6 +47,7 @@ export type GrowthToolsDeps = {
   ) => Promise<{ companyName?: string; websiteUrl?: string } | null>
   cloudProvider?: () => 'fly' | 'instabox' | 'none'
   phonicScope?: PhonicScopeStore
+  usageDeps?: ExternalUsageDeps
 }
 
 function detectCloudProvider(): 'fly' | 'instabox' | 'none' {
@@ -112,53 +113,45 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
     })
   })
 
+  /** Per-provider external API usage summary (Treg, Phonic, ScrapeCreators, OpenCommerce, Composio, STT). */
+  routes.get('/usage', async (c) => {
+    const rawDays = Number(c.req.query('days') ?? '30')
+    const days = Number.isFinite(rawDays) && rawDays >= 1 ? rawDays : 30
+
+    return c.json(await readTeamExternalUsageSummary(c.get('teamId'), days, deps.usageDeps))
+  })
+
   /** Server-side social intelligence proxy (ScrapeCreators) with path allow-listing. */
   routes.get('/social-intel', async (c) => {
     const cfg = deps.growthConfig().scrapeCreators
 
     if (!cfg) {
-      throw new AppError(
-        503,
-        'social_intel_unavailable',
-        'Social intelligence is not configured on this server.',
-      )
+      throw new AppError(503, 'social_intel_unavailable', 'Social intelligence is not configured on this server.')
     }
-
     const endpointPath = c.req.query('path') ?? ''
 
     if (!SAFE_SOCIAL_PATH.test(endpointPath) || endpointPath.includes('..')) {
       throw new AppError(400, 'invalid_path', 'Provide a valid versioned social-intel path.')
     }
-
     const upstreamUrl = new URL(`${cfg.apiUrl}${endpointPath}`)
-    const incomingUrl = new URL(c.req.url)
 
-    for (const [key, value] of incomingUrl.searchParams.entries()) {
+    for (const [key, value] of new URL(c.req.url).searchParams.entries()) {
       if (key !== 'path') upstreamUrl.searchParams.append(key, value)
     }
-
-    let response: Response
-
-    try {
-      response = await deps.fetchFn(upstreamUrl.toString(), {
-        method: 'GET',
-        headers: { 'x-api-key': cfg.apiKey, accept: 'application/json' },
-        redirect: 'error',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      })
-    } catch {
-      throw new AppError(502, 'social_intel_failed', 'Social intelligence upstream timed out.')
-    }
-
-    const payload = await parseUpstreamJson(response)
-
-    if (!response.ok) {
-      throw new AppError(
-        mapProxyErrorStatus(response.status),
-        'social_intel_failed',
-        `Social intelligence request failed (HTTP ${String(response.status)})${upstreamErrorSummary(payload)}`,
-      )
-    }
+    const payload = await meteredUpstreamJson({
+      teamId: c.get('teamId'),
+      userId: c.get('userId'),
+      provider: 'scrape_creators',
+      operation: `GET ${endpointPath}`,
+      upstreamCostUsd: EXTERNAL_UNIT_UPSTREAM_USD.scrapeCreators,
+      errorCode: 'social_intel_failed',
+      timeoutMessage: 'Social intelligence upstream timed out.',
+      failPrefix: 'Social intelligence request failed',
+      url: upstreamUrl.toString(),
+      init: { method: 'GET', headers: { 'x-api-key': cfg.apiKey, accept: 'application/json' } },
+      fetchFn: deps.fetchFn,
+      usageDeps: deps.usageDeps,
+    })
 
     return c.json(payload)
   })
@@ -172,6 +165,11 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       authMode: 'api-key',
       cfg: deps.growthConfig().scrapeCreators,
       fetchFn: deps.fetchFn,
+      metering: {
+        provider: 'scrape_creators',
+        estimateUpstreamUsd: () => EXTERNAL_UNIT_UPSTREAM_USD.scrapeCreators,
+        usageDeps: deps.usageDeps,
+      },
     }),
   )
 
@@ -184,6 +182,14 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       authMode: 'treg',
       cfg: deps.growthConfig().treg,
       fetchFn: deps.fetchFn,
+      metering: {
+        provider: 'treg',
+        estimateUpstreamUsd: (subpath, method) => resolveTregUpstreamCostUsd(subpath, method),
+        resolveUpstreamUsd: (subpath, method, res) =>
+          resolveTregUpstreamCostUsd(subpath, method, res.headers),
+        extractCallId: (res) => res.headers.get('x-treg-call-id'),
+        usageDeps: deps.usageDeps,
+      },
     }),
   )
 
@@ -195,6 +201,11 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       prefix: '/opencommerce/',
       cfg: deps.growthConfig().openCommerce,
       fetchFn: deps.fetchFn,
+      metering: {
+        provider: 'open_commerce',
+        estimateUpstreamUsd: () => EXTERNAL_UNIT_UPSTREAM_USD.openCommerce,
+        usageDeps: deps.usageDeps,
+      },
     }),
   )
 
@@ -204,6 +215,7 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       cfg: deps.growthConfig().phonic,
       fetchFn: deps.fetchFn,
       scope: deps.phonicScope,
+      usageDeps: deps.usageDeps,
     }),
   )
 
@@ -212,13 +224,8 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
     const cfg = deps.growthConfig().phonic
 
     if (!cfg) {
-      throw new AppError(
-        503,
-        'phonic_voice_unavailable',
-        'Outbound voice calling is not configured on this server.',
-      )
+      throw new AppError(503, 'phonic_voice_unavailable', 'Outbound voice calling is not configured on this server.')
     }
-
     const body = c.req.valid('json')
 
     await assertPhonicCallBodyAllowed(
@@ -226,37 +233,31 @@ export function createGrowthToolsRoutes(overrides: GrowthToolsDeps = {}) {
       { ...(body.config ? { config: body.config } : {}) },
       deps.phonicScope,
     )
-    let response: Response
-
-    try {
-      response = await deps.fetchFn(`${cfg.apiUrl}/v1/conversations/outbound_call`, {
+    const payload = await meteredUpstreamJson({
+      teamId: c.get('teamId'),
+      userId: c.get('userId'),
+      provider: 'phonic',
+      operation: body.dryRun
+        ? 'POST /v1/conversations/outbound_call (dryRun)'
+        : 'POST /v1/conversations/outbound_call',
+      upstreamCostUsd: body.dryRun ? 0 : EXTERNAL_UNIT_UPSTREAM_USD.phonicCall,
+      errorCode: 'phonic_voice_failed',
+      timeoutMessage: 'Outbound voice call service timed out.',
+      failPrefix: 'Outbound voice call failed',
+      url: `${cfg.apiUrl}/v1/conversations/outbound_call`,
+      init: {
         method: 'POST',
-        headers: {
-          authorization: `Bearer ${cfg.apiKey}`,
-          'content-type': 'application/json',
-        },
-        redirect: 'error',
+        headers: { authorization: `Bearer ${cfg.apiKey}`, 'content-type': 'application/json' },
         body: JSON.stringify({
           to_phone_number: body.toPhoneNumber,
           ...(body.config ? { config: body.config } : {}),
           dry_run: body.dryRun ?? false,
         }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      })
-    } catch {
-      throw new AppError(502, 'phonic_voice_failed', 'Outbound voice call service timed out.')
-    }
-
-    const payload = await parseUpstreamJson(response)
-
-    if (!response.ok) {
-      throw new AppError(
-        mapProxyErrorStatus(response.status),
-        'phonic_voice_failed',
-        `Outbound voice call failed (HTTP ${String(response.status)})${upstreamErrorSummary(payload)}`,
-      )
-    }
-
+      },
+      fetchFn: deps.fetchFn,
+      usageDeps: deps.usageDeps,
+      extractCallId: (p) => extractPhonicResourceId(p) ?? null,
+    })
     const externalId = extractPhonicResourceId(payload)
 
     if (externalId) await deps.phonicScope.record(c.get('teamId'), 'conversation', externalId)

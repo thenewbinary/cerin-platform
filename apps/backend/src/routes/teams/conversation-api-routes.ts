@@ -68,7 +68,9 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/members(?:\/[^/]+)?$/u },
   { method: 'GET', path: /^\/personal-credentials\/[^/]+\/token$/u },
   { method: 'GET', path: /^\/composio\/tools$/u },
+  { method: 'GET', path: /^\/composio\/downloads\/[A-Za-z0-9_-]{16,128}$/u },
   { method: 'POST', path: /^\/composio\/execute$/u },
+  { method: 'GET', path: /^\/connectors\/catalog$/u },
   { method: 'GET', path: /^\/agent-changes$/u },
   { method: 'GET', path: /^\/boards(?:\/[^/]+(?:\/items(?:\/[^/]+)?)?)?$/u },
   { method: 'POST', path: /^\/boards(?:\/[^/]+\/items)?$/u },
@@ -111,8 +113,8 @@ const CANONICAL_ROUTES: { method: string; path: RegExp }[] = [
   { method: 'PATCH', path: /^\/business-context$/u },
   { method: 'POST', path: /^\/business-context\/extract$/u },
   { method: 'POST', path: /^\/business-context\/bootstrap$/u },
-  // Growth tools proxy: overview, social-intel, Phonic voice, Treg, and Opencommerce rails.
-  { method: 'GET', path: /^\/growth-tools\/(?:status|overview|social-intel)$/u },
+  // Growth tools proxy: overview, usage summary, social-intel, Phonic voice, Treg, and Opencommerce rails.
+  { method: 'GET', path: /^\/growth-tools\/(?:status|overview|usage|social-intel)$/u },
   { method: 'POST', path: /^\/growth-tools\/voice\/outbound-call$/u },
   { method: '*', path: /^\/growth-tools\/(?:social-intel|treg|opencommerce|phonic)\//u },
   // Social Publishing Engine: Bots read, draft, update copy/metrics, clean up unapproved drafts,

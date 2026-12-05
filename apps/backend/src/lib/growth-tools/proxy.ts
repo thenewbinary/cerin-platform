@@ -1,6 +1,11 @@
+import {
+  beginExternalUsageAttempt,
+  settleExternalUsageAttempt,
+} from '@/lib/billing/external-usage'
 import { AppError } from '@/lib/errors'
 import { logEvent } from '@/lib/observability'
 
+import type { ExternalUsageDeps, ExternalUsageProvider } from '@/lib/billing/external-usage'
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { Context } from 'hono'
 
@@ -147,6 +152,14 @@ function buildProxyAuthHeaders(authMode: ProxyAuthMode, apiKey: string): Record<
   return { authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey }
 }
 
+export type RailProxyMetering = {
+  provider: ExternalUsageProvider
+  estimateUpstreamUsd: (subpath: string, method: string) => number
+  resolveUpstreamUsd?: (subpath: string, method: string, response: Response) => number
+  extractCallId?: (response: Response) => string | null
+  usageDeps?: ExternalUsageDeps
+}
+
 export async function forwardRailProxy(
   c: Context<{ Variables: TeamAuthVariables }>,
   opts: {
@@ -156,6 +169,7 @@ export async function forwardRailProxy(
     authMode?: ProxyAuthMode
     cfg: { apiKey: string; apiUrl: string } | null
     fetchFn: typeof fetch
+    metering?: RailProxyMetering
   },
 ) {
   if (!opts.cfg) {
@@ -168,6 +182,7 @@ export async function forwardRailProxy(
 
   const targetUrl = resolveProxyUrl(opts.cfg.apiUrl, c.req.url, opts.prefix)
   const method = c.req.method.toUpperCase()
+  const subpath = new URL(targetUrl).pathname
   const headers: Record<string, string> = {
     ...buildProxyAuthHeaders(opts.authMode ?? 'both', opts.cfg.apiKey),
     accept: c.req.header('accept') ?? 'application/json',
@@ -183,6 +198,20 @@ export async function forwardRailProxy(
     }
   }
 
+  const teamId = c.get('teamId')
+  const attempt = opts.metering
+    ? await beginExternalUsageAttempt(
+        {
+          teamId,
+          userId: c.get('userId'),
+          provider: opts.metering.provider,
+          operation: `${method} ${subpath}`,
+          estimatedUpstreamCostUsd: opts.metering.estimateUpstreamUsd(subpath, method),
+        },
+        opts.metering.usageDeps,
+      )
+    : null
+
   let response: Response
 
   try {
@@ -194,6 +223,18 @@ export async function forwardRailProxy(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   } catch (err) {
+    if (opts.metering && attempt) {
+      await settleExternalUsageAttempt(
+        {
+          attemptId: attempt.attemptId,
+          teamId,
+          succeeded: false,
+          upstreamCostUsd: 0,
+          startedAtMs: attempt.startedAtMs,
+        },
+        opts.metering.usageDeps,
+      )
+    }
     logEvent('warn', 'growth_tools.proxy.upstream_error', {
       rail: opts.errorPrefix,
       method,
@@ -208,12 +249,45 @@ export async function forwardRailProxy(
   }
 
   if (!response.ok) {
+    if (opts.metering && attempt) {
+      await settleExternalUsageAttempt(
+        {
+          attemptId: attempt.attemptId,
+          teamId,
+          succeeded: false,
+          upstreamCostUsd: 0,
+          httpStatus: response.status,
+          externalCallId: opts.metering.extractCallId?.(response) ?? null,
+          startedAtMs: attempt.startedAtMs,
+        },
+        opts.metering.usageDeps,
+      )
+    }
     const payload = await parseUpstreamJson(response)
 
     throw new AppError(
       mapProxyErrorStatus(response.status),
       `${opts.errorPrefix}_failed`,
       `${opts.railName} request failed (HTTP ${String(response.status)})${upstreamErrorSummary(payload)}`,
+    )
+  }
+
+  if (opts.metering && attempt) {
+    const upstreamCostUsd = opts.metering.resolveUpstreamUsd
+      ? opts.metering.resolveUpstreamUsd(subpath, method, response)
+      : opts.metering.estimateUpstreamUsd(subpath, method)
+
+    await settleExternalUsageAttempt(
+      {
+        attemptId: attempt.attemptId,
+        teamId,
+        succeeded: true,
+        upstreamCostUsd,
+        httpStatus: response.status,
+        externalCallId: opts.metering.extractCallId?.(response) ?? null,
+        startedAtMs: attempt.startedAtMs,
+      },
+      opts.metering.usageDeps,
     )
   }
 

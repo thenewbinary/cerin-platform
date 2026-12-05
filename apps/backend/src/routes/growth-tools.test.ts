@@ -9,10 +9,38 @@ import { createGrowthToolsRoutes } from './growth-tools'
 
 import type { GrowthToolsDeps } from './growth-tools'
 import type { GrowthToolsConfig } from '@/config/growth-tools'
+import type { ExternalUsageDeps, ExternalUsageRecord } from '@/lib/billing/external-usage'
 import type { PhonicScopeStore } from '@/lib/growth-tools/phonic-scope'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 type FetchInput = Parameters<typeof fetch>[0]
+
+function makeMemoryUsageDeps(): { rows: Map<string, ExternalUsageRecord>; deps: ExternalUsageDeps } {
+  const rows = new Map<string, ExternalUsageRecord>()
+  const deps: ExternalUsageDeps = {
+    collection: () => ({
+      insertOne: async (doc) => {
+        rows.set(doc._id, { ...doc })
+      },
+      findOneAndUpdate: async (filter, update) => {
+        const cur = rows.get(filter._id)
+
+        if (!cur || cur.status !== filter.status) return null
+        const next = { ...cur, ...update.$set }
+
+        rows.set(filter._id, next)
+
+        return next
+      },
+      aggregate: () => ({ toArray: async () => [] }),
+    }),
+    assertCredits: async () => undefined,
+    debitCredits: async () => true,
+    upstreamRatio: () => 0.74,
+  }
+
+  return { rows, deps }
+}
 
 function makeMemoryPhonicScope(): PhonicScopeStore {
   const keys = new Set<string>()
@@ -61,7 +89,14 @@ function buildApp(deps: GrowthToolsDeps = {}, teamId = 'team-1') {
     c.set('teamRole', 'EDITOR')
     await next()
   })
-  app.route('/', createGrowthToolsRoutes({ phonicScope: makeMemoryPhonicScope(), ...deps }))
+  app.route(
+    '/',
+    createGrowthToolsRoutes({
+      phonicScope: makeMemoryPhonicScope(),
+      usageDeps: makeMemoryUsageDeps().deps,
+      ...deps,
+    }),
+  )
 
   return app
 }
@@ -459,6 +494,11 @@ describe('growth-tools routes', () => {
       'canonical',
     )
     expect(conversationTeamApiRoute('POST', '/growth-tools/treg/v1/seo/audit')).toBe('canonical')
+    expect(conversationTeamApiRoute('GET', '/growth-tools/usage')).toBe('canonical')
+    expect(conversationTeamApiRoute('GET', '/connectors/catalog')).toBe('canonical')
+    expect(
+      conversationTeamApiRoute('GET', '/composio/downloads/abcdef1234567890_handle'),
+    ).toBe('canonical')
     expect(conversationTeamApiRoute('DELETE', '/growth-tools/opencommerce/v1/carts/c1')).toBe(
       'canonical',
     )

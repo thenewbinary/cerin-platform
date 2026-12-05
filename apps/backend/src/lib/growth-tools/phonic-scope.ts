@@ -1,7 +1,9 @@
+import { EXTERNAL_UNIT_UPSTREAM_USD } from '@/lib/billing/external-usage'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { forwardRailProxy, resolveProxyUrl } from '@/lib/growth-tools/proxy'
 
+import type { ExternalUsageDeps } from '@/lib/billing/external-usage'
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { Context } from 'hono'
 import type { Collection } from 'mongodb'
@@ -232,14 +234,11 @@ export async function forwardScopedPhonicProxy(
     cfg: { apiKey: string; apiUrl: string } | null
     fetchFn: typeof fetch
     scope: PhonicScopeStore
+    usageDeps?: ExternalUsageDeps
   },
 ): Promise<Response> {
   if (!opts.cfg) {
-    throw new AppError(
-      503,
-      'phonic_voice_unavailable',
-      'Phonic voice is not configured on this server.',
-    )
+    throw new AppError(503, 'phonic_voice_unavailable', 'Phonic voice is not configured on this server.')
   }
 
   const resolvedUrl = resolveProxyUrl(opts.cfg.apiUrl, c.req.url, '/phonic/')
@@ -272,6 +271,7 @@ export async function forwardScopedPhonicProxy(
     }
   }
 
+  const isBillable = action.type === 'create' && action.kind === 'conversation'
   const res = await forwardRailProxy(c, {
     railName: 'Phonic voice',
     errorPrefix: 'phonic_voice',
@@ -279,6 +279,11 @@ export async function forwardScopedPhonicProxy(
     authMode: 'bearer',
     cfg: opts.cfg,
     fetchFn: opts.fetchFn,
+    metering: {
+      provider: 'phonic',
+      estimateUpstreamUsd: () => (isBillable ? EXTERNAL_UNIT_UPSTREAM_USD.phonicCall : 0),
+      usageDeps: opts.usageDeps,
+    },
   })
 
   if (ownedListIds) {
