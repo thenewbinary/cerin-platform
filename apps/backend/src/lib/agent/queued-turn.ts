@@ -113,7 +113,8 @@ async function waitForBox(
       error,
     )
   }
-  retryQueuedTurn(userId, sessionId)
+  // Keep wake polling snappy (<= 4s) so turns launch immediately when the Box reconnects.
+  retryQueuedTurn(userId, sessionId, 4_000)
 
   return true
 }

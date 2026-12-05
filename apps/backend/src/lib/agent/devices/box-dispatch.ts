@@ -20,13 +20,19 @@ import {
   resumeBox,
 } from './box-instabox'
 import { AGENT_COMMAND } from './box-instabox-client'
+import { tunnelBus } from './local-runtime/bus'
+import { runtimePresenceStore } from './local-runtime/presence'
+import { holderChannel } from './local-runtime/protocol'
 import { getAgentDevice } from './store'
 
 import type { BoxProvider } from './box-instabox'
 import type { BoxState } from './box-instabox-state'
+import type { HolderMessage } from './local-runtime/protocol'
 import type { AgentDevice } from './store'
 
+const HEAL_COOLDOWN_MS = 15_000
 const lastHeal = new Map<string, number>()
+const inFlightHeals = new Set<string>()
 
 /** Which provider handles new deployment-hosted Boxes (team-bound instabox accounts stay on instabox). */
 export function defaultBoxProvider(): 'fly' | 'instabox' {
@@ -48,12 +54,38 @@ export const createManagedBox: BoxProvider['create'] = (userId, teamId, label, o
   return createBox(userId, teamId, label, options)
 }
 
+async function dropPausedBoxTunnel(userId: string, deviceId: string): Promise<void> {
+  const current = await runtimePresenceStore()
+    .get(userId, deviceId)
+    .catch(() => null)
+
+  if (!current) return
+  await runtimePresenceStore()
+    .clear(userId, deviceId, current.conn)
+    .catch(() => {})
+  await tunnelBus()
+    .publish(
+      holderChannel(userId, deviceId),
+      JSON.stringify({
+        t: 'supersede',
+        conn: 'box-paused',
+        previous: current.conn,
+      } satisfies HolderMessage),
+    )
+    .catch(() => {})
+}
+
 export async function pauseManagedBox(userId: string, deviceId: string): Promise<AgentDevice> {
+  lastHeal.delete(deviceId)
   const device = await getAgentDevice(userId, deviceId)
+  const paused =
+    device?.box?.provider === 'fly'
+      ? await pauseFlyBox(userId, deviceId)
+      : await pauseBox(userId, deviceId)
 
-  if (device?.box?.provider === 'fly') return pauseFlyBox(userId, deviceId)
+  await dropPausedBoxTunnel(userId, deviceId)
 
-  return pauseBox(userId, deviceId)
+  return paused
 }
 
 export async function resumeManagedBox(
@@ -117,9 +149,16 @@ export async function noteManagedBoxEviction(
 export function healManagedBox(userId: string, deviceId: string): void {
   const now = Date.now()
 
-  if (now - (lastHeal.get(deviceId) ?? 0) < 60_000) return
+  if (inFlightHeals.has(deviceId) || now - (lastHeal.get(deviceId) ?? 0) < HEAL_COOLDOWN_MS) return
+  inFlightHeals.add(deviceId)
   lastHeal.set(deviceId, now)
-  void resumeManagedBox(userId, deviceId).catch((error: unknown) => {
-    logError('agent.box.heal_failed', error, { user_id: userId, device_id: deviceId })
-  })
+  void resumeManagedBox(userId, deviceId)
+    .catch((error: unknown) => {
+      // Never lock out retries for a full window when a transient Fly transition fails.
+      lastHeal.delete(deviceId)
+      logError('agent.box.heal_failed', error, { user_id: userId, device_id: deviceId })
+    })
+    .finally(() => {
+      inFlightHeals.delete(deviceId)
+    })
 }

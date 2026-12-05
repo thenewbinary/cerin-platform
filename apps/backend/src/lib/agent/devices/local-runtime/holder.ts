@@ -16,7 +16,7 @@ import type { HolderMessage, LocalRuntimeStatus } from './protocol'
 export type { RuntimeTunnel, TunnelConnection, TunnelHolderDeps } from './holder-types'
 export { closeTunnelsForRestart, connectedComputerCount } from './held-tunnels'
 
-const DEFAULT_IDLE_TIMEOUT_MS = 15_000
+const DEFAULT_IDLE_TIMEOUT_MS = 35_000
 const DEFAULT_CHANNEL_TIMEOUT_MS = 60_000
 
 export const TUNNEL_CLOSE_SUPERSEDED = 4000
