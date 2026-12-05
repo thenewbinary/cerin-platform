@@ -333,6 +333,41 @@ describe('posting to a channel', () => {
   })
 })
 
+describe('PATCH /conversations/:sessionId/routing-mode', () => {
+  test('owner updates routingMode on a channel; non-owners, invalid modes, and non-channels are rejected', async () => {
+    const channelId = await createChannel()
+
+    await seedAgent('agent-a', OWNER)
+
+    const ok = await send('PATCH', `/conversations/${channelId}/routing-mode`, {
+      routingMode: 'all',
+    })
+
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ routingMode: 'all' })
+    expect((await agentConversations().findOne({ sessionId: channelId }))?.routingMode).toBe('all')
+
+    const bad = await send('PATCH', `/conversations/${channelId}/routing-mode`, {
+      routingMode: 'chaos',
+    })
+
+    expect(bad.status).toBe(400)
+
+    const nonChannel = await send('PATCH', '/conversations/agent-a/routing-mode', {
+      routingMode: 'mentions',
+    })
+
+    expect(nonChannel.status).toBe(404)
+
+    viewer = TEAMMATE
+    const forbidden = await send('PATCH', `/conversations/${channelId}/routing-mode`, {
+      routingMode: 'mentions',
+    })
+
+    expect(forbidden.status).toBe(403)
+  })
+})
+
 describe('a channel never runs a turn', () => {
   test('send_message_to_thread refuses a channel target', async () => {
     const channelId = await createChannel()

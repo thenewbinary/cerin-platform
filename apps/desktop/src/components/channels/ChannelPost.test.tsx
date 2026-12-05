@@ -214,3 +214,77 @@ test("an agent's post renders its openui-lang block as a visual; a person's keep
     assert.match(markup, /root = Visual\(&quot;Synthetic&quot;/)
   }
 })
+
+const scout = { sessionId: 'bot-1', title: 'Scout', ownerId: 'u1' }
+const scribe = { sessionId: 'bot-2', title: 'Scribe', ownerId: 'u1' }
+const routed = (
+  wakeRecipients: string[] | undefined,
+  groupAgents: (typeof scout)[] | undefined,
+  viewerId = 'u1',
+) =>
+  renderToStaticMarkup(
+    <ChannelMessage
+      message={
+        {
+          id: 'm4',
+          role: 'user',
+          parts: [{ type: 'text', text: 'Ship it' }],
+          createdAt: '2026-12-05T09:00:00Z',
+          metadata: {
+            version: 1,
+            sender: { type: 'user', id: 'u1', displayName: 'Mei' },
+            source: 'cerin',
+            sentAt: '2026-12-05T09:00:00Z',
+            ...(wakeRecipients ? { wakeRecipients } : {}),
+          },
+        } as unknown as AgentPersistedMessage
+      }
+      at={0}
+      first
+      fresh={false}
+      ownAgent={false}
+      viewerId={viewerId}
+      teamId="t"
+      links={{ channelId: 'c', renderLink: (_, children) => children }}
+      onOpenSession={() => {}}
+      groupAgents={groupAgents}
+    />,
+  )
+const wokeLine = (markup: string) =>
+  markup.match(/data-wake-recipients="[^"]*">(?:<svg.*?<\/svg>)?([^<]*)</)?.[1]
+
+test("a person's post in a group chat says which Bots it woke", () => {
+  const third = { sessionId: 'bot-3', title: 'Critic', ownerId: 'u1' }
+
+  assert.equal(wokeLine(routed([], [scout, scribe])), 'No bots woken')
+  assert.equal(wokeLine(routed(['bot-2', 'bot-1'], [scout, scribe])), 'Routed to all bots')
+  assert.equal(wokeLine(routed(['bot-1'], [scout, scribe, third])), 'Routed to Scout')
+  assert.equal(
+    wokeLine(routed(['bot-1', 'bot-3'], [scout, scribe, third], 'someone-else')),
+    'Routed to Scout and Critic',
+  )
+  // A Bot since removed goes unnamed; with none left to name, the line stays away.
+  assert.equal(wokeLine(routed(['bot-1', 'gone'], [scout, scribe])), 'Routed to Scout')
+  assert.doesNotMatch(routed(['gone'], [scout, scribe]), /data-wake-recipients/)
+})
+
+test('a 1:1 Bot chat, a post before routing, and a Bot’s own post say nothing of waking', () => {
+  assert.doesNotMatch(routed(['bot-1'], undefined), /data-wake-recipients/)
+  assert.doesNotMatch(routed(undefined, [scout, scribe]), /data-wake-recipients/)
+  const fromBot = renderToStaticMarkup(
+    <ChannelMessage
+      message={botPost}
+      at={0}
+      first
+      fresh={false}
+      ownAgent
+      viewerId="viewer"
+      teamId="t"
+      links={{ channelId: 'c', renderLink: (_, children) => children }}
+      onOpenSession={() => {}}
+      groupAgents={[scout, scribe]}
+    />,
+  )
+
+  assert.doesNotMatch(fromBot, /data-wake-recipients/)
+})

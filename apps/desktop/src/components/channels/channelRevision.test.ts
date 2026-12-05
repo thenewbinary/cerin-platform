@@ -49,3 +49,8 @@ test('a new timeline line refreshes the chat even before its first message', () 
 
   assert.notEqual(channelRevision(invited), channelRevision(probe))
 })
+
+test('changing who a post wakes refreshes the chat, and no mode reads as smart', () => {
+  assert.notEqual(channelRevision({ ...probe, routingMode: 'mentions' }), channelRevision(probe))
+  assert.equal(channelRevision({ ...probe, routingMode: 'smart' }), channelRevision(probe))
+})

@@ -49,6 +49,7 @@ export async function postChannelMessage(
     post.text,
     authorSessionId,
     explicitMentionIds,
+    post.metadata.replyTo ? { replyTo: post.metadata.replyTo } : {},
   )
 
   await appendConversationMessages({

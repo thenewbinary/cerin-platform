@@ -101,6 +101,31 @@ test('an answer given in the Inbox keeps its marker and card, only from Cerin', 
   assert.equal(onCard?.answeredIn, undefined)
 })
 
+test('a group chat post keeps the Bots it woke, and an empty list that woke none', () => {
+  const metadata = {
+    version: 1,
+    sender: { type: 'user', id: 'u1', displayName: 'Mei' },
+    source: 'cerin',
+    sentAt: '2026-12-05T00:00:00Z',
+  }
+
+  assert.deepEqual(
+    parseMessageMetadata({ ...metadata, wakeRecipients: ['bot-1', '', 7, 'bot-2'] })
+      ?.wakeRecipients,
+    ['bot-1', 'bot-2'],
+  )
+  assert.deepEqual(parseMessageMetadata({ ...metadata, wakeRecipients: [] })?.wakeRecipients, [])
+  assert.equal(parseMessageMetadata(metadata)?.wakeRecipients, undefined)
+  assert.equal(
+    parseMessageMetadata({ ...metadata, wakeRecipients: 'bot-1' })?.wakeRecipients,
+    undefined,
+  )
+  assert.equal(
+    parseMessageMetadata({ ...metadata, source: 'slack', wakeRecipients: [] })?.wakeRecipients,
+    undefined,
+  )
+})
+
 test('an unverified Discord author keeps the unattested mark, and only for Discord', () => {
   const metadata = {
     version: 1,

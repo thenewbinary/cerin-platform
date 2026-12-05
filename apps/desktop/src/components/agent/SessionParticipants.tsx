@@ -10,6 +10,7 @@ import { toast } from '../ui/toast'
 import { TIMELINE_CHANGED_EVENT, announceTimelineChange } from './panel/timelineEvents'
 import { addableAgents, agentPeople, leaveSession } from './channelPeople'
 import { InviteSection } from './InviteSection'
+import { ChannelRouting } from './ChannelRouting'
 import { agentSessionUrl } from './sessionUrl'
 import { GeneralAccessRow } from './ShareAccess'
 import {
@@ -22,11 +23,8 @@ import {
 import { useComputerSharing } from './useComputerSharing'
 
 import type { Pickable } from './PersonFace'
-import type {
-  AgentConversationParticipant,
-  ChannelAgent,
-  GeneralAccess,
-} from '../../api/agent-types'
+import type { ShareChannel } from './ChannelRouting'
+import type { AgentConversationParticipant, GeneralAccess } from '../../api/agent-types'
 import type { ConversationAccessState } from '../../api/window-session-access'
 import type { TeamMember } from '../../types'
 
@@ -54,7 +52,7 @@ export function SessionParticipants({
   /** A narrow pane header: one avatar and no "Share" label. */
   compact?: boolean
   /** A channel: its agents are listed, picked and removed here like any teammate. */
-  channel?: { agents: ChannelAgent[]; ownerId: string; onAgentsChange: () => void }
+  channel?: ShareChannel
   /** Opens Settings → Computers, where the chat's computer's sharing is managed. */
   onOpenComputers?: () => void
 }) {
@@ -259,6 +257,12 @@ export function SessionParticipants({
                     chat={channel !== undefined}
                     onChange={changeGeneralAccess}
                   />
+                  {channel && (
+                    <ChannelRouting
+                      {...{ sessionId, teamId, channel }}
+                      canManage={canManage && pending === null}
+                    />
+                  )}
                 </ShareLink>
                 <ParticipantList
                   participants={everyone}

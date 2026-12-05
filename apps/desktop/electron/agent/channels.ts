@@ -1,6 +1,6 @@
 import { callJson, teamQuery } from './http'
 
-import type { ChannelAgent, ChannelMention } from '../../src/api/agent-types'
+import type { ChannelAgent, ChannelMention, ChannelRoutingMode } from '../../src/api/agent-types'
 import type { FileTransferGroup } from '../../src/types'
 
 const at = (sessionId: string) => `/agent/conversations/${encodeURIComponent(sessionId)}`
@@ -73,6 +73,15 @@ export async function removeChannelAgent(
     'DELETE',
     `${at(channelId)}/agents/${encodeURIComponent(agentSessionId)}${teamQuery(teamId)}`,
   )
+}
+
+/** Owner only: which Bots a post that @mentions none of them wakes. */
+export async function setChannelRoutingMode(
+  channelId: string,
+  teamId: string,
+  routingMode: ChannelRoutingMode,
+): Promise<{ routingMode: ChannelRoutingMode }> {
+  return callJson('PATCH', `${at(channelId)}/routing-mode${teamQuery(teamId)}`, { routingMode })
 }
 
 /**

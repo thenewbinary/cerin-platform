@@ -109,3 +109,49 @@ test('another chat in the same place opens with its latest drawn', () => {
   assert.equal(chat.drawn(), 30)
   chat.close()
 })
+
+test('only a group chat with several Bots says which Bots each post woke', () => {
+  const agents = [
+    { sessionId: 'bot-1', title: 'Scout', ownerId: 'u1' },
+    { sessionId: 'bot-2', title: 'Scribe', ownerId: 'u1' },
+  ]
+  const woke = (wakeRecipients: string[]) =>
+    ({
+      ...posts[0],
+      id: `w${String(wakeRecipients.length)}`,
+      metadata: { ...posts[0]!.metadata, wakeRecipients },
+    }) as AgentPersistedMessage
+  const shown = [woke([]), woke(['bot-1']), woke(['bot-1', 'bot-2'])]
+  const host = document.createElement('div')
+
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const lines = (botId: string | undefined, inChat: typeof agents) => {
+    act(() =>
+      root.render(
+        <ChannelMessages
+          botId={botId}
+          messages={shown}
+          events={[]}
+          agents={inChat}
+          viewerId="u1"
+          teamId="t"
+          onOpenSession={() => {}}
+          channelId="c6"
+        />,
+      ),
+    )
+
+    return [...host.querySelectorAll('[data-wake-recipients]')].map((line) => line.textContent)
+  }
+
+  assert.deepEqual(lines(undefined, agents), [
+    'No bots woken',
+    'Routed to Scout',
+    'Routed to all bots',
+  ])
+  assert.deepEqual(lines('bot-1', agents), [], 'a Bot’s own chat')
+  assert.deepEqual(lines(undefined, agents.slice(0, 1)), [], 'a group chat with one Bot')
+  act(() => root.unmount())
+  host.remove()
+})

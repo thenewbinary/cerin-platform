@@ -16,6 +16,9 @@ import type { MessageMetadata } from '../message-metadata'
 
 export { chatName }
 
+export type ChannelRoutingMode = 'smart' | 'all' | 'mentions'
+export const CHANNEL_ROUTING_MODES: readonly ChannelRoutingMode[] = ['smart', 'all', 'mentions']
+
 /** A channel holds people and Bot sessions; it runs no agent of its own. */
 export type ChannelFields = {
   /** Absent is an ordinary agent conversation. */
@@ -30,6 +33,8 @@ export type ChannelFields = {
   agentSessionIds?: string[]
   /** An ordinary member selected as the group's lead; never an access grant. */
   leadAgentSessionId?: string
+  /** Who wakes on unmentioned human posts in multi-bot group chats; absent is `smart`. */
+  routingMode?: ChannelRoutingMode
   /** The index of the last channel message each agent has read, by session id. */
   agentReadIndex?: Record<string, number>
   /** The index of the last person's post each agent was woken again to answer, by session id. */
@@ -93,6 +98,17 @@ export async function removeChannelAgent(
   return await agentConversations().findOneAndUpdate(
     { sessionId: channelId, kind: 'channel' },
     { $pull: { agentSessionIds: agentSessionId } },
+    { returnDocument: 'after' },
+  )
+}
+
+export async function setChannelRoutingMode(
+  channelId: string,
+  routingMode: ChannelRoutingMode,
+): Promise<AgentConversation | null> {
+  return await agentConversations().findOneAndUpdate(
+    { sessionId: channelId, kind: 'channel', external: { $exists: false } },
+    { $set: { routingMode } },
     { returnDocument: 'after' },
   )
 }

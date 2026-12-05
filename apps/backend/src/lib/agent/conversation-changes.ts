@@ -46,6 +46,7 @@ const WATCHED = [
   'agentSessionIds',
   'faces',
   'timelineEvents',
+  'routingMode',
   ...SHOWN_IN_CHATS,
 ]
 const GRANTS = ['sessionId', 'transcriptUpdatedAt', ...Object.keys(ACCESS_PROJECTION)]

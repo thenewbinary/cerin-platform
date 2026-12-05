@@ -144,6 +144,7 @@ export const portableSchemas = {
     kind: z.literal('channel').optional(),
     agentSessionIds: texts.optional(),
     leadAgentSessionId: id.optional(),
+    routingMode: z.enum(['smart', 'all', 'mentions']).optional(),
   }),
   message: z.object({
     sessionId: id,
