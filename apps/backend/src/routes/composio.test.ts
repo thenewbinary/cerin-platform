@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
 import { config } from '@/config'
+import * as externalUsage from '@/lib/billing/external-usage'
 import { mintPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import * as brokerApproval from '@/lib/composio-broker-approval'
 import {
@@ -33,6 +34,23 @@ import type { Context, Next } from 'hono'
 // Gmail and Google Drive through Cerin's Composio project, for teams without
 // their own Google OAuth client. Composio's API is mocked: no key is used.
 useTokenRevocation({ isTokenRevoked: async () => false, inheritRevocation: async () => false })
+const beginUsageSpy = spyOn(externalUsage, 'beginExternalUsageAttempt').mockImplementation(
+  async () => ({
+    attemptId: 'test-attempt',
+    startedAtMs: Date.now(),
+  }),
+)
+const settleUsageSpy = spyOn(externalUsage, 'settleExternalUsageAttempt').mockImplementation(
+  async () => ({
+    debited: false,
+    retailCostUsd: 0,
+  }),
+)
+
+afterAll(() => {
+  beginUsageSpy.mockRestore()
+  settleUsageSpy.mockRestore()
+})
 
 type Doc = Record<string, unknown>
 

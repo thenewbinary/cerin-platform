@@ -18,6 +18,8 @@ export type TeamModelCreditRecord = {
   upstreamLimitUsd?: number
   /** Pre-ratio 1:1 retail USD bucket consumed FIFO before prospective-ratio grants. */
   legacyUsd?: number
+  /** Cumulative retail USD debited for non-LLM external API usage (Treg, Phonic, ScrapeCreators, OpenCommerce, Composio, STT). */
+  externalUsedUsd?: number
   /** Grant idempotency keys already folded into `grantedUsd` (prevents double-credit on retry). */
   appliedGrantKeys?: string[]
   createdAt: Date
@@ -31,7 +33,7 @@ export type TeamCreditsStore = {
     filter: { teamId: string; appliedGrantKeys?: { $ne: string } },
     update: {
       $set?: Partial<TeamModelCreditRecord>
-      $inc?: { grantedUsd?: number; upstreamLimitUsd?: number }
+      $inc?: { grantedUsd?: number; upstreamLimitUsd?: number; externalUsedUsd?: number }
       $addToSet?: { appliedGrantKeys?: string }
     },
   ): Promise<unknown>
@@ -145,10 +147,37 @@ export function recordUpstreamLimitUsd(
 }
 
 /**
- * Synchronizes OpenRouter's spend ceiling to the team's durable `upstreamLimitUsd` (falling back
- * to `grantedUsd` for pre-ratio legacy records). Verifies the caller holds the lock before
- * pushing, then unconditionally re-reads after the PATCH and repairs upward if a concurrent
- * writer raised the ledger while the request was in flight.
+ * Derives the effective OpenRouter spend ceiling after subtracting external API retail debits,
+ * without mutating `upstreamLimitUsd` (which preserves exact historical conversion ratios).
+ */
+export function effectiveOpenRouterCeilingUsd(
+  record: Pick<
+    TeamModelCreditRecord,
+    'grantedUsd' | 'upstreamLimitUsd' | 'legacyUsd' | 'externalUsedUsd'
+  >,
+  fallbackRatio = 0.74,
+): number {
+  const baseLimit = recordUpstreamLimitUsd(record)
+  const externalRetail = Math.max(0, roundUsd(record.externalUsedUsd ?? 0))
+
+  if (externalRetail <= 0) return baseLimit
+  const grantedUsd = Math.max(0, roundUsd(record.grantedUsd))
+  const ratio =
+    record.upstreamLimitUsd === undefined
+      ? 1
+      : grantedUsd > 0 && baseLimit > 0
+        ? Math.min(1, baseLimit / grantedUsd)
+        : Number.isFinite(fallbackRatio) && fallbackRatio > 0 && fallbackRatio <= 1
+          ? fallbackRatio
+          : 0.74
+
+  return Math.max(0, roundUsd(baseLimit - roundUsd(externalRetail * ratio)))
+}
+
+/**
+ * Synchronizes OpenRouter's spend ceiling to the team's derived effective ceiling (`upstreamLimitUsd`
+ * minus external API usage equivalent), preserving stored `upstreamLimitUsd` for conversion math.
+ * Reconciles both upward and downward if a concurrent writer changed the ledger while in flight.
  */
 export async function syncOpenRouterCeiling(
   store: TeamCreditsStore,
@@ -156,6 +185,7 @@ export async function syncOpenRouterCeiling(
   managementKey: string,
   fetchFn: typeof fetch,
   assertHeld?: () => Promise<void>,
+  fallbackRatio = 0.74,
 ): Promise<void> {
   await assertHeld?.()
   const current = await store.findOne({ teamId })
@@ -163,18 +193,14 @@ export async function syncOpenRouterCeiling(
   if (!current) {
     throw new AppError(502, 'model_router_unavailable', 'Could not reconcile Cerin Credits ledger.')
   }
-  const targetUsd = recordUpstreamLimitUsd(current)
+  const targetUsd = effectiveOpenRouterCeilingUsd(current, fallbackRatio)
 
   await updateProvisionedKeyLimit(managementKey, current.openRouterKeyHash, targetUsd, fetchFn)
   const latest = await store.findOne({ teamId })
+  const latestTarget = latest ? effectiveOpenRouterCeilingUsd(latest, fallbackRatio) : targetUsd
 
-  if (latest && recordUpstreamLimitUsd(latest) > targetUsd) {
-    await updateProvisionedKeyLimit(
-      managementKey,
-      latest.openRouterKeyHash,
-      recordUpstreamLimitUsd(latest),
-      fetchFn,
-    )
+  if (latest && latestTarget !== targetUsd) {
+    await updateProvisionedKeyLimit(managementKey, latest.openRouterKeyHash, latestTarget, fetchFn)
   }
   await assertHeld?.()
 }

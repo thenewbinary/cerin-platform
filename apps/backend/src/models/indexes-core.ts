@@ -1,5 +1,7 @@
 import { userAvatars } from '@/lib/identity/avatar-upload'
+import { externalApiUsage } from '@/lib/billing/external-usage'
 import { teamModelCredits } from '@/lib/model-router/team-credits'
+import { composioAttachmentHandles } from '@/lib/personal-credentials/composio-downloads'
 import { teamBusinessContext } from '@/models/business-context'
 import {
   cerinDashboards,
@@ -258,6 +260,20 @@ export async function setupCoreIndexes(): Promise<void> {
   await teamModelCredits().createIndex(
     { teamId: 1 },
     { unique: true, name: 'team_model_credits_team_unique' },
+  )
+  // Metered external API usage ledger (Treg, Phonic, ScrapeCreators, OpenCommerce, Composio, STT).
+  await externalApiUsage().createIndex(
+    { teamId: 1, createdAt: -1 },
+    { background: true, name: 'external_api_usage_team_createdAt' },
+  )
+  await externalApiUsage().createIndex(
+    { teamId: 1, provider: 1, status: 1, createdAt: -1 },
+    { background: true, name: 'external_api_usage_team_provider_status_createdAt' },
+  )
+  // Short-lived opaque Composio attachment download handles (TTL auto-expiry).
+  await composioAttachmentHandles().createIndex(
+    { expiresAt: 1 },
+    { expireAfterSeconds: 0, name: 'composio_attachment_handles_ttl' },
   )
   // One Shared Business Context & Brand Kit record per team.
   await teamBusinessContext().createIndex(

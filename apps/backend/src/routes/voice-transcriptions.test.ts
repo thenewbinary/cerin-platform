@@ -5,6 +5,7 @@ import { config } from '@/config'
 import { errorHandler } from '@/lib/errors'
 import { useBoxInstaboxLimit } from '@/lib/test/doubles/box-instabox-limit'
 
+import type { ExternalUsageDeps, ExternalUsageRecord } from '@/lib/billing/external-usage'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 let subscribed = true
@@ -13,7 +14,35 @@ useBoxInstaboxLimit({
   teamVcpuLimit: async () => ({ limit: subscribed ? 4 : 0, own: subscribed }),
 })
 
-const { voiceTranscriptionsRoutes } = await import('@/routes/voice-transcriptions')
+const { createVoiceTranscriptionsRoutes } = await import('@/routes/voice-transcriptions')
+
+const usageRows = new Map<string, ExternalUsageRecord>()
+const memoryUsageDeps: ExternalUsageDeps = {
+  collection: () => ({
+    async insertOne(doc) {
+      usageRows.set(doc._id, { ...doc })
+    },
+    async findOneAndUpdate(filter, update) {
+      const existing = usageRows.get(filter._id)
+
+      if (existing?.status !== filter.status) return null
+      const updated = { ...existing, ...update.$set }
+
+      usageRows.set(filter._id, updated)
+
+      return updated
+    },
+    aggregate() {
+      return {
+        async toArray() {
+          return []
+        },
+      }
+    },
+  }),
+  assertCredits: () => Promise.resolve(),
+  debitCredits: () => Promise.resolve(true),
+}
 
 const app = new Hono<{ Variables: TeamAuthVariables }>()
 
@@ -21,7 +50,7 @@ app.use('*', async (c, next) => {
   c.set('teamId', '64b5f1c2e4b0a1d2c3e4f501')
   await next()
 })
-app.route('/', voiceTranscriptionsRoutes)
+app.route('/', createVoiceTranscriptionsRoutes(memoryUsageDeps))
 app.onError(errorHandler)
 
 const realFetch = globalThis.fetch

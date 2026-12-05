@@ -7,6 +7,11 @@ import type { PersonalCredentialProvider } from '@/models'
 
 import { config } from '@/config'
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
+import {
+  beginExternalUsageAttempt,
+  EXTERNAL_UNIT_UPSTREAM_USD,
+  settleExternalUsageAttempt,
+} from '@/lib/billing/external-usage'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import { requestBrokerApproval } from '@/lib/composio-broker-approval'
 import {
@@ -42,6 +47,10 @@ import {
   verifyCompatibleGoogleComposioAccount,
   verifyGenericComposioAccount,
 } from '@/lib/personal-credentials/composio'
+import {
+  mintComposioAttachmentHandle,
+  redeemComposioAttachmentHandle,
+} from '@/lib/personal-credentials/composio-downloads'
 import { notConfigured, providerName } from '@/lib/personal-credentials/exchange'
 import {
   googleComposioEnabled,
@@ -376,15 +385,55 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
         'The tool changed before it ran, so nothing was done. Try again',
       )
 
-    return c.json(
-      await executeComposioTool({
+    const attempt = await beginExternalUsageAttempt({
+      teamId: claims.tid,
+      userId: claims.own,
+      sessionId: claims.sid,
+      provider: 'composio',
+      operation: tool,
+      estimatedUpstreamCostUsd: EXTERNAL_UNIT_UPSTREAM_USD.composio,
+    })
+    let result: Awaited<ReturnType<typeof executeComposioTool>>
+
+    try {
+      result = await executeComposioTool({
         tool,
         connectedAccountId: credential.composioAccountId,
         composioUserId: composioUserId(claims.tid, claims.own),
         arguments: args,
         version: checked.description.toolkitVersion,
-      }),
-    )
+      })
+    } catch (err) {
+      await settleExternalUsageAttempt({
+        attemptId: attempt.attemptId,
+        teamId: claims.tid,
+        succeeded: false,
+        upstreamCostUsd: 0,
+        startedAtMs: attempt.startedAtMs,
+      })
+      throw err
+    }
+
+    await settleExternalUsageAttempt({
+      attemptId: attempt.attemptId,
+      teamId: claims.tid,
+      succeeded: result.successful,
+      upstreamCostUsd: EXTERNAL_UNIT_UPSTREAM_USD.composio,
+      httpStatus: 200,
+      startedAtMs: attempt.startedAtMs,
+    })
+
+    const receipt = await mintComposioAttachmentHandle({
+      teamId: claims.tid,
+      ownerUserId: claims.own,
+      sessionId: claims.sid,
+      provider: legacyProvider,
+      connectionId: credential._id.toHexString(),
+      tool,
+      result,
+    }).catch(() => null)
+
+    return c.json(receipt ? { ...result, _cerinDownload: receipt } : result)
   }
 
   if (!/^[A-Z0-9_]{1,100}$/u.test(tool))
@@ -537,14 +586,104 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
     )
   await verifyBoundAccount()
 
-  return c.json({
-    executed: true,
-    result: await executeComposioTool({
+  const attempt = await beginExternalUsageAttempt({
+    teamId: claims.tid,
+    userId: claims.own,
+    sessionId: claims.sid,
+    provider: 'composio',
+    operation: tool,
+    estimatedUpstreamCostUsd: EXTERNAL_UNIT_UPSTREAM_USD.composio,
+  })
+  let result: Awaited<ReturnType<typeof executeComposioTool>>
+
+  try {
+    result = await executeComposioTool({
       tool,
       connectedAccountId: credential.composioAccountId,
       composioUserId: composioUserId(claims.tid, claims.own),
       arguments: args,
       version: current.description.toolkitVersion,
-    }),
+    })
+  } catch (err) {
+    await settleExternalUsageAttempt({
+      attemptId: attempt.attemptId,
+      teamId: claims.tid,
+      succeeded: false,
+      upstreamCostUsd: 0,
+      startedAtMs: attempt.startedAtMs,
+    })
+    throw err
+  }
+
+  await settleExternalUsageAttempt({
+    attemptId: attempt.attemptId,
+    teamId: claims.tid,
+    succeeded: result.successful,
+    upstreamCostUsd: EXTERNAL_UNIT_UPSTREAM_USD.composio,
+    httpStatus: 200,
+    startedAtMs: attempt.startedAtMs,
+  })
+
+  const receipt = await mintComposioAttachmentHandle({
+    teamId: claims.tid,
+    ownerUserId: claims.own,
+    sessionId: claims.sid,
+    provider,
+    connectionId: credential._id.toHexString(),
+    tool,
+    result,
+  }).catch(() => null)
+
+  return c.json({
+    executed: true,
+    result,
+    ...(receipt ? { _cerinDownload: receipt } : {}),
+  })
+})
+
+composioRoutes.get('/downloads/:handleId', async (c) => {
+  const handleId = c.req.param('handleId')
+
+  if (!/^[A-Za-z0-9_-]{16,128}$/u.test(handleId)) {
+    throw new AppError(400, 'invalid_handle', 'Invalid attachment download handle.')
+  }
+  const authHeader = c.req.header('Authorization') ?? ''
+  const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+  const claims = rawToken ? verifyPreviewMcpToken(rawToken) : null
+
+  if (!claims?.own || !claims.tid) {
+    throw new AppError(401, 'unauthorized', 'A valid conversation token is required.')
+  }
+  if (await isTokenRevoked(claims)) {
+    throw new AppError(401, 'unauthorized', 'Token has been revoked.')
+  }
+  const downloaded = await redeemComposioAttachmentHandle({
+    handleId,
+    teamId: claims.tid,
+    ownerUserId: claims.own,
+    sessionId: claims.sid,
+    verifyAccess: async (provider, connectionId) => {
+      await ownerClaims(authHeader, provider as PersonalCredentialProvider)
+      const active =
+        provider === 'gmail' || provider === 'google-drive' || provider === 'google-calendar'
+          ? await googleCredentialFor(claims.own, provider, claims.tid, connectionId, true)
+          : await genericCredentialFor(
+              claims.own,
+              provider as `composio:${string}`,
+              claims.tid,
+              connectionId,
+            )
+
+      if (!active?.composioAccountId) throw notConnected(providerName(provider as PersonalCredentialProvider))
+    },
+  })
+
+  return new Response(new Uint8Array(downloaded.body), {
+    status: 200,
+    headers: {
+      'content-type': downloaded.mimeType,
+      'content-disposition': `attachment; filename="${downloaded.fileName}"`,
+      'cache-control': 'no-store',
+    },
   })
 })

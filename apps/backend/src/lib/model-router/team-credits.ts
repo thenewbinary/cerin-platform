@@ -6,6 +6,10 @@ import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 
 import {
+  assertTeamCreditsAvailableCore,
+  debitTeamExternalCreditsCore,
+} from './team-credits-admission'
+import {
   createProvisionedKey,
   recordUpstreamLimitUsd,
   requireManagementKey,
@@ -32,6 +36,8 @@ export type TeamCreditBalance = {
   grantedUsd: number
   usedUsd: number
   remainingUsd: number
+  llmUsedUsd?: number
+  externalUsedUsd?: number
 }
 
 export type TeamCreditGrantRecord = {
@@ -172,7 +178,14 @@ export async function grantTeamCredits(
         },
       )
     }
-    await syncOpenRouterCeiling(store, teamId, managementKey, deps.fetchFn, assertHeld)
+    await syncOpenRouterCeiling(
+      store,
+      teamId,
+      managementKey,
+      deps.fetchFn,
+      assertHeld,
+      deps.upstreamRatio(),
+    )
     balanceCache.delete(teamId)
 
     return readTeamCreditBalance(teamId, overrides)
@@ -205,12 +218,15 @@ export async function readTeamCreditBalance(
   }
   const grantedUsd = roundUsd(record.grantedUsd)
   const live = await deps.readKeyUsage(record.openRouterKeyHash).catch(() => null)
-  const usedUsd = live ? retailUsedFromUpstream(live.usage, record, deps.upstreamRatio()) : 0
+  const llmUsedUsd = live ? retailUsedFromUpstream(live.usage, record, deps.upstreamRatio()) : 0
+  const externalUsedUsd = roundUsd(Math.max(0, record.externalUsedUsd ?? 0))
+  const usedUsd = Math.min(grantedUsd, roundUsd(llmUsedUsd + externalUsedUsd))
   const balance: TeamCreditBalance = {
     enabled: true,
     grantedUsd,
     usedUsd,
     remainingUsd: roundUsd(Math.max(0, grantedUsd - usedUsd)),
+    ...(externalUsedUsd > 0 ? { llmUsedUsd, externalUsedUsd } : {}),
   }
 
   balanceCache.set(teamId, { expires: deps.now() + BALANCE_CACHE_MS, balance })
@@ -218,7 +234,40 @@ export async function readTeamCreditBalance(
   return balance
 }
 
-/** Resolves the decrypted upstream key server-side; never returned to clients. */
+export async function assertTeamCreditsAvailable(
+  teamId: string,
+  opts: { requireCreditRecord: boolean },
+  overrides: TeamCreditsDeps = {},
+): Promise<{ hasRecord: boolean; record: TeamModelCreditRecord | null }> {
+  const deps = {
+    ...defaultTeamCreditsDeps,
+    ...overrides,
+    invalidateBalanceCache: (id: string) => balanceCache.delete(id),
+  }
+
+  return assertTeamCreditsAvailableCore(teamId, opts, deps)
+}
+
+export async function debitTeamExternalCredits(
+  teamId: string,
+  retailCostUsd: number,
+  overrides: TeamCreditsDeps = {},
+): Promise<boolean> {
+  const deps = {
+    ...defaultTeamCreditsDeps,
+    ...overrides,
+    invalidateBalanceCache: (id: string) => balanceCache.delete(id),
+  }
+
+  return debitTeamExternalCreditsCore(
+    teamId,
+    retailCostUsd,
+    deps,
+    Boolean(overrides.collection && !overrides.locksCollection),
+  )
+}
+
+/** Resolves the decrypted upstream key server-side after enforcing combined credit availability; never returned to clients. */
 export async function resolveTeamUpstreamKey(
   teamId: string,
   overrides: TeamCreditsDeps = {},
@@ -226,9 +275,9 @@ export async function resolveTeamUpstreamKey(
   const deps = { ...defaultTeamCreditsDeps, ...overrides }
 
   requireManagementKey(deps.managementKey)
-  const record = await deps.collection().findOne({ teamId })
+  const { record } = await assertTeamCreditsAvailable(teamId, { requireCreditRecord: true }, deps)
 
-  if (!record || record.grantedUsd <= 0) {
+  if (!record) {
     throw new AppError(
       402,
       'cerin_credits_exhausted',

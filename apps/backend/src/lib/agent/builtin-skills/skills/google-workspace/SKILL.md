@@ -22,7 +22,9 @@ actions and wait for them to confirm, even when they asked for a filter.
 
 ## Setup
 
-Run once per conversation, and again on a 401 (tokens last about an hour).
+Check `list_credentials` first:
+- If Gmail, Google Drive or Google Calendar shows a Composio connection (or `setup-credentials.sh` returns 409 `personal_credential_via_composio`), **skip `setup-credentials.sh` completely** and go straight to `composio.sh` below.
+- Otherwise run `setup-credentials.sh` once per conversation, and again on a 401 (tokens last about an hour).
 
 Several Google accounts: `list_credentials` shows each account with its `connectionId`. When more
 than one is authorized and the request does not say which, ask the user; never pick one yourself.
@@ -62,12 +64,16 @@ https://docs.composio.dev/toolkits/googlecalendar) through Cerin:
 ```bash
 bash skills/google-workspace/scripts/composio.sh <teamId> GMAIL_FETCH_EMAILS '{"query":"is:unread newer_than:2d","max_results":20}'
 bash skills/google-workspace/scripts/composio.sh <teamId> GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID '{"message_id":"<id>"}'
+bash skills/google-workspace/scripts/composio.sh <teamId> GMAIL_GET_ATTACHMENT '{"message_id":"<id>","attachment_id":"<attachmentId>","file_name":"<filename>"}'
+bash skills/google-workspace/scripts/download-attachment.sh <teamId> <handleId_from__cerinDownload> /tmp/attachment.bin
 bash skills/google-workspace/scripts/composio.sh <teamId> GMAIL_CREATE_EMAIL_DRAFT '{"recipient_email":"…","subject":"…","body":"…"}'
 bash skills/google-workspace/scripts/composio.sh <teamId> GMAIL_ADD_LABEL_TO_EMAIL '{"message_id":"<id>","remove_label_ids":["UNREAD"]}'
 bash skills/google-workspace/scripts/composio.sh <teamId> GOOGLEDRIVE_FIND_FILE '{"q":"name contains '"'"'roadmap'"'"' and trashed = false"}'
 bash skills/google-workspace/scripts/composio.sh <teamId> GOOGLEDRIVE_DOWNLOAD_FILE '{"fileId":"<id>","mime_type":"text/plain"}'
 bash skills/google-workspace/scripts/composio.sh <teamId> GOOGLECALENDAR_EVENTS_LIST '{"calendarId":"primary"}'
 ```
+
+When `GMAIL_GET_ATTACHMENT` or `GOOGLEDRIVE_DOWNLOAD_FILE` returns a file, Cerin attaches `_cerinDownload: { handleId, path, fileName, mimeType }` to the JSON response. Always download it with `download-attachment.sh <teamId> <handleId> <outputPath>` (or `curl` against `_cerinDownload.path` with `CERIN_TOKEN`) instead of calling `urllib` or `curl` directly against raw `s3url` links.
 
 `GOOGLEDRIVE_DOWNLOAD_FILE` also exports Google Docs and Sheets; `mime_type`
 (`text/plain`, `text/csv`, `text/markdown`, …) picks the format and is ignored

@@ -143,7 +143,33 @@ test('writeCerinOpenCodeConfig merges JSONC comments/trailing commas and preserv
     const freshParsed = JSON.parse(readFileSync(freshFile, 'utf8'))
 
     assert.equal(freshParsed.model, 'cerin/auto')
+    assert.deepEqual(freshParsed.disabled_providers, ['opencode'])
     assert.equal(freshParsed.provider.cerin.options.baseURL, 'http://127.0.0.1:43119/v1')
+
+    // 1b. Existing opencode/big-pickle selection migrates to Cerin defaults while merging disabled_providers.
+    const bigPickleFile = path.join(root, 'big-pickle.json')
+
+    writeFileSync(
+      bigPickleFile,
+      JSON.stringify({
+        model: 'opencode/big-pickle',
+        small_model: 'opencode/deepseek-v4.1-flash-free',
+        disabled_providers: ['custom-disabled'],
+      }),
+    )
+    assert.equal(
+      writeCerinOpenCodeConfig({
+        file: bigPickleFile,
+        proxyUrl: 'http://127.0.0.1:43119',
+        proxySecret: 'sec-bp',
+      }),
+      true,
+    )
+    const migrated = JSON.parse(readFileSync(bigPickleFile, 'utf8'))
+
+    assert.equal(migrated.model, 'cerin/auto')
+    assert.equal(migrated.small_model, 'cerin/fast')
+    assert.deepEqual(migrated.disabled_providers, ['custom-disabled', 'opencode'])
 
     // 2. Existing JSONC with comments, URLs, and trailing commas preserves user providers & model.
     const jsoncFile = path.join(root, 'existing.json')
