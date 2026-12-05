@@ -151,6 +151,11 @@ test('writeCerinOpenCodeConfig merges JSONC comments/trailing commas and preserv
     assert.equal(freshParsed.model, 'cerin/auto')
     assert.deepEqual(freshParsed.disabled_providers, ['opencode'])
     assert.equal(freshParsed.provider.cerin.options.baseURL, 'http://127.0.0.1:43119/v1')
+    assert.equal(
+      freshParsed.provider.cerin.options.headers['x-cerin-conversation-id'],
+      '{env:CERIN_SESSION_ID}',
+    )
+    assert.equal(freshParsed.provider.cerin.options.headers.connection, 'close')
 
     // 1b. Existing opencode/big-pickle selection migrates to Cerin defaults while merging disabled_providers.
     const bigPickleFile = path.join(root, 'big-pickle.json')
@@ -232,5 +237,73 @@ test('writeCerinOpenCodeConfig merges JSONC comments/trailing commas and preserv
     assert.equal(readFileSync(brokenFile, 'utf8'), brokenText)
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('cerin-model-proxy streams SSE with Connection: close, no-buffering headers, and forwards conversation id', async () => {
+  const seenConvIds = []
+  const proxy = createCerinModelProxy({
+    apiUrl: 'https://platform.cerin.ai',
+    teamId: 'team-123',
+    proxySecret: 'boot-secret',
+    allowedRoots: [],
+    fetchFn: async (_url, init) => {
+      seenConvIds.push(init.headers.get('x-cerin-conversation-id'))
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'))
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+          controller.close()
+        },
+      })
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'keep-alive': 'timeout=5',
+        },
+      })
+    },
+  })
+  const baseUrl = await listen(proxy)
+
+  try {
+    const res1 = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer boot-secret',
+        'content-type': 'application/json',
+        'x-cerin-fallback-token': 'tok-1',
+        'x-cerin-conversation-id': 'conv-42',
+      },
+      body: JSON.stringify({ model: 'auto', stream: true }),
+    })
+
+    assert.equal(res1.status, 200)
+    assert.equal(res1.headers.get('connection'), 'close')
+    assert.equal(res1.headers.get('keep-alive'), null)
+    assert.equal(res1.headers.get('cache-control'), 'no-cache, no-transform')
+    assert.equal(res1.headers.get('x-accel-buffering'), 'no')
+    assert.match(await res1.text(), /data: \[DONE\]/)
+
+    // Unresolved {env:...} placeholders must not be forwarded as conversation IDs.
+    const res2 = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer boot-secret',
+        'content-type': 'application/json',
+        'x-cerin-fallback-token': 'tok-1',
+        'x-cerin-conversation-id': '{env:CERIN_SESSION_ID}',
+      },
+      body: JSON.stringify({ model: 'auto', stream: true }),
+    })
+
+    assert.equal(res2.status, 200)
+    await res2.text()
+    assert.deepEqual(seenConvIds, ['conv-42', null])
+  } finally {
+    proxy.close()
   }
 })

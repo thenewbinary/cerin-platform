@@ -364,4 +364,28 @@ describe('model-router routes', () => {
     )
     expect(conversationTeamApiRoute('POST', '/model-router/credits')).toBeNull()
   })
+
+  test('SSE responses include no-buffering headers to prevent proxy stalls', async () => {
+    const app = buildApp('EDITOR', {
+      resolveKey: () => Promise.resolve('sk-or-test'),
+      fetchFn: ((_input: FetchInput) =>
+        Promise.resolve(
+          new Response('data: {"ok":true}\n\ndata: [DONE]\n\n', {
+            status: 200,
+            headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+          }),
+        )) as typeof fetch,
+    })
+
+    const res = await app.request('/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'cerin/fast', stream: true, messages: [] }),
+    })
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('no-cache, no-transform')
+    expect(res.headers.get('x-accel-buffering')).toBe('no')
+    expect(await res.text()).toContain('data: [DONE]')
+  })
 })

@@ -89,6 +89,10 @@ function buildCleanHeaders(
     if (STRIPPED_HEADER_PREFIXES.some((prefix) => lower.startsWith(prefix))) continue
     if (SAFE_FORWARD_HEADERS.has(lower)) out.set(name, value)
   }
+  if (out.get('content-type')?.toLowerCase().includes('text/event-stream')) {
+    out.set('cache-control', 'no-cache, no-transform')
+    out.set('x-accel-buffering', 'no')
+  }
   out.set('x-cerin-model', publicModelId)
   out.set('x-cerin-routed-tier', routedTier)
   out.set('x-cerin-router-source', routerSource)
@@ -192,6 +196,11 @@ async function executeForwardProxyRequest(
 
   let upstreamResponse: Response
 
+  const timeoutSignal = AbortSignal.timeout(PROXY_TIMEOUT_MS)
+  const upstreamSignal = c.req.raw?.signal
+    ? AbortSignal.any([c.req.raw.signal, timeoutSignal])
+    : timeoutSignal
+
   try {
     upstreamResponse = await deps.fetchFn(`${base}${upstreamPath}`, {
       method: 'POST',
@@ -204,7 +213,7 @@ async function executeForwardProxyRequest(
       },
       redirect: 'error',
       body: upstreamBody,
-      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+      signal: upstreamSignal,
     })
   } catch {
     throw new AppError(
