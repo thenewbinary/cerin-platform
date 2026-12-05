@@ -4,6 +4,7 @@
 // on every request so long-lived OpenCode sessions pick up rotated CERIN_TOKENs
 // without restarting.
 import { timingSafeEqual } from 'node:crypto'
+import { once } from 'node:events'
 import {
   mkdirSync,
   readFileSync,
@@ -15,7 +16,6 @@ import {
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 
 const DEFAULT_PORT = 43119
@@ -152,6 +152,8 @@ export function writeCerinOpenCodeConfig({ file, proxyUrl, proxySecret }) {
       headers: {
         'x-cerin-credentials-dir': '{env:OPENAB_CREDENTIALS_DIR}',
         'x-cerin-fallback-token': '{env:CERIN_TOKEN}',
+        'x-cerin-conversation-id': '{env:CERIN_SESSION_ID}',
+        connection: 'close',
       },
     },
     models: {
@@ -254,8 +256,17 @@ function secretMatches(header, expected) {
 }
 
 function sendJson(res, status, message) {
-  res.writeHead(status, { 'content-type': 'application/json' })
+  res.writeHead(status, { 'content-type': 'application/json', connection: 'close' })
   res.end(JSON.stringify({ error: { message } }))
+}
+
+function resolveConversationId(header) {
+  if (typeof header !== 'string') return null
+  const trimmed = header.trim()
+
+  if (!trimmed || (trimmed.startsWith('{env:') && trimmed.endsWith('}'))) return null
+
+  return trimmed
 }
 
 export function createCerinModelProxy({
@@ -267,7 +278,13 @@ export function createCerinModelProxy({
 }) {
   const upstreamBase = `${apiUrl.replace(/\/+$/u, '')}/teams/${encodeURIComponent(teamId)}/model-router`
 
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
+    const abortController = new AbortController()
+    const abortOnClose = () => {
+      if (!res.writableEnded) abortController.abort()
+    }
+
+    res.on('close', abortOnClose)
     try {
       if (!secretMatches(req.headers.authorization, proxySecret)) {
         sendJson(res, 401, 'Unauthorized')
@@ -317,6 +334,11 @@ export function createCerinModelProxy({
       if (typeof req.headers.accept === 'string') {
         headers.set('accept', req.headers.accept)
       }
+      const conversationId = resolveConversationId(req.headers['x-cerin-conversation-id'])
+
+      if (conversationId) {
+        headers.set('x-cerin-conversation-id', conversationId)
+      }
       headers.set('authorization', `Bearer ${token}`)
 
       const upstream = await fetchFn(`${upstreamBase}${reqUrl}`, {
@@ -324,9 +346,11 @@ export function createCerinModelProxy({
         headers,
         body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body,
         redirect: 'error',
+        signal: abortController.signal,
       })
 
       const outHeaders = {}
+      let isEventStream = false
 
       for (const [name, value] of upstream.headers.entries()) {
         const lower = name.toLowerCase()
@@ -334,28 +358,66 @@ export function createCerinModelProxy({
         if (
           lower === 'transfer-encoding' ||
           lower === 'connection' ||
+          lower === 'keep-alive' ||
           lower === 'content-encoding' ||
           lower === 'content-length'
         ) {
           continue
         }
+        if (lower === 'content-type' && value.toLowerCase().includes('text/event-stream')) {
+          isEventStream = true
+        }
         outHeaders[name] = value
       }
+      // Close each loopback HTTP/1.1 connection cleanly after the final chunk so
+      // Bun's fetch pool (used by OpenCode) never stalls on reused chunked SSE sockets.
+      outHeaders.connection = 'close'
+      if (isEventStream) {
+        outHeaders['cache-control'] = 'no-cache, no-transform'
+        outHeaders['x-accel-buffering'] = 'no'
+      }
       res.writeHead(upstream.status, outHeaders)
+      res.flushHeaders()
       if (!upstream.body) {
         res.end()
 
         return
       }
-      Readable.fromWeb(upstream.body).pipe(res)
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
+      const reader = upstream.body.getReader()
 
-      process.stderr.write(`cerin-model-proxy: request failed: ${detail}\n`)
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+
+          if (done) break
+          if (res.destroyed || res.writableEnded) {
+            await reader.cancel().catch(() => {})
+            break
+          }
+          if (!res.write(value)) {
+            await once(res, 'drain')
+          }
+        }
+      } finally {
+        reader.releaseLock()
+        if (!res.writableEnded && !res.destroyed) res.end()
+      }
+    } catch (error) {
+      if (!abortController.signal.aborted) {
+        const detail = error instanceof Error ? error.message : String(error)
+
+        process.stderr.write(`cerin-model-proxy: request failed: ${detail}\n`)
+      }
       if (!res.headersSent) sendJson(res, 502, 'Cerin Models proxy error')
-      else res.end()
+      else if (!res.destroyed) res.destroy()
+    } finally {
+      res.off('close', abortOnClose)
     }
   })
+
+  server.keepAliveTimeout = 0
+
+  return server
 }
 
 function main() {
