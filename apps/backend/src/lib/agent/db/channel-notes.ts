@@ -52,7 +52,7 @@ export const CHANNEL_STYLE_NOTE =
   'If you and another Bot disagree, state your view once and leave the decision to the people in the channel. ' +
   'When a person asks you for work that takes a while, post a short acknowledgement first, then post results as they come in. ' +
   'End a post on the fact: do not invite a reply ("let me know", "anything else?") unless you need an answer to continue. ' +
-  'Keep messages short, one idea each, so split a longer answer into several channel_post calls rather than one wall of text. ' +
+  'Combine your findings for a turn into one concise channel_post rather than firing multiple back-to-back posts seconds apart. ' +
   'No headings or long tables; send images as files. ' +
   'A question for another member of the channel is still an ordinary post to them.'
 

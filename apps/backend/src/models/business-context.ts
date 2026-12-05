@@ -62,9 +62,26 @@ export const businessAssetSchema = z.object({
   notes: shortText(300).optional(),
 })
 
+function isValidIanaTimeZone(value: string): boolean {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: value })
+
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const businessContextInputSchema = z.object({
   companyName: shortText(160).optional(),
   websiteUrl: shortText(500).optional(),
+  timeZone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .refine(isValidIanaTimeZone, 'Invalid IANA time zone (e.g. America/New_York)')
+    .optional(),
   tagline: shortText(300).optional(),
   overview: shortText(4000).optional(),
   icp: z
