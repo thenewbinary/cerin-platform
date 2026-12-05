@@ -31,6 +31,34 @@ RUN npm install -g \
         @google/gemini-cli \
     && npm cache clean --force
 
+# Pre-warm OpenCode's @opencode-ai/plugin config deps and models.json cache at build time
+# so fresh Boxes and new conversations never trigger OpenCode's concurrent background
+# install mid-stream (which pins 100% CPU and allocates 1.5-3.9 GB RAM).
+RUN OC_VER="$(opencode --version | tr -d '[:space:]')" \
+    && mkdir -p /opt/cerin-opencode-seed/.config/opencode \
+                /opt/cerin-opencode-seed/.cache/opencode \
+                /opt/cerin-opencode-seed/.local/share/opencode \
+                /opt/cerin-opencode-seed/.local/state/opencode \
+    && printf '{"dependencies":{"@opencode-ai/plugin":"%s"}}\n' "$OC_VER" \
+       > /opt/cerin-opencode-seed/.config/opencode/package.json \
+    && npm --prefix /opt/cerin-opencode-seed/.config/opencode install --no-audit --no-fund \
+    && printf '%s\n' '{"model":"cerin/auto","small_model":"cerin/fast","disabled_providers":["opencode"],"provider":{"cerin":{"npm":"@ai-sdk/openai-compatible","name":"Cerin AI","options":{"baseURL":"http://127.0.0.1:43119/v1","apiKey":"seed"},"models":{"auto":{"name":"Cerin Auto"},"fast":{"name":"Cerin Fast"}}}}}' \
+       > /opt/cerin-opencode-seed/.config/opencode/opencode.json \
+    && HOME=/opt/cerin-opencode-seed \
+       XDG_CONFIG_HOME=/opt/cerin-opencode-seed/.config \
+       XDG_CACHE_HOME=/opt/cerin-opencode-seed/.cache \
+       XDG_DATA_HOME=/opt/cerin-opencode-seed/.local/share \
+       XDG_STATE_HOME=/opt/cerin-opencode-seed/.local/state \
+       OPENCODE_DISABLE_AUTOUPDATE=1 \
+       opencode models >/dev/null \
+    && rm -f /opt/cerin-opencode-seed/.config/opencode/opencode.json \
+    && rm -rf /opt/cerin-opencode-seed/.local \
+    && npm cache clean --force \
+    && chown -R node:node /opt/cerin-opencode-seed \
+    && mv /usr/local/bin/opencode /usr/local/bin/opencode-real
+
+COPY --chmod=755 opencode-wrapper.sh /usr/local/bin/opencode
+
 # Install the Cerin CLI binary (override CERIN_INSTALL_URL for staging mirrors).
 ARG CERIN_INSTALL_URL=https://cerin.ai/install
 RUN curl -fsSL "${CERIN_INSTALL_URL}" | CERIN_INSTALL_DIR=/usr/local/bin sh \
